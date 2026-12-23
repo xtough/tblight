@@ -1,30 +1,122 @@
 """
 Tourenbuch 6 — Web Frontend Backend
-FastAPI + SQLite (read-only)
+FastAPI + SQLite (read & write)
 """
 
+import os
 import sqlite3
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Optional
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-DB = Path(__file__).parent / "TB6.sqlite"
+DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
+DB = Path(os.getenv("TB_DB_PATH", str(DEFAULT_DB)))
+CORE_WRITABLE_TABLES = ("GIPFEL", "WEGE", "BEGEHUNGEN", "SEILSCHAFT")
 
-app = FastAPI(title="Tourenbuch 6")
+
+def get_db_path() -> Path:
+    configured = getattr(app.state, "db_path", None)
+    if configured is not None:
+        return Path(configured)
+    env_path = os.getenv("TB_DB_PATH")
+    if env_path:
+        return Path(env_path)
+    return Path(DB)
+
+
+def inspect_schema_integrity(db_path: Path) -> tuple[bool, list[str]]:
+    """Inspect SQLite PRAGMA metadata to verify PK and FK constraints exist on core tables."""
+    if not db_path.exists():
+        return False, [f"Database file not found: {db_path}"]
+
+    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    missing: list[str] = []
+    try:
+        for table in CORE_WRITABLE_TABLES:
+            cols = con.execute(f'PRAGMA table_info("{table}")').fetchall()
+            if not cols:
+                missing.append(f"{table}: table missing")
+                continue
+            if not any(col[5] > 0 for col in cols):
+                missing.append(f"{table}: missing PRIMARY KEY")
+            fks = con.execute(f'PRAGMA foreign_key_list("{table}")').fetchall()
+            if not fks:
+                missing.append(f"{table}: missing FOREIGN KEY")
+    finally:
+        con.close()
+
+    return (len(missing) == 0), missing
+
+
+def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
+    """Verify (once per DB path) that SQLite PK/FK constraints exist before allowing writes."""
+    target = Path(db_path) if db_path is not None else get_db_path()
+    key = str(target.resolve()) if target.exists() else str(target)
+    cache = getattr(app.state, "_integrity_cache", None)
+    if cache is None:
+        cache = {}
+        app.state._integrity_cache = cache
+
+    if key not in cache:
+        cache[key] = inspect_schema_integrity(target)
+
+    ok, missing = cache[key]
+    if not ok:
+        details = "; ".join(missing)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Database lacks required integrity constraints ({details}). "
+                "Re-run migration (py migrate_to_sqlite.py) to rebuild TB6.sqlite before writing."
+            ),
+        )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _app.state._integrity_cache = {}
+    target = get_db_path()
+    if target.exists():
+        key = str(target.resolve())
+        _app.state._integrity_cache[key] = inspect_schema_integrity(target)
+    yield
+
+
+app = FastAPI(title="Tourenbuch 6", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 @contextmanager
 def db():
-    con = sqlite3.connect(DB)
+    con = sqlite3.connect(get_db_path())
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA query_only = ON")
     try:
         yield con
+    finally:
+        con.close()
+
+
+@contextmanager
+def write_db():
+    target = get_db_path()
+    ensure_writable_schema(target)
+    con = sqlite3.connect(target, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA busy_timeout = 5000")
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield con
+        con.execute("COMMIT")
+    except Exception:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
     finally:
         con.close()
 
@@ -90,6 +182,30 @@ def get_personen():
                    (SELECT COUNT(*) FROM SEILSCHAFT s WHERE s.PERSON_ID = PERSONEN.ID) as N_BEGEHUNGEN
             FROM PERSONEN ORDER BY NAME, VORNAME
         """)
+
+
+@app.get("/api/begart")
+def get_begart():
+    with db() as con:
+        return rows(con, "SELECT ID, ART, TEXT, V FROM BEGART ORDER BY ID")
+
+
+@app.get("/api/begstil")
+def get_begstil():
+    with db() as con:
+        return rows(con, "SELECT ID, STIL, TEXT, BEWERTUNG, ORIGINAL FROM BEGSTIL ORDER BY ID")
+
+
+@app.get("/api/gipfeltypen")
+def get_gipfeltypen():
+    with db() as con:
+        return rows(con, "SELECT ID, TYP, INFO, GIF FROM GIPFELTYPEN ORDER BY ID")
+
+
+@app.get("/api/wegetypen")
+def get_wegetypen():
+    with db() as con:
+        return rows(con, "SELECT ID, WEGTYP FROM WEGETYPEN ORDER BY ID")
 
 
 # ── Gipfel ───────────────────────────────────────────────────────────────────

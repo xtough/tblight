@@ -19,9 +19,9 @@
 
 ## 4. Backend Database Configuration, Integrity Guard, and Lookup Endpoints (`app.py`)
 
-- [ ] 4.1 Make the SQLite database path configurable in `app.py` (via `TB_DB_PATH` env var and `app.state.db_path`, defaulting to `TB6.sqlite`) with zero imports from `migrate_to_sqlite.py`, and add a `write_db()` context manager using `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, and explicit `BEGIN IMMEDIATE` commit/rollback transactions; verify isolation in `test_app_api.py` against a `tmp_path` SQLite fixture
-- [ ] 4.2 Add cached startup/per-DB-path SQLite `PRAGMA` constraint verification in `app.py` checking PK and FK presence on `GIPFEL`, `WEGE`, `BEGEHUNGEN`, and `SEILSCHAFT`, returning HTTP `503` on write requests against un-constrained legacy databases while keeping `GET` requests operational; verify both write-`503` and read-`200` behaviors in `test_app_api.py`
-- [ ] 4.3 Add read-only lookup endpoints `GET /api/begart`, `GET /api/begstil`, `GET /api/gipfeltypen`, and `GET /api/wegetypen` in `app.py`; verify HTTP `200` and expected ordered payloads in `test_app_api.py`
+- [x] 4.1 Make the SQLite database path configurable in `app.py` (via `TB_DB_PATH` env var and `app.state.db_path`, defaulting to `TB6.sqlite`) with zero imports from `migrate_to_sqlite.py`, and add a `write_db()` context manager using `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, and explicit `BEGIN IMMEDIATE` commit/rollback transactions; verify isolation in `test_app_api.py` against a `tmp_path` SQLite fixture
+- [x] 4.2 Add cached startup/per-DB-path SQLite `PRAGMA` constraint verification in `app.py` checking PK and FK presence on `GIPFEL`, `WEGE`, `BEGEHUNGEN`, and `SEILSCHAFT`, returning HTTP `503` on write requests against un-constrained legacy databases while keeping `GET` requests operational; verify both write-`503` and read-`200` behaviors in `test_app_api.py`
+- [x] 4.3 Add read-only lookup endpoints `GET /api/begart`, `GET /api/begstil`, `GET /api/gipfeltypen`, and `GET /api/wegetypen` in `app.py`; verify HTTP `200` and expected ordered payloads in `test_app_api.py`
 
 ## 5. Write API Create and Update Endpoints (`app.py`)
 
