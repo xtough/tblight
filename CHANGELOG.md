@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Write API endpoints in `app.py` for creating, updating, and safely deleting `GIPFEL`, `WEGE`, and `BEGEHUNGEN` (with `SEILSCHAFT` rope-team entries managed atomically in a single transaction), plus read-only lookup endpoints (`/api/begart`, `/api/begstil`, `/api/gipfeltypen`, `/api/wegetypen`).
+- Two-step foreign-key-aware delete safety: `DELETE` on `GIPFEL`, `WEGE`, and `BEGEHUNGEN` checks dependent child records first and returns HTTP `409 Conflict` with per-table counts unless explicitly confirmed with `force=true` (atomic bottom-up cascade).
+- Startup/per-DB-path SQLite `PRAGMA` integrity guard in `app.py`: write endpoints return HTTP `503` against older un-constrained `TB6.sqlite` files while read endpoints remain operational; DB path is now configurable via `TB_DB_PATH` / `app.state.db_path`.
+- Database-enforced SQLite schema integrity in `migrate_to_sqlite.py`: emits Firebird `PRIMARY KEY` (`INTEGER PRIMARY KEY`), `FOREIGN KEY ... ON DELETE RESTRICT`, `NOT NULL`, and literal `DEFAULT` constraints into migrated SQLite DDL and verifies `PRAGMA foreign_key_check` after bulk load.
+- Escalated migration local-write conflict gate: `compare_sqlite_delta` now performs full-table SQLite-native modified-record diffing (removing the 500-row blind spot on large core tables and catching concurrent Firebird+SQLite ID collisions); any accepted-only (`deleted`) or `modified` rows trigger a prominent warning requiring explicit `overwrite` (default: stop).
+- Isolated pytest suites (`test_app_api.py`, `test_migration_delta.py`) and GitHub Actions PR CI workflow (`.github/workflows/ci.yml`) requiring no Firebird installation or committed `TB6.sqlite`.
 - `fdb_restore.py`: CLI utility to restore a `TB*.fbk.zip` Firebird backup archive to `TB6DATENBANK.FDB`. Auto-discovers backup files, offers to back up any existing database before overwriting, and applies the correct `gbak` charset flags for TB6 archives.
 - Migration delta gate: after fidelity validation passes, `migrate_to_sqlite.py` now compares the candidate against the accepted `TB6.sqlite` (new records, deleted records, modified records, and retroactive BEGEHUNGEN date anomalies) and requires explicit user confirmation before promoting. First migration (no accepted database present) skips the gate automatically.
 
