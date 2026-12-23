@@ -28,7 +28,6 @@
 - **Logbook owner = `NUTZER` row with the lowest ID** (owner-scoped-views): TB6's own database-user record, linked to `PERSONEN`. TB6 planned multi-user support (a family sharing one database) but never shipped it. No heuristic such as "person with the most ascents". Without a usable `NUTZER` record every view falls back to unscoped behavior.
 - **An owner ascent means the owner is in the `SEILSCHAFT`**; counts and statistics only use successful ones (owner's own `VERSUCH='F'`). That's TB6's rule, as seen in its trigger-maintained `COUNT_GIPFELBEST`. Historical first ascents (rope team without the owner, or none) stay reachable in route detail, marked "fremd".
 - **Derived flags are computed per request, never stored** (`EIGENE`, the ascent list's `VERSUCH`, all `N_BEGEHUNGEN`). Storing them would duplicate `SEILSCHAFT`, break normalization, require migration-time backfills, go stale on rope-team edits, and need rewriting whenever the active user changed. The same is why the migrated caches `COUNT_GIPFELBEST` and `SEILSCHAFT.BEGNR` aren't read: SQLite has no triggers to maintain them.
-- **Private identity**: commits as `xtough@gmx.net`, `gh` commands as GitHub user `xtough` (see `CLAUDE.md`).
 
 ## Core Features
 
