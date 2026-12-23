@@ -6,9 +6,10 @@ tb_strings.txt
 TB Sicherung*
 *.fbk
 *.txt
+!requirements.txt
+!requirements-dev.txt
 validation_reports/
 .claude
-.github
 .vscode
 __pycache__
 tb/

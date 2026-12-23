@@ -2,8 +2,8 @@
 
 ## 1. Project Configuration and Dev Dependencies
 
-- [ ] 1.1 Update `openspec/config.yaml` to remove the read-only architectural constraint and read-only spec rule, updating the project description to reflect write capabilities and the Firebird sunset roadmap; verify `openspec validate write-capabilities` still passes
-- [ ] 1.2 Create `requirements-dev.txt` referencing `-r requirements.txt` plus `pytest` and `httpx`, and verify `py -m pytest --version` and `py -c "import httpx"` succeed in the active venv
+- [x] 1.1 Update `openspec/config.yaml` to remove the read-only architectural constraint and read-only spec rule, updating the project description to reflect write capabilities and the Firebird sunset roadmap; verify `openspec validate write-capabilities` still passes
+- [x] 1.2 Create `requirements-dev.txt` referencing `-r requirements.txt` plus `pytest` and `httpx`, and verify `py -m pytest --version` and `py -c "import httpx"` succeed in the active venv
 
 ## 2. Migration SQLite Schema Integrity (`migrate_to_sqlite.py`)
 

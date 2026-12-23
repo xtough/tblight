@@ -3,14 +3,17 @@ schema: spec-driven
 context: |
   Project: Unofficial reverse-engineering of Tourenbuch VI (2012), a German rock climbing
   logbook application by Iven Eissner (http://www.gipfelbuch.de/tourenbuch/).
-  Goal: read-only web viewer backed by SQLite data migrated from the original Firebird database.
+  Goal: SQLite-backed web application (read and write) migrated from the original Firebird
+  database, enabling users to sunset Tourenbuch VI and maintain their climbing logbook
+  directly in SQLite.
 
   Tech stack: Python, FastAPI, sqlite3, Vanilla HTML/CSS/JS
   Source database: Firebird 2.1 (TB6DATENBANK.FDB, charset ISO8859_1)
   Runtime database: SQLite (TB6.sqlite)
   Python venv: tb/ (cross-platform) or .venv/
 
-  Architectural constraint: read-only application — no write endpoints, no schema migrations.
+  Architectural constraint: TB6.sqlite is the sole contract between migration and the
+  application/UI; backend and migration modules remain strictly decoupled.
   Fidelity gate: candidate SQLite must pass validate_migration_fidelity.py before promotion to TB6.sqlite.
   Firebird tooling constraint: all Firebird tools (gbak, isql) must be version 2.1. The TB6 database format was created with Firebird 2.1; later versions use incompatible formats. Do not use or recommend Firebird 3, 4, or 5 tools.
 
@@ -29,12 +32,10 @@ rules:
     - Requirements must describe observable behavior, not implementation details
     - Put internal mechanisms in design.md unless the mechanism is itself part
       of the user-facing contract
-    - Read-only constraint applies to all capabilities; do not specify write
-      behavior
   tasks:
     - Keep tasks scoped to a single logical change
   design:
-    - Document rationale for any deviation from the read-only or fidelity-gate
+    - Document rationale for any deviation from the decoupling or fidelity-gate
       constraints
     - Never propose Firebird tools other than version 2.1
 skillsScope: project
