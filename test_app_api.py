@@ -729,6 +729,26 @@ def test_ascent_counts_only_owner_ascents(mixed_client):
     assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in wege["items"]] == [(1001, 1)]
 
 
+def _schema_snapshot() -> list[tuple]:
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        return con.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+    finally:
+        con.close()
+
+
+def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
+    before = _schema_snapshot()
+    begehungen = mixed_client.get("/api/wege/1001").json()["begehungen"]
+    assert [(b["ID"], b["EIGENE"]) for b in begehungen] == [
+        (5003, True), (5002, False), (5001, False),
+    ]
+    # EIGENE is computed per request, never persisted
+    after = _schema_snapshot()
+    assert after == before
+    assert not any("EIGENE" in (sql or "") for _, _, sql in after)
+
+
 
 # ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
 

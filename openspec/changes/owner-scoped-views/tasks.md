@@ -12,7 +12,7 @@
 - [x] 2.1 Scope `/api/stats`: summary, per year, grade distribution, areas, and top partners (excluding the owner). Verify with API tests that the first-ascent record is excluded and the owner is not among the partners.
 - [x] 2.2 Scope `/api/begehungen` (list and total), combined with the `person_id` and `year` filters. Verify with API tests that partner-only and no-team ascents are excluded.
 - [x] 2.3 Scope `N_BEGEHUNGEN` in `/api/personen`, `/api/gipfel`, `/api/gipfel/{id}`, and `/api/wege`. Verify with API tests on the counts.
-- [ ] 2.4 Add `EIGENE` per ascent in `/api/wege/{id}` while still listing all ascents. Compute it in the `SELECT` (for example `EXISTS (SELECT 1 FROM SEILSCHAFT ... PERSON_ID = ?)`); it must never be stored in or added to the database schema. Verify with an API test that both ascent kinds are returned and flagged correctly, and that the schema of `TB6.sqlite` is unchanged (no `EIGENE` column on any table).
+- [x] 2.4 Add `EIGENE` per ascent in `/api/wege/{id}` while still listing all ascents. Compute it in the `SELECT` (for example `EXISTS (SELECT 1 FROM SEILSCHAFT ... PERSON_ID = ?)`); it must never be stored in or added to the database schema. Verify with an API test that both ascent kinds are returned and flagged correctly, and that the schema of `TB6.sqlite` is unchanged (no `EIGENE` column on any table).
 - [ ] 2.5 Verify that without a `NUTZER` table every endpoint returns the same results as before the change (fallback API test).
 
 ## 3. Frontend

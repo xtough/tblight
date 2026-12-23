@@ -785,11 +785,13 @@ def _fetch_weg_detail(con, weg_id: int):
     weg["neigung"] = rows(con,
         "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?",
         (weg_id,))
-    weg["begehungen"] = rows(con, """
+    own, own_params = owner_ascent_filter(_owner_id(con))
+    weg["begehungen"] = rows(con, f"""
         SELECT b.ID, b.DATUM, b.NOTIZ,
                GROUP_CONCAT(p.VORNAME || ' ' || p.NAME, ', ') as PARTNER,
                bs.STIL as STIL,
-               bg.ART as ART
+               bg.ART as ART,
+               CASE WHEN {own} THEN 1 ELSE 0 END as EIGENE
         FROM BEGEHUNGEN b
         LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
         LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
@@ -797,7 +799,9 @@ def _fetch_weg_detail(con, weg_id: int):
         LEFT JOIN BEGART bg ON bg.ID = s.ART
         WHERE b.WEG_ID = ?
         GROUP BY b.ID ORDER BY b.DATUM DESC
-    """, (weg_id,))
+    """, own_params + [weg_id])
+    for beg in weg["begehungen"]:
+        beg["EIGENE"] = bool(beg["EIGENE"])
     return weg
 
 
