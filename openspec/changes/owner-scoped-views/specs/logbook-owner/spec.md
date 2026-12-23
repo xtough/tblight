@@ -24,13 +24,26 @@ ascent SHALL count as the owner's ascent exactly when the owner is a member of i
 - **WHEN** an ascent's rope team contains only other persons, or no persons at all
 - **THEN** the ascent does not count as the owner's ascent
 
+### Requirement: Owner attempts are not successful ascents
+An owner ascent SHALL count as an attempt when the owner's own rope-team entry is marked as an
+attempt (Versuch). Every other owner ascent SHALL count as a successful ascent. The attempt
+marks of other rope-team members SHALL NOT affect this.
+
+#### Scenario: Owner attempt
+- **WHEN** the owner's rope-team entry of an ascent is marked as an attempt
+- **THEN** the ascent is an owner attempt, not a successful owner ascent
+
+#### Scenario: Partner attempt on a successful owner ascent
+- **WHEN** the owner's entry is not marked as an attempt but a partner's entry is
+- **THEN** the ascent is a successful owner ascent
+
 ### Requirement: Missing owner falls back to unscoped behavior
 If the system cannot resolve a logbook owner, it SHALL treat every ascent as in scope. This
 happens when the user record table is missing or empty, or when its person does not exist.
 
 #### Scenario: Database without user record
 - **WHEN** the database has no user record
-- **THEN** statistics and ascent views include all ascents, as they would without owner scoping
+- **THEN** statistics and ascent views include all ascents, including attempts, as they would without owner scoping
 
 ### Requirement: Owner is exposed through the API
 The backend SHALL provide an endpoint that returns the logbook owner's person id and display name
