@@ -5,6 +5,8 @@ FastAPI + SQLite (read & write)
 
 import os
 import sqlite3
+import uuid
+from datetime import datetime
 from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
 from typing import Optional
@@ -12,6 +14,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, field_validator
 
 DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
 DB = Path(os.getenv("TB_DB_PATH", str(DEFAULT_DB)))
@@ -128,6 +131,133 @@ def rows(con, sql, params=()):
 def one(con, sql, params=()):
     r = con.execute(sql, params).fetchone()
     return dict(r) if r else None
+
+
+def _now_tb_timestamp() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S.0000")
+
+
+def _new_guid() -> str:
+    return uuid.uuid4().hex.upper()
+
+
+def _validate_flag(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    val = v.strip().upper()
+    if val not in ("F", "T"):
+        raise ValueError("Flag must be 'F' or 'T'")
+    return val
+
+
+def _validate_non_empty(v: str) -> str:
+    cleaned = v.strip()
+    if not cleaned:
+        raise ValueError("Value must not be empty")
+    return cleaned
+
+
+def _validate_iso_date(v: str) -> str:
+    cleaned = v.strip()
+    if len(cleaned) != 10:
+        raise ValueError("DATUM must be in YYYY-MM-DD format")
+    try:
+        datetime.strptime(cleaned, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("DATUM must be a valid YYYY-MM-DD calendar date") from exc
+    return cleaned
+
+
+def _check_grades_exist(con: sqlite3.Connection, grades: dict[str, Optional[int]]) -> None:
+    for field_name, grdx in grades.items():
+        if grdx is None:
+            continue
+        exists = con.execute("SELECT 1 FROM GRADE WHERE GRDX = ?", (grdx,)).fetchone()
+        if not exists:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid {field_name}: grade index {grdx} does not exist in GRADE",
+            )
+
+
+class GipfelPayload(BaseModel):
+    GIPFEL: str
+    GEBIET_ID: int
+    NAME2: Optional[str] = None
+    H: Optional[int] = None
+    GPS_B: Optional[float] = None
+    GPS_L: Optional[float] = None
+    TYP: Optional[int] = None
+    QG: Optional[int] = None
+    NOTIZ: Optional[str] = None
+    PRIVAT: Optional[str] = None
+
+    @field_validator("GIPFEL")
+    @classmethod
+    def check_gipfel_name(cls, v: str) -> str:
+        return _validate_non_empty(v)
+
+    @field_validator("PRIVAT")
+    @classmethod
+    def check_privat(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+
+class WegPayload(BaseModel):
+    WEG: str
+    GIPFEL_ID: int
+    NAME2: Optional[str] = None
+    GRDX: Optional[int] = None
+    GRDXOU: Optional[int] = None
+    GRDXRP: Optional[int] = None
+    QW: Optional[int] = None
+    TYP: Optional[int] = None
+    VAR_ZU: Optional[int] = None
+    NOTIZ: Optional[str] = None
+    CRUX: Optional[str] = None
+    TIPP: Optional[str] = None
+    BESCHREIBUNG: Optional[str] = None
+    PRIVAT: Optional[str] = None
+
+    @field_validator("WEG")
+    @classmethod
+    def check_weg_name(cls, v: str) -> str:
+        return _validate_non_empty(v)
+
+    @field_validator("PRIVAT")
+    @classmethod
+    def check_privat(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+
+class SeilschaftEntry(BaseModel):
+    PERSON_ID: int
+    ART: int
+    STIL: Optional[int] = None
+    VERSUCH: str = "F"
+    V: str = "F"
+    GRDXBEG: Optional[int] = None
+    POSNR: Optional[int] = None
+    NOTIZ: Optional[str] = None
+
+    @field_validator("VERSUCH", "V")
+    @classmethod
+    def check_flags(cls, v: str) -> str:
+        checked = _validate_flag(v)
+        assert checked is not None
+        return checked
+
+
+class BegehungPayload(BaseModel):
+    WEG_ID: int
+    DATUM: str
+    NOTIZ: Optional[str] = None
+    seilschaft: list[SeilschaftEntry] = Field(default_factory=list)
+
+    @field_validator("DATUM")
+    @classmethod
+    def check_datum(cls, v: str) -> str:
+        return _validate_iso_date(v)
 
 
 # ── Root ────────────────────────────────────────────────────────────────────
@@ -250,30 +380,102 @@ def get_gipfel(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
+def _fetch_gipfel_detail(con, gipfel_id: int):
+    gipfel = one(con, """
+        SELECT gp.*, ge.GEBIET, r.REGION, gt.TYP as GIPFELTYP
+        FROM GIPFEL gp
+        LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+        LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
+        LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
+        WHERE gp.ID = ?
+    """, (gipfel_id,))
+    if not gipfel:
+        return None
+    wege = rows(con, """
+        SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
+               w.QW, w.NOTIZ, w.CRUX, w.TIPP,
+               (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN
+        FROM WEGE w
+        LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        WHERE w.GIPFEL_ID = ?
+        ORDER BY w.GRDX, w.WEG
+    """, (gipfel_id,))
+    gipfel["wege"] = wege
+    return gipfel
+
+
 @app.get("/api/gipfel/{gipfel_id}")
 def get_gipfel_detail(gipfel_id: int):
     with db() as con:
-        gipfel = one(con, """
-            SELECT gp.*, ge.GEBIET, r.REGION, gt.TYP as GIPFELTYP
-            FROM GIPFEL gp
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-            LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
-            LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
-            WHERE gp.ID = ?
-        """, (gipfel_id,))
-        if not gipfel:
-            return {}
-        wege = rows(con, """
-            SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
-                   w.QW, w.NOTIZ, w.CRUX, w.TIPP,
-                   (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN
-            FROM WEGE w
-            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.GIPFEL_ID = ?
-            ORDER BY w.GRDX, w.WEG
-        """, (gipfel_id,))
-        gipfel["wege"] = wege
-        return gipfel
+        return _fetch_gipfel_detail(con, gipfel_id) or {}
+
+
+@app.post("/api/gipfel", status_code=201)
+def create_gipfel(payload: GipfelPayload):
+    now = _now_tb_timestamp()
+    try:
+        with write_db() as con:
+            cur = con.execute(
+                """
+                INSERT INTO GIPFEL (
+                    GEBIET_ID, GIPFEL, NAME2, H, GPS_B, GPS_L, TYP, QG, NOTIZ,
+                    B, X, PRIVAT, INDATE, LASTUPDATE
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'F', 'F', ?, ?, ?)
+                """,
+                (
+                    payload.GEBIET_ID,
+                    payload.GIPFEL,
+                    payload.NAME2,
+                    payload.H,
+                    payload.GPS_B,
+                    payload.GPS_L,
+                    payload.TYP,
+                    payload.QG,
+                    payload.NOTIZ,
+                    payload.PRIVAT or "F",
+                    now,
+                    now,
+                ),
+            )
+            new_id = cur.lastrowid
+            return _fetch_gipfel_detail(con, new_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/gipfel/{gipfel_id}")
+def update_gipfel(gipfel_id: int, payload: GipfelPayload):
+    now = _now_tb_timestamp()
+    try:
+        with write_db() as con:
+            existing = one(con, "SELECT ID, PRIVAT FROM GIPFEL WHERE ID = ?", (gipfel_id,))
+            if not existing:
+                raise HTTPException(status_code=404, detail=f"Gipfel {gipfel_id} not found")
+            con.execute(
+                """
+                UPDATE GIPFEL
+                SET GEBIET_ID = ?, GIPFEL = ?, NAME2 = ?, H = ?, GPS_B = ?, GPS_L = ?,
+                    TYP = ?, QG = ?, NOTIZ = ?, PRIVAT = ?, LASTUPDATE = ?
+                WHERE ID = ?
+                """,
+                (
+                    payload.GEBIET_ID,
+                    payload.GIPFEL,
+                    payload.NAME2,
+                    payload.H,
+                    payload.GPS_B,
+                    payload.GPS_L,
+                    payload.TYP,
+                    payload.QG,
+                    payload.NOTIZ,
+                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
+                    now,
+                    gipfel_id,
+                ),
+            )
+            return _fetch_gipfel_detail(con, gipfel_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
 # ── Wege ─────────────────────────────────────────────────────────────────────
@@ -342,49 +544,141 @@ def get_wege(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
+def _fetch_weg_detail(con, weg_id: int):
+    weg = one(con, """
+        SELECT w.*, g.GRDR as GRAD_TEXT,
+               gp.GIPFEL, gp.GPS_B, gp.GPS_L,
+               ge.GEBIET, ge.ID as GEBIET_ID, r.REGION
+        FROM WEGE w
+        JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+        LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+        LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
+        LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        WHERE w.ID = ?
+    """, (weg_id,))
+    if not weg:
+        return None
+
+    weg["charakter"] = rows(con,
+        'SELECT c.CHARAKTER FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?',
+        (weg_id,))
+    weg["sicherung"] = rows(con,
+        "SELECT s.SIART FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?",
+        (weg_id,))
+    weg["anforderung"] = rows(con,
+        "SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?",
+        (weg_id,))
+    weg["neigung"] = rows(con,
+        "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?",
+        (weg_id,))
+    weg["begehungen"] = rows(con, """
+        SELECT b.ID, b.DATUM, b.NOTIZ,
+               GROUP_CONCAT(p.VORNAME || ' ' || p.NAME, ', ') as PARTNER,
+               bs.STIL as STIL,
+               bg.ART as ART
+        FROM BEGEHUNGEN b
+        LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
+        LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
+        LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
+        LEFT JOIN BEGART bg ON bg.ID = s.ART
+        WHERE b.WEG_ID = ?
+        GROUP BY b.ID ORDER BY b.DATUM DESC
+    """, (weg_id,))
+    return weg
+
+
 @app.get("/api/wege/{weg_id}")
 def get_weg_detail(weg_id: int):
     with db() as con:
-        weg = one(con, """
-            SELECT w.*, g.GRDR as GRAD_TEXT,
-                   gp.GIPFEL, gp.GPS_B, gp.GPS_L,
-                   ge.GEBIET, ge.ID as GEBIET_ID, r.REGION
-            FROM WEGE w
-            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-            LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
-            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.ID = ?
-        """, (weg_id,))
-        if not weg:
-            return {}
+        return _fetch_weg_detail(con, weg_id) or {}
 
-        weg["charakter"] = rows(con,
-            'SELECT c.CHARAKTER FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?',
-            (weg_id,))
-        weg["sicherung"] = rows(con,
-            "SELECT s.SIART FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?",
-            (weg_id,))
-        weg["anforderung"] = rows(con,
-            "SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?",
-            (weg_id,))
-        weg["neigung"] = rows(con,
-            "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?",
-            (weg_id,))
-        weg["begehungen"] = rows(con, """
-            SELECT b.ID, b.DATUM, b.NOTIZ,
-                   GROUP_CONCAT(p.VORNAME || ' ' || p.NAME, ', ') as PARTNER,
-                   bs.STIL as STIL,
-                   bg.ART as ART
-            FROM BEGEHUNGEN b
-            LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
-            LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
-            LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
-            LEFT JOIN BEGART bg ON bg.ID = s.ART
-            WHERE b.WEG_ID = ?
-            GROUP BY b.ID ORDER BY b.DATUM DESC
-        """, (weg_id,))
-        return weg
+
+@app.post("/api/wege", status_code=201)
+def create_weg(payload: WegPayload):
+    now = _now_tb_timestamp()
+    try:
+        with write_db() as con:
+            _check_grades_exist(
+                con,
+                {"GRDX": payload.GRDX, "GRDXOU": payload.GRDXOU, "GRDXRP": payload.GRDXRP},
+            )
+            cur = con.execute(
+                """
+                INSERT INTO WEGE (
+                    GIPFEL_ID, WEG, NAME2, GRDX, GRDXOU, GRDXRP, QW, TYP, VAR_ZU,
+                    NOTIZ, CRUX, TIPP, BESCHREIBUNG,
+                    B, X, A_HEINI, A_KKF, PRIVAT, INDATE, LASTUPDATE
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'F', 'F', 'F', 'F', ?, ?, ?)
+                """,
+                (
+                    payload.GIPFEL_ID,
+                    payload.WEG,
+                    payload.NAME2,
+                    payload.GRDX,
+                    payload.GRDXOU,
+                    payload.GRDXRP,
+                    payload.QW,
+                    payload.TYP,
+                    payload.VAR_ZU,
+                    payload.NOTIZ,
+                    payload.CRUX,
+                    payload.TIPP,
+                    payload.BESCHREIBUNG,
+                    payload.PRIVAT or "F",
+                    now,
+                    now,
+                ),
+            )
+            new_id = cur.lastrowid
+            return _fetch_weg_detail(con, new_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/wege/{weg_id}")
+def update_weg(weg_id: int, payload: WegPayload):
+    if payload.VAR_ZU is not None and payload.VAR_ZU == weg_id:
+        raise HTTPException(status_code=422, detail="VAR_ZU cannot reference the route itself")
+    now = _now_tb_timestamp()
+    try:
+        with write_db() as con:
+            existing = one(con, "SELECT ID, PRIVAT FROM WEGE WHERE ID = ?", (weg_id,))
+            if not existing:
+                raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
+            _check_grades_exist(
+                con,
+                {"GRDX": payload.GRDX, "GRDXOU": payload.GRDXOU, "GRDXRP": payload.GRDXRP},
+            )
+            con.execute(
+                """
+                UPDATE WEGE
+                SET GIPFEL_ID = ?, WEG = ?, NAME2 = ?, GRDX = ?, GRDXOU = ?, GRDXRP = ?,
+                    QW = ?, TYP = ?, VAR_ZU = ?, NOTIZ = ?, CRUX = ?, TIPP = ?,
+                    BESCHREIBUNG = ?, PRIVAT = ?, LASTUPDATE = ?
+                WHERE ID = ?
+                """,
+                (
+                    payload.GIPFEL_ID,
+                    payload.WEG,
+                    payload.NAME2,
+                    payload.GRDX,
+                    payload.GRDXOU,
+                    payload.GRDXRP,
+                    payload.QW,
+                    payload.TYP,
+                    payload.VAR_ZU,
+                    payload.NOTIZ,
+                    payload.CRUX,
+                    payload.TIPP,
+                    payload.BESCHREIBUNG,
+                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
+                    now,
+                    weg_id,
+                ),
+            )
+            return _fetch_weg_detail(con, weg_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
 # ── Begehungen ───────────────────────────────────────────────────────────────
@@ -436,35 +730,106 @@ def get_begehungen(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
+def _fetch_begehung_detail(con, beg_id: int):
+    beg = one(con, """
+        SELECT b.*, w.WEG, w.GRDX, g.GRDR as GRAD_TEXT,
+               gp.GIPFEL, ge.GEBIET, r.REGION
+        FROM BEGEHUNGEN b
+        JOIN WEGE w ON w.ID = b.WEG_ID
+        JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+        LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+        LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
+        LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        WHERE b.ID = ?
+    """, (beg_id,))
+    if not beg:
+        return None
+    beg["seilschaft"] = rows(con, """
+        SELECT s.ID, s.PERSON_ID, s.ART as ART_ID, s.STIL as STIL_ID,
+               s.VERSUCH, s.V, s.POSNR, s.GRDXBEG, gr.GRDR as GRAD_BEG_TEXT,
+               p.NAME, p.VORNAME, p.SPITZNAME,
+               bg.ART, bs.STIL as STIL, s.NOTIZ
+        FROM SEILSCHAFT s
+        LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
+        LEFT JOIN BEGART bg ON bg.ID = s.ART
+        LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
+        LEFT JOIN GRADE gr ON gr.GRDX = s.GRDXBEG
+        WHERE s.BEGEHUNG_ID = ?
+        ORDER BY s.POSNR, s.ID
+    """, (beg_id,))
+    return beg
+
+
+def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry]) -> None:
+    for idx, entry in enumerate(entries, start=1):
+        con.execute(
+            """
+            INSERT INTO SEILSCHAFT (
+                BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V, POSNR, NOTIZ, GRDXBEG
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                beg_id,
+                entry.PERSON_ID,
+                entry.ART,
+                entry.STIL,
+                entry.VERSUCH,
+                entry.V,
+                entry.POSNR if entry.POSNR is not None else idx,
+                entry.NOTIZ,
+                entry.GRDXBEG,
+            ),
+        )
+
+
 @app.get("/api/begehungen/{beg_id}")
 def get_begehung_detail(beg_id: int):
     with db() as con:
-        beg = one(con, """
-            SELECT b.*, w.WEG, w.GRDX, g.GRDR as GRAD_TEXT,
-                   gp.GIPFEL, ge.GEBIET, r.REGION
-            FROM BEGEHUNGEN b
-            JOIN WEGE w ON w.ID = b.WEG_ID
-            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-            LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
-            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE b.ID = ?
-        """, (beg_id,))
-        if not beg:
-            return {}
-        beg["seilschaft"] = rows(con, """
-            SELECT s.ID, s.VERSUCH, s.GRDXBEG, gr.GRDR as GRAD_BEG_TEXT,
-                   p.NAME, p.VORNAME, p.SPITZNAME,
-                   bg.ART, bs.STIL as STIL, s.NOTIZ
-            FROM SEILSCHAFT s
-            LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
-            LEFT JOIN BEGART bg ON bg.ID = s.ART
-            LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
-            LEFT JOIN GRADE gr ON gr.GRDX = s.GRDXBEG
-            WHERE s.BEGEHUNG_ID = ?
-            ORDER BY s.POSNR
-        """, (beg_id,))
-        return beg
+        return _fetch_begehung_detail(con, beg_id) or {}
+
+
+@app.post("/api/begehungen", status_code=201)
+def create_begehung(payload: BegehungPayload):
+    now = _now_tb_timestamp()
+    guid = _new_guid()
+    try:
+        with write_db() as con:
+            cur = con.execute(
+                """
+                INSERT INTO BEGEHUNGEN (
+                    BEG_GUID, WEG_ID, DATUM, NOTIZ, X, DU, INDATE, LASTUPDATE
+                ) VALUES (?, ?, ?, ?, 'F', 'F', ?, ?)
+                """,
+                (guid, payload.WEG_ID, payload.DATUM, payload.NOTIZ, now, now),
+            )
+            beg_id = cur.lastrowid
+            _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
+            return _fetch_begehung_detail(con, beg_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/begehungen/{beg_id}")
+def update_begehung(beg_id: int, payload: BegehungPayload):
+    now = _now_tb_timestamp()
+    try:
+        with write_db() as con:
+            existing = one(con, "SELECT ID FROM BEGEHUNGEN WHERE ID = ?", (beg_id,))
+            if not existing:
+                raise HTTPException(status_code=404, detail=f"Begehung {beg_id} not found")
+            con.execute(
+                """
+                UPDATE BEGEHUNGEN
+                SET WEG_ID = ?, DATUM = ?, NOTIZ = ?, LASTUPDATE = ?
+                WHERE ID = ?
+                """,
+                (payload.WEG_ID, payload.DATUM, payload.NOTIZ, now, beg_id),
+            )
+            con.execute("DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,))
+            _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
+            return _fetch_begehung_detail(con, beg_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
 # ── Statistik ────────────────────────────────────────────────────────────────

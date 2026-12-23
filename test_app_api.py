@@ -294,3 +294,171 @@ def test_new_lookup_endpoints(client):
     wtypen = client.get("/api/wegetypen")
     assert wtypen.status_code == 200
     assert [row["WEGTYP"] for row in wtypen.json()] == ["Kletterweg", "Boulder"]
+
+
+# ── Task Group 5: Write API Create & Update Endpoints ────────────────────────
+
+
+def test_legacy_unconstrained_db_returns_503_on_http_post(legacy_client):
+    r = legacy_client.post("/api/gipfel", json={"GIPFEL": "Bloßstock", "GEBIET_ID": 10})
+    assert r.status_code == 503
+    assert "integrity constraints" in r.json()["detail"]
+
+
+def test_gipfel_create_update_and_validation(client):
+    # Create valid Gipfel
+    r = client.post(
+        "/api/gipfel",
+        json={"GIPFEL": "Bloßstock", "GEBIET_ID": 10, "H": 340, "TYP": 1, "NOTIZ": "Schöner Turm"},
+    )
+    assert r.status_code == 201
+    created = r.json()
+    assert created["ID"] > 100
+    assert created["GIPFEL"] == "Bloßstock"
+    assert created["GEBIET"] == "Elbsandstein"
+    assert created["PRIVAT"] == "F"
+    assert created["INDATE"] is not None
+
+    # Update existing Gipfel
+    r_upd = client.put(
+        f"/api/gipfel/{created['ID']}",
+        json={"GIPFEL": "Bloßstock (neu)", "GEBIET_ID": 10, "H": 345, "TYP": 1, "PRIVAT": "T"},
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["GIPFEL"] == "Bloßstock (neu)"
+    assert r_upd.json()["H"] == 345
+    assert r_upd.json()["PRIVAT"] == "T"
+
+    # Update non-existent Gipfel -> 404
+    assert client.put("/api/gipfel/99999", json={"GIPFEL": "Ghost", "GEBIET_ID": 10}).status_code == 404
+
+    # Invalid GEBIET_ID -> 422, DB unchanged
+    before = client.get("/api/gipfel").json()["total"]
+    assert client.post("/api/gipfel", json={"GIPFEL": "BadArea", "GEBIET_ID": 9999}).status_code == 422
+    assert client.post("/api/gipfel", json={"GIPFEL": "   ", "GEBIET_ID": 10}).status_code == 422
+    assert client.get("/api/gipfel").json()["total"] == before
+
+
+def test_wege_create_update_and_validation(client):
+    # Create valid Weg
+    r = client.post(
+        "/api/wege",
+        json={"WEG": "Westkante", "GIPFEL_ID": 100, "GRDX": 7, "TYP": 1, "QW": 2, "CRUX": "Oben"},
+    )
+    assert r.status_code == 201
+    created = r.json()
+    assert created["ID"] > 1000
+    assert created["WEG"] == "Westkante"
+    assert created["GRAD_TEXT"] == "VIIa"
+
+    # Update existing Weg
+    r_upd = client.put(
+        f"/api/wege/{created['ID']}",
+        json={"WEG": "Westkante direkt", "GIPFEL_ID": 100, "GRDX": 8, "TYP": 1, "VAR_ZU": 1000},
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["WEG"] == "Westkante direkt"
+    assert r_upd.json()["GRAD_TEXT"] == "VIIb"
+    assert r_upd.json()["VAR_ZU"] == 1000
+
+    # Non-existent -> 404
+    assert client.put("/api/wege/99999", json={"WEG": "Ghost", "GIPFEL_ID": 100}).status_code == 404
+
+    # Self-referential VAR_ZU -> 422
+    assert (
+        client.put(
+            f"/api/wege/{created['ID']}",
+            json={"WEG": "Westkante direkt", "GIPFEL_ID": 100, "VAR_ZU": created["ID"]},
+        ).status_code
+        == 422
+    )
+
+    # Invalid GIPFEL_ID or invalid GRDX -> 422, DB unchanged
+    before = client.get("/api/wege").json()["total"]
+    assert client.post("/api/wege", json={"WEG": "BadSummit", "GIPFEL_ID": 9999}).status_code == 422
+    assert client.post("/api/wege", json={"WEG": "BadGrade", "GIPFEL_ID": 100, "GRDX": 999}).status_code == 422
+    assert client.get("/api/wege").json()["total"] == before
+
+
+def test_begehungen_atomic_create_update_and_rollback(client):
+    # Create Begehung with two Seilschaft entries
+    r = client.post(
+        "/api/begehungen",
+        json={
+            "WEG_ID": 1000,
+            "DATUM": "2026-09-21",
+            "NOTIZ": "Perfektes Wetter",
+            "seilschaft": [
+                {"PERSON_ID": 1, "ART": 1, "STIL": 1, "GRDXBEG": 5, "NOTIZ": "Vorstieg"},
+                {"PERSON_ID": 2, "ART": 2, "STIL": 2},
+            ],
+        },
+    )
+    assert r.status_code == 201
+    created = r.json()
+    assert created["ID"] > 5000
+    assert len(created["BEG_GUID"]) == 32
+    assert created["DATUM"] == "2026-09-21"
+    assert len(created["seilschaft"]) == 2
+    assert [s["PERSON_ID"] for s in created["seilschaft"]] == [1, 2]
+    assert [s["STIL"] for s in created["seilschaft"]] == ["RP", "OS"]
+
+    # Rollback on invalid Seilschaft FK leaves zero orphaned BEGEHUNGEN
+    before_total = client.get("/api/begehungen").json()["total"]
+    r_bad = client.post(
+        "/api/begehungen",
+        json={
+            "WEG_ID": 1000,
+            "DATUM": "2026-09-22",
+            "seilschaft": [
+                {"PERSON_ID": 1, "ART": 1, "STIL": 1},
+                {"PERSON_ID": 9999, "ART": 1, "STIL": 1},  # invalid PERSON_ID
+            ],
+        },
+    )
+    assert r_bad.status_code == 422
+    assert client.get("/api/begehungen").json()["total"] == before_total
+
+    # Update Begehung replaces Seilschaft atomically
+    r_upd = client.put(
+        f"/api/begehungen/{created['ID']}",
+        json={
+            "WEG_ID": 1000,
+            "DATUM": "2026-09-23",
+            "NOTIZ": "Korrigiertes Datum",
+            "seilschaft": [{"PERSON_ID": 2, "ART": 1, "STIL": 2}],
+        },
+    )
+    assert r_upd.status_code == 200
+    updated = r_upd.json()
+    assert updated["DATUM"] == "2026-09-23"
+    assert len(updated["seilschaft"]) == 1
+    assert updated["seilschaft"][0]["PERSON_ID"] == 2
+
+    # Rollback on failed PUT preserves prior Seilschaft
+    r_upd_bad = client.put(
+        f"/api/begehungen/{created['ID']}",
+        json={
+            "WEG_ID": 1000,
+            "DATUM": "2026-09-24",
+            "seilschaft": [{"PERSON_ID": 2, "ART": 999, "STIL": 2}],
+        },
+    )
+    assert r_upd_bad.status_code == 422
+    still = client.get(f"/api/begehungen/{created['ID']}").json()
+    assert still["DATUM"] == "2026-09-23"
+    assert len(still["seilschaft"]) == 1
+
+    # Invalid dates -> 422
+    for bad_date in ("2026/09/21", "2026-02-30", "21-09-2026", ""):
+        assert (
+            client.post("/api/begehungen", json={"WEG_ID": 1000, "DATUM": bad_date}).status_code
+            == 422
+        )
+
+    # Non-existent PUT -> 404
+    assert (
+        client.put("/api/begehungen/99999", json={"WEG_ID": 1000, "DATUM": "2026-09-21"}).status_code
+        == 404
+    )
+

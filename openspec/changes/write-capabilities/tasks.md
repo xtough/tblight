@@ -25,9 +25,9 @@
 
 ## 5. Write API Create and Update Endpoints (`app.py`)
 
-- [ ] 5.1 Implement `POST /api/gipfel` (`201`) and `PUT /api/gipfel/{gipfel_id}` (`200`/`404`) with Pydantic validation and FK error handling (`400`/`422`) in `app.py`; verify create, update, missing-ID `404`, invalid-`GEBIET_ID` rejection, and auto-generated `ID` in `test_app_api.py`
-- [ ] 5.2 Implement `POST /api/wege` (`201`) and `PUT /api/wege/{weg_id}` (`200`/`404`) with Pydantic validation (name, `GIPFEL_ID`, optional `GRDX`/`GRDXOU`/`GRDXRP`, `TYP`, `QW`, notes) and FK error handling (`400`/`422`) in `app.py`; verify create, update, `404`, and invalid parent/grade FK rejection in `test_app_api.py`
-- [ ] 5.3 Implement `POST /api/begehungen` (`201`) and `PUT /api/begehungen/{beg_id}` (`200`/`404`) managing `BEGEHUNGEN` and its `SEILSCHAFT` list atomically in one transaction (validating `YYYY-MM-DD` `DATUM`, generating `BEG_GUID` and `INDATE`/`LASTUPDATE`, replacing `SEILSCHAFT` on update); verify happy paths, invalid date `422`, and full transaction rollback when a `SEILSCHAFT` entry has an invalid `PERSON_ID`/`ART`/`STIL` in `test_app_api.py`
+- [x] 5.1 Implement `POST /api/gipfel` (`201`) and `PUT /api/gipfel/{gipfel_id}` (`200`/`404`) with Pydantic validation and FK error handling (`400`/`422`) in `app.py`; verify create, update, missing-ID `404`, invalid-`GEBIET_ID` rejection, and auto-generated `ID` in `test_app_api.py`
+- [x] 5.2 Implement `POST /api/wege` (`201`) and `PUT /api/wege/{weg_id}` (`200`/`404`) with Pydantic validation (name, `GIPFEL_ID`, optional `GRDX`/`GRDXOU`/`GRDXRP`, `TYP`, `QW`, notes) and FK error handling (`400`/`422`) in `app.py`; verify create, update, `404`, and invalid parent/grade FK rejection in `test_app_api.py`
+- [x] 5.3 Implement `POST /api/begehungen` (`201`) and `PUT /api/begehungen/{beg_id}` (`200`/`404`) managing `BEGEHUNGEN` and its `SEILSCHAFT` list atomically in one transaction (validating `YYYY-MM-DD` `DATUM`, generating `BEG_GUID` and `INDATE`/`LASTUPDATE`, replacing `SEILSCHAFT` on update); verify happy paths, invalid date `422`, and full transaction rollback when a `SEILSCHAFT` entry has an invalid `PERSON_ID`/`ART`/`STIL` in `test_app_api.py`
 
 ## 6. Safe Two-Step Delete Endpoints (`app.py`)
 
