@@ -3,9 +3,9 @@
 ## 1. Owner resolution
 
 - [x] 1.1 Add `NUTZER` to the `test_app_api.py` fixture schema, plus fixture data: an owner, a partner, an owner ascent, a partner-only first-ascent record, and an ascent with no rope team. Verify that the existing API tests still pass.
-- [ ] 1.2 Implement owner resolution in `app.py`: the lowest `NUTZER.ID` joined to `PERSONEN`, giving `None` when the table is missing, empty, or its person doesn't exist. Add the owner-ascent SQL predicate helper. Verify with unit tests for each fallback case.
-- [ ] 1.3 Add `GET /api/owner`. Verify with API tests for the owner and no-owner responses.
-- [ ] 1.4 Correct the `NUTZER_*` note in `FIREBIRD_INTERNALS.md` and verify that it describes `NUTZER` as the logbook owner record.
+- [x] 1.2 Implement owner resolution in `app.py`: the lowest `NUTZER.ID` joined to `PERSONEN`, giving `None` when the table is missing, empty, or its person doesn't exist. Add the owner-ascent SQL predicate helper. Verify with unit tests for each fallback case.
+- [x] 1.3 Add `GET /api/owner`. Verify with API tests for the owner and no-owner responses.
+- [x] 1.4 Correct the `NUTZER_*` note in `FIREBIRD_INTERNALS.md` and verify that it describes `NUTZER` as the logbook owner record.
 
 ## 2. Owner-scoped API queries
 

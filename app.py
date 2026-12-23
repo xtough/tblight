@@ -151,6 +151,36 @@ def one(con, sql, params=()):
     return dict(r) if r else None
 
 
+def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
+    """Logbook owner: the person of the NUTZER record with the lowest ID, or None."""
+    has_nutzer = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'NUTZER'"
+    ).fetchone()
+    if not has_nutzer:
+        return None
+    owner = one(con, """
+        SELECT p.ID, p.VORNAME, p.NAME, p.SPITZNAME
+        FROM NUTZER n LEFT JOIN PERSONEN p ON p.ID = n.PERSON
+        ORDER BY n.ID LIMIT 1
+    """)
+    return owner if owner and owner["ID"] is not None else None
+
+
+def owner_ascent_filter(owner_id: Optional[int], alias: str = "b") -> tuple[str, list]:
+    """SQL condition (and params) restricting BEGEHUNGEN `alias` to the owner's ascents."""
+    if owner_id is None:
+        return "1 = 1", []
+    return (
+        f"{alias}.ID IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)",
+        [owner_id],
+    )
+
+
+def _owner_id(con: sqlite3.Connection) -> Optional[int]:
+    owner = resolve_owner(con)
+    return owner["ID"] if owner else None
+
+
 def _now_tb_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S.0000")
 
@@ -399,6 +429,12 @@ class BegehungPayload(BaseModel):
 
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
+
+@app.get("/api/owner")
+def get_owner():
+    with db() as con:
+        return {"owner": resolve_owner(con)}
+
 
 @app.get("/api/regionen")
 def get_regionen():

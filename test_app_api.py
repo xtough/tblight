@@ -606,6 +606,69 @@ def test_delete_gipfel_warns_full_subtree_and_cascades_with_intra_summit_variant
     assert client.get("/api/begehungen").json()["total"] == 0
 
 
+# ── Logbook owner ────────────────────────────────────────────────────────────
+
+
+def _owner_con(sql: str) -> sqlite3.Connection:
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript(sql)
+    return con
+
+
+OWNER_BASE_SQL = """
+CREATE TABLE PERSONEN (ID INTEGER PRIMARY KEY, NAME TEXT, VORNAME TEXT, SPITZNAME TEXT);
+INSERT INTO PERSONEN VALUES (1, 'Mustermann', 'Max', 'Maxi'), (2, 'Musterfrau', 'Erika', NULL);
+"""
+NUTZER_TABLE_SQL = "CREATE TABLE NUTZER (ID INTEGER PRIMARY KEY, PERSON INTEGER NOT NULL);"
+
+
+def test_resolve_owner_single_record():
+    con = _owner_con(OWNER_BASE_SQL + NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (1, 2);")
+    assert backend.resolve_owner(con) == {
+        "ID": 2, "VORNAME": "Erika", "NAME": "Musterfrau", "SPITZNAME": None,
+    }
+
+
+def test_resolve_owner_uses_lowest_nutzer_id():
+    con = _owner_con(
+        OWNER_BASE_SQL + NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (2, 2), (1, 1);"
+    )
+    assert backend.resolve_owner(con)["ID"] == 1
+
+
+@pytest.mark.parametrize(
+    "extra_sql",
+    [
+        "",  # NUTZER table missing
+        NUTZER_TABLE_SQL,  # empty
+        NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (1, 99), (2, 1);",  # dangling person
+    ],
+    ids=["missing-table", "empty", "dangling-person"],
+)
+def test_resolve_owner_fallback_cases(extra_sql):
+    assert backend.resolve_owner(_owner_con(OWNER_BASE_SQL + extra_sql)) is None
+
+
+def test_owner_ascent_filter():
+    assert backend.owner_ascent_filter(None) == ("1 = 1", [])
+    sql, params = backend.owner_ascent_filter(7, alias="x")
+    assert sql.startswith("x.ID IN") and params == [7]
+
+
+def test_owner_endpoint(client):
+    r = client.get("/api/owner")
+    assert r.status_code == 200
+    assert r.json() == {
+        "owner": {"ID": 1, "VORNAME": "Max", "NAME": "Mustermann", "SPITZNAME": "Maxi"}
+    }
+
+
+def test_owner_endpoint_without_owner(ownerless_client):
+    r = ownerless_client.get("/api/owner")
+    assert r.status_code == 200
+    assert r.json() == {"owner": None}
+
 
 
 # ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
