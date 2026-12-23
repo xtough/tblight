@@ -64,7 +64,10 @@ Area-level counts (`N_GIPFEL`, `N_WEGE`) don't depend on ascents and stay unchan
 `BEGEHUNGEN`. The migration would then have to compute and write the value for every existing
 ascent. That makes the column a derived copy of the owner's `SEILSCHAFT` membership, which
 breaks normalization. It would also make the migration contract depend on the app and go stale
-whenever a rope team is edited, so it's rejected.
+whenever a rope team is edited. "Own" is also relative to the current owner. If multi-user
+support is added later, a stored flag would have to be rewritten for every ascent whenever the
+active user changes, while a computed field just takes the user as a query parameter. For these
+reasons it's rejected.
 
 ### Frontend
 `WegDetailPanel` renders non-owner ascents in a muted style with a short label ("fremd"). No new
