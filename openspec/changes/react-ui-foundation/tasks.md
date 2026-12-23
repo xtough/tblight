@@ -38,7 +38,7 @@
 ## 6. Legacy removal
 
 - [x] 6.1 Compare all four views side by side with the legacy UI on the same `TB6.sqlite` (filters, counts, detail contents, charts), and record any intentional deviations in `.github/development-journal.md`. Verify that the comparison checklist is complete with no unexplained differences.
-- [ ] 6.2 Delete `static/index.html`, `static/app.js`, `static/style.css`, the `/static` mount and its catch-all exclusion, and any remaining references. Verify with `pytest` and `rg "static/"` showing no stale references in code or docs.
+- [x] 6.2 Delete `static/index.html`, `static/app.js`, `static/style.css`, the `/static` mount and its catch-all exclusion, and any remaining references. Verify with `pytest` and `rg "static/"` showing no stale references in code or docs.
 
 ## 7. Setup scripts and CI
 

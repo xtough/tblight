@@ -14,7 +14,6 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -110,7 +109,6 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Tourenbuch 6", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 @contextmanager
@@ -1147,7 +1145,7 @@ def api_not_found(rest: str):
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def frontend(full_path: str):
-    if full_path == "api" or full_path.startswith("static/"):
+    if full_path == "api":
         raise HTTPException(status_code=404, detail="Not Found")
 
     dist = get_frontend_dist()
