@@ -652,8 +652,8 @@ def test_resolve_owner_fallback_cases(extra_sql):
 
 def test_owner_ascent_filter():
     assert backend.owner_ascent_filter(None) == ("1 = 1", [])
-    sql, params = backend.owner_ascent_filter(7, alias="x")
-    assert sql.startswith("x.ID IN") and params == [7]
+    sql, params = backend.owner_ascent_filter(7, id_column="s.BEGEHUNG_ID")
+    assert sql.startswith("s.BEGEHUNG_ID IN") and params == [7]
 
 
 def test_owner_endpoint(client):
@@ -710,6 +710,23 @@ def test_begehungen_person_and_year_filters_stay_owner_scoped(mixed_client):
 
 def test_foreign_begehung_detail_stays_reachable(mixed_client):
     assert mixed_client.get("/api/begehungen/5001").json()["ID"] == 5001
+
+
+def test_ascent_counts_only_owner_ascents(mixed_client):
+    personen = {p["ID"]: p["N_BEGEHUNGEN"] for p in mixed_client.get("/api/personen").json()}
+    assert personen == {1: 2, 2: 1}
+
+    gipfel = {g["ID"]: g["N_BEGEHUNGEN"] for g in mixed_client.get("/api/gipfel").json()["items"]}
+    assert gipfel == {100: 1, 101: 1}
+    filtered = mixed_client.get("/api/gipfel", params={"gebiet_id": 10, "search": "Teufel"}).json()
+    assert [(g["ID"], g["N_BEGEHUNGEN"]) for g in filtered["items"]] == [(101, 1)]
+
+    detail = mixed_client.get("/api/gipfel/101").json()
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in detail["wege"]] == [(1001, 1)]
+
+    wege = mixed_client.get("/api/wege", params={"gebiet_id": 10, "search": "Talweg"}).json()
+    assert wege["total"] == 1
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in wege["items"]] == [(1001, 1)]
 
 
 

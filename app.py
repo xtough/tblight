@@ -166,12 +166,12 @@ def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
     return owner if owner and owner["ID"] is not None else None
 
 
-def owner_ascent_filter(owner_id: Optional[int], alias: str = "b") -> tuple[str, list]:
-    """SQL condition (and params) restricting BEGEHUNGEN `alias` to the owner's ascents."""
+def owner_ascent_filter(owner_id: Optional[int], id_column: str = "b.ID") -> tuple[str, list]:
+    """SQL condition (and params) restricting the BEGEHUNGEN id in `id_column` to owner ascents."""
     if owner_id is None:
         return "1 = 1", []
     return (
-        f"{alias}.ID IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)",
+        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)",
         [owner_id],
     )
 
@@ -474,11 +474,13 @@ def get_grade_lookup():
 @app.get("/api/personen")
 def get_personen():
     with db() as con:
-        return rows(con, """
+        own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID")
+        return rows(con, f"""
             SELECT ID, NAME, VORNAME, SPITZNAME,
-                   (SELECT COUNT(*) FROM SEILSCHAFT s WHERE s.PERSON_ID = PERSONEN.ID) as N_BEGEHUNGEN
+                   (SELECT COUNT(*) FROM SEILSCHAFT s
+                    WHERE s.PERSON_ID = PERSONEN.ID AND {own}) as N_BEGEHUNGEN
             FROM PERSONEN ORDER BY NAME, VORNAME
-        """)
+        """, p)
 
 
 @app.get("/api/begart")
@@ -515,6 +517,7 @@ def get_gipfel(
     page_size: int = 50,
 ):
     with db() as con:
+        own, own_params = owner_ascent_filter(_owner_id(con))
         conditions, params = [], []
         if gebiet_id:
             conditions.append("gp.GEBIET_ID = ?")
@@ -535,7 +538,7 @@ def get_gipfel(
                    (SELECT COUNT(*) FROM WEGE w WHERE w.GIPFEL_ID = gp.ID) as N_WEGE,
                    (SELECT COUNT(*) FROM WEGE w
                     JOIN BEGEHUNGEN b ON b.WEG_ID = w.ID
-                    WHERE w.GIPFEL_ID = gp.ID) as N_BEGEHUNGEN
+                    WHERE w.GIPFEL_ID = gp.ID AND {own}) as N_BEGEHUNGEN
             FROM GIPFEL gp
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
@@ -543,7 +546,7 @@ def get_gipfel(
             ORDER BY ge.GEBIET, gp.GIPFEL
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
+        params = own_params + params + [page_size, (page - 1) * page_size]
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
@@ -558,15 +561,17 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     """, (gipfel_id,))
     if not gipfel:
         return None
-    wege = rows(con, """
+    own, own_params = owner_ascent_filter(_owner_id(con))
+    wege = rows(con, f"""
         SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
                w.QW, w.NOTIZ, w.CRUX, w.TIPP,
-               (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN
+               (SELECT COUNT(*) FROM BEGEHUNGEN b
+                WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN
         FROM WEGE w
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
         WHERE w.GIPFEL_ID = ?
         ORDER BY w.GRDX, w.WEG
-    """, (gipfel_id,))
+    """, own_params + [gipfel_id])
     gipfel["wege"] = wege
     return gipfel
 
@@ -698,6 +703,7 @@ def get_wege(
     page_size: int = 50,
 ):
     with db() as con:
+        own, own_params = owner_ascent_filter(_owner_id(con))
         conditions, params = [], []
         if gipfel_id:
             conditions.append("w.GIPFEL_ID = ?")
@@ -730,7 +736,8 @@ def get_wege(
                    w.QW, w.BESCHREIBUNG, w.CRUX, w.TIPP,
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
-                   (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN,
+                   (SELECT COUNT(*) FROM BEGEHUNGEN b
+                    WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN,
                    (SELECT GROUP_CONCAT(c.CHARAKTER, ', ')
                     FROM VC vc JOIN "C" c ON c.ID = vc.C
                     WHERE vc.WEG_ID = w.ID) as CHARAKTER,
@@ -747,7 +754,7 @@ def get_wege(
             ORDER BY ge.GEBIET, gp.GIPFEL, w.GRDX, w.WEG
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
+        params = own_params + params + [page_size, (page - 1) * page_size]
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
