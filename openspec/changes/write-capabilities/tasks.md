@@ -36,5 +36,5 @@
 
 ## 7. CI Pull Request Gate and Integration Verification
 
-- [ ] 7.1 Create `.github/workflows/ci.yml` running `pytest` on `pull_request` and `push` to `main` using `requirements-dev.txt` with no Firebird or `TB6.sqlite` dependency; verify workflow YAML syntax and run `py -m pytest` locally so `test_app_api.py`, `test_migration_delta.py`, and `test_fdb_restore.py` all pass
+- [x] 7.1 Create `.github/workflows/ci.yml` running `pytest` on `pull_request` and `push` to `main` using `requirements-dev.txt` with no Firebird or `TB6.sqlite` dependency; verify workflow YAML syntax and run `py -m pytest` locally so `test_app_api.py`, `test_migration_delta.py`, and `test_fdb_restore.py` all pass
 - [ ] 7.2 Re-run `py migrate_to_sqlite.py` against the local Firebird 2.1 database (when available) to confirm `validate_migration_fidelity.py`, `PRAGMA foreign_key_check`, and the new delta conflict gate work end-to-end on real data, and update `CHANGELOG.md` with user-facing changes
