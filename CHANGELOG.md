@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The app now knows whose logbook the database is: the person linked to TB6's database user record (`NUTZER`). The new endpoint `/api/owner` returns that person.
+- Route details mark ascents that aren't the owner's (for example historical first ascents) as *fremd*. Clicking any ascent there opens its details.
+- The ascent list tags the owner's attempts with *Versuch*, and the person filter shows how many successful ascents each person shares with the owner.
 - New web UI built with React, TypeScript and Vite, replacing the hand-written page. It has the same four views (*Gebiete & Gipfel*, *Wege*, *Begehungen*, *Statistik*) and is still served by `py app.py` on one address.
 - Every screen has its own URL: filters, page numbers and open detail panels are part of the address, so reload, bookmarks, shared links and the browser's Back/Forward buttons work (Back closes an open detail panel).
 - Failed data requests show an error message with a *retry* button instead of an empty page.
@@ -24,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Statistics only count the owner's successful ascents, as TB6 does: historical first ascents by other people and the owner's attempts are left out. The first year is no longer 1886, and the owner no longer appears as their own top rope partner.
+- The ascent list only shows the owner's ascents, including attempts. Ascent counts on summits, routes and persons only count the owner's successful ascents. Databases without a `NUTZER` record behave as before.
 - **BREAKING:** setup now requires **Node.js 24 LTS or newer**. `scripts/setup_env.ps1` / `scripts/setup_env.sh` check the Node.js version, install the frontend dependencies from the lockfile and build the web UI. `py app.py` stops with instructions when the UI build is missing.
 - The *Top Seilpartner* and *Meistbesuchte Gebiete* charts now show their bars (they were empty before), and numbers use German formatting throughout.
 - Documentation consistency pass across README.md, SETUP.md, and MIGRATION_FIDELITY.md:
