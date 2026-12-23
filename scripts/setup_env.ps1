@@ -4,6 +4,17 @@ Param(
 
 $ErrorActionPreference = "Stop"
 
+$minNode = [int]((Get-Content "frontend/.nvmrc" -Raw).Trim())
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    throw "Node.js was not found. Install Node.js $minNode LTS or newer (https://nodejs.org) and re-run this script."
+}
+$nodeVersion = (node --version).Trim()
+$nodeMajor = [int]($nodeVersion.TrimStart("v").Split(".")[0])
+if ($nodeMajor -lt $minNode) {
+    throw "Node.js $nodeVersion is too old. Install Node.js $minNode LTS or newer (https://nodejs.org) and re-run this script."
+}
+Write-Output "Using Node.js: $nodeVersion"
+
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     throw "Python launcher 'py' was not found. Install Python 3.11+ first."
 }
@@ -37,5 +48,15 @@ if (Test-Path "requirements.txt") {
     & $pythonExe -m pip freeze | Out-File -Encoding ascii requirements.txt
 }
 
-Write-Output "Environment '$EnvName' is ready."
+Push-Location frontend
+try {
+    npm ci
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE). Check that frontend/package-lock.json matches frontend/package.json." }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Frontend build failed (exit $LASTEXITCODE)." }
+} finally {
+    Pop-Location
+}
+
+Write-Output "Environment '$EnvName' is ready and the web UI is built."
 Write-Output "Activate with: .\\$EnvName\\Scripts\\Activate.ps1"

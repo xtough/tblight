@@ -1,0 +1,86 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 1.2rem;
+  align-items: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.input,
+.select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.9rem;
+  min-width: 160px;
+}
+
+.select {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.input:focus,
+.select[data-focus-visible],
+.select[data-pressed] {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.popover {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: var(--trigger-width);
+  max-height: 320px;
+  overflow: auto;
+}
+
+.listbox {
+  outline: none;
+  padding: 0.2rem 0;
+}
+
+.option {
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.option[data-focused],
+.option[data-hovered] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.option[data-selected] {
+  font-weight: 600;
+}
+
+.primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #fff;
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+}

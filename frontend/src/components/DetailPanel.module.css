@@ -1,0 +1,107 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 200;
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(600px, 100vw);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  z-index: 201;
+}
+
+.panel[data-entering] {
+  animation: slide-in 0.2s ease;
+}
+
+.panel[data-exiting] {
+  animation: slide-in 0.2s ease reverse;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.dialog {
+  position: relative;
+  padding: 1.5rem;
+  outline: none;
+}
+
+.title {
+  font-size: 1.2rem;
+  margin-bottom: 0.3rem;
+  padding-right: 2rem;
+}
+
+.sub {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 1.4rem;
+  cursor: pointer;
+  padding: 0.2rem 0.5rem;
+}
+
+.close[data-hovered] {
+  color: var(--accent);
+}
+
+.section {
+  margin-top: 1.2rem;
+}
+
+.section h3 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  margin-bottom: 0.6rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.section p {
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 0.25rem 0.8rem;
+}
+
+.kvRow {
+  display: contents;
+}
+
+.kv dt {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+}
+
+.kv dd {
+  font-size: 0.88rem;
+}

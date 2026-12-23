@@ -1,0 +1,100 @@
+import { useRouter, useRouterState } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
+import styles from './DetailPanel.module.css'
+
+declare module '@tanstack/history' {
+  interface HistoryState {
+    /** Search-param key of the detail panel opened by the navigation that created this entry. */
+    tbPanel?: string
+  }
+}
+
+/**
+ * Detail-panel state bound to a URL search param (e.g. `?weg=123`).
+ * Opening pushes a history entry, so browser back closes the panel.
+ */
+export function usePanelParam(key: string) {
+  const router = useRouter()
+  const location = useRouterState({ select: (s) => s.location })
+  const raw = (location.search as Record<string, unknown>)[key]
+  const id = typeof raw === 'number' ? raw : undefined
+
+  const open = (value: number) => {
+    void router.navigate({
+      to: '.',
+      search: ((prev: Record<string, unknown>) => ({ ...prev, [key]: value })) as never,
+      state: { tbPanel: key } as never,
+    })
+  }
+
+  const close = () => {
+    if (location.state.tbPanel === key) {
+      router.history.back()
+      return
+    }
+    void router.navigate({
+      to: '.',
+      search: ((prev: Record<string, unknown>) => ({ ...prev, [key]: undefined })) as never,
+      replace: true,
+    })
+  }
+
+  return { id, open, close }
+}
+
+interface DetailPanelProps {
+  isOpen: boolean
+  onClose: () => void
+  title: ReactNode
+  subtitle?: ReactNode
+  children: ReactNode
+}
+
+export function DetailPanel({ isOpen, onClose, title, subtitle, children }: DetailPanelProps) {
+  return (
+    <ModalOverlay
+      className={styles.overlay}
+      isOpen={isOpen}
+      isDismissable
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <Modal className={styles.panel}>
+        <Dialog className={styles.dialog}>
+          <Button className={styles.close} onPress={onClose} aria-label="Schließen">
+            ✕
+          </Button>
+          <Heading slot="title" className={styles.title}>
+            {title}
+          </Heading>
+          {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
+          {children}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  )
+}
+
+export function DetailSection({ title, children }: { title?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={styles.section}>
+      {title ? <h3>{title}</h3> : null}
+      {children}
+    </section>
+  )
+}
+
+export function KeyValue({ items }: { items: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className={styles.kv}>
+      {items.map(([label, value]) => (
+        <div key={label} className={styles.kvRow}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}

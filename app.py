@@ -3,8 +3,10 @@ Tourenbuch 6 — Web Frontend Backend
 FastAPI + SQLite (read & write)
 """
 
+import argparse
 import os
 import sqlite3
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -12,13 +14,30 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
 DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
 DB = Path(os.getenv("TB_DB_PATH", str(DEFAULT_DB)))
+DEFAULT_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
+FRONTEND_BUILD_HINT = (
+    "Run ./scripts/setup_env.ps1 (PowerShell) or ./scripts/setup_env.sh (bash/zsh), "
+    "or build manually with 'npm ci && npm run build' in frontend/."
+)
 CORE_WRITABLE_TABLES = ("GIPFEL", "WEGE", "BEGEHUNGEN", "SEILSCHAFT")
+
+
+def get_frontend_dist() -> Path:
+    configured = getattr(app.state, "frontend_dist", None)
+    return Path(configured) if configured is not None else DEFAULT_FRONTEND_DIST
+
+
+def frontend_build_problem(dist: Path) -> Optional[str]:
+    """Return a human-readable problem description if the frontend build is missing."""
+    index = dist / "index.html"
+    if index.is_file():
+        return None
+    return f"Frontend build not found: {index}. {FRONTEND_BUILD_HINT}"
 
 
 def get_db_path() -> Path:
@@ -90,7 +109,6 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Tourenbuch 6", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 @contextmanager
@@ -378,13 +396,6 @@ class BegehungPayload(BaseModel):
     @classmethod
     def check_datum(cls, v: str) -> str:
         return _validate_iso_date(v)
-
-
-# ── Root ────────────────────────────────────────────────────────────────────
-
-@app.get("/", include_in_schema=False)
-def root():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
@@ -1116,6 +1127,64 @@ def get_stats():
         }
 
 
-if __name__ == "__main__":
+# ── Frontend (SPA) ───────────────────────────────────────────────────────────
+# Registered last so it never shadows API routes.
+
+IMMUTABLE_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
+NO_CACHE = {"Cache-Control": "no-cache"}
+
+
+@app.api_route(
+    "/api/{rest:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    include_in_schema=False,
+)
+def api_not_found(rest: str):
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def frontend(full_path: str):
+    if full_path == "api":
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    dist = get_frontend_dist()
+    problem = frontend_build_problem(dist)
+    if problem:
+        return PlainTextResponse(problem, status_code=503)
+
+    root = dist.resolve()
+    if full_path:
+        candidate = (root / full_path).resolve()
+        if candidate.is_relative_to(root) and candidate.is_file():
+            is_asset = candidate.is_relative_to(root / "assets")
+            return FileResponse(candidate, headers=IMMUTABLE_CACHE if is_asset else NO_CACHE)
+        if full_path.startswith("assets/") or not candidate.is_relative_to(root):
+            raise HTTPException(status_code=404, detail="Not Found")
+
+    return FileResponse(root / "index.html", headers=NO_CACHE)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Tourenbuch 6 backend (API + web UI)")
+    parser.add_argument(
+        "--api-only",
+        action="store_true",
+        help="serve only /api without requiring a frontend build (frontend development)",
+    )
+    args = parser.parse_args(argv)
+
+    if not args.api_only:
+        problem = frontend_build_problem(DEFAULT_FRONTEND_DIST)
+        if problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            print("Use 'py app.py --api-only' to serve the API without the web UI.", file=sys.stderr)
+            return 1
+
     import uvicorn
     uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,51 @@
+# Development Journal
+
+## Software Stack
+
+| Layer | Technology |
+|---|---|
+| Migration | Python, Firebird 2.1 tools (`gbak`, `isql`) — never later versions |
+| Runtime database | SQLite (`TB6.sqlite`) — sole contract between migration and app |
+| Backend | Python, FastAPI, `sqlite3`, uvicorn (`app.py`) |
+| Frontend | React 19, TypeScript 7 (native compiler), Vite 8, React Compiler (Babel preset) |
+| Routing / data | TanStack Router (code-based routes, validated search params), TanStack Query |
+| UI components | React Aria Components (unstyled, accessible), CSS Modules + design tokens |
+| Charts | Chart.js (bundled, tree-shaken, lazy-loaded with the Statistik view) |
+| Tests | `pytest` (backend), Vitest + Testing Library + jsdom (frontend) |
+| Lint | oxlint (TypeScript, React, react-hooks, jsx-a11y, vitest rules) |
+| CI | GitHub Actions: `test` (pytest) and `frontend` (typecheck, lint, test, build) |
+
+## Key Decisions
+
+- **`TB6.sqlite` is the only contract** between migration and app; `app.py` never imports migration code.
+- **React over Svelte** (Dec 2026): React's core API has been stable since hooks, governance sits with the React Foundation, the ecosystem is ~25x larger, and AI coding agents generate it most reliably. Svelte was rejected mainly for API churn (Svelte 5.62 deprecations point to a breaking Svelte 6; SvelteKit 3.0 had 20+ breaking changes).
+- **Plain SPA served by FastAPI** — no SSR, no meta-framework, no Node.js at runtime. `py app.py` serves API and UI on one origin; `py app.py --api-only` for frontend development with `npm run dev` (Vite proxies `/api`).
+- **Thin framework layer**: formatting, pagination and search-param parsing live in framework-free TypeScript (`frontend/src/domain/`), unit-tested without React.
+- **All navigation state lives in the URL** (filters, page, open detail panel); opening a detail panel pushes a history entry so browser Back closes it.
+- **No generated files in git** — neither build output (`frontend/dist/`) nor generated sources. Hence code-based routes (no `routeTree.gen.ts`) and a hand-written API client.
+- **TypeScript 7 + hand-written API client**: OpenAPI generators (`openapi-typescript`, `@hey-api/openapi-ts`) and `typescript-eslint` did not support TS 7 at implementation time. End-to-end typed responses (Pydantic response models + codegen) are tracked in issue #10, as is a possible return to ESLint.
+- **Distribution**: (A) local source build with Node.js at setup time — current; (B) committed build output — rejected permanently; (C) prebuilt GitHub Release package — later, issue #9.
+
+## Core Features
+
+- Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.
+- Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
+- Web UI: areas & summits drill-down, route list, ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
+
+## React UI port: comparison with the legacy UI (react-ui-foundation, task 6.1)
+
+Compared side by side on the same `TB6.sqlite` (231 areas, 16,261 routes, 3,279 ascents): area card count, first rows and totals of the route and ascent lists, all six summary figures, chart data, and the text of the summit, route and ascent detail panels are identical.
+
+Intentional deviations:
+
+- **Number formatting** is always German (`16.261 Einträge`, chart ticks); the legacy UI used the browser locale.
+- **Horizontal charts** (*Top Seilpartner*, *Meistbesuchte Gebiete*) now show their bars. The legacy UI rendered empty axes because its shared scale options conflicted with `indexAxis: 'y'`.
+- **Failed API requests** show an error message with a retry button instead of a blank or stuck view.
+- **Browser history**: Back/forward step through tabs, drill-down steps and detail panels; filters are restored from the URL.
+- **Keyboard access**: area cards are buttons, table rows are focusable and open with Enter/Space, detail panels close with Escape.
+
+Legacy quirks kept on purpose (1:1 port, candidates for later fixes):
+
+- The area search placeholder says "Gebiet oder Gipfel…" but only area names are searched.
+- Route quality labels for `0` (*mittel*) and `1` (*gut*) both show three stars.
+- The route detail never shows onsight/redpoint grades: `/api/wege/{id}` does not return `GRAD_OU_TEXT` / `GRAD_RP_TEXT` (only the list endpoint does).

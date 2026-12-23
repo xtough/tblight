@@ -1,0 +1,33 @@
+.loading,
+.empty {
+  display: block;
+  color: var(--text-dim);
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty {
+  font-style: italic;
+}
+
+.error {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin: 1rem 0;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.retry {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #fff;
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+}
