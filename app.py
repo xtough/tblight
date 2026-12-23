@@ -925,7 +925,8 @@ def get_begehungen(
     page_size: int = 50,
 ):
     with db() as con:
-        conditions, params = [], []
+        own, own_params = owner_ascent_filter(_owner_id(con))
+        conditions, params = [own], list(own_params)
         if person_id:
             conditions.append("""b.ID IN (
                 SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)""")
@@ -934,7 +935,7 @@ def get_begehungen(
             conditions.append("strftime('%Y', b.DATUM) = ?")
             params.append(str(year))
 
-        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        where = "WHERE " + " AND ".join(conditions)
         total = con.execute(
             f"SELECT COUNT(*) FROM BEGEHUNGEN b {where}", params
         ).fetchone()[0]

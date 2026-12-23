@@ -693,6 +693,25 @@ def test_stats_top_partners_exclude_owner_and_foreign_ascents(mixed_client):
     ]
 
 
+def test_begehungen_list_only_owner_ascents(mixed_client):
+    r = mixed_client.get("/api/begehungen").json()
+    assert r["total"] == 2
+    assert [b["ID"] for b in r["items"]] == [5000, 5003]
+
+
+def test_begehungen_person_and_year_filters_stay_owner_scoped(mixed_client):
+    # Erika (2) is on 5001 (foreign first ascent) and 5003 (owner ascent).
+    r = mixed_client.get("/api/begehungen", params={"person_id": 2}).json()
+    assert r["total"] == 1 and [b["ID"] for b in r["items"]] == [5003]
+    assert mixed_client.get("/api/begehungen", params={"year": 1886}).json()["total"] == 0
+    r = mixed_client.get("/api/begehungen", params={"person_id": 2, "year": 2025}).json()
+    assert [b["ID"] for b in r["items"]] == [5003]
+
+
+def test_foreign_begehung_detail_stays_reachable(mixed_client):
+    assert mixed_client.get("/api/begehungen/5001").json()["ID"] == 5001
+
+
 
 # ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
 
