@@ -43,7 +43,12 @@ export interface Person {
   NAME: string | null
   VORNAME: string | null
   SPITZNAME: string | null
+  /** Ascents shared with the logbook owner. */
   N_BEGEHUNGEN: number
+}
+
+export interface Owner {
+  owner: Omit<Person, 'N_BEGEHUNGEN'> | null
 }
 
 export interface GipfelListItem {
@@ -107,6 +112,8 @@ export interface WegBegehung {
   DATUM: string | null
   PARTNER: string | null
   STIL: string | null
+  /** Computed by the API: the logbook owner is in the rope team. */
+  EIGENE: boolean
 }
 
 export interface WegDetail {
@@ -142,6 +149,8 @@ export interface BegehungListItem {
   GEBIET: string | null
   PARTNER: string | null
   STIL: string | null
+  /** Computed by the API: the logbook owner's own entry is an attempt. */
+  VERSUCH: boolean
 }
 
 export interface BegehungenParams extends PageParams {

@@ -35,8 +35,17 @@ describe('Begehungen view', () => {
     expect(row).toHaveTextContent('2024-05-17')
     expect(within(row).getByText('af')).toHaveClass('tag')
     expect(row).toHaveTextContent('Erika Berg,Max Muster')
+    expect(within(row).queryByText('Versuch')).toBeNull()
     const second = within(table).getByText('Westkante').closest('tr')!
     expect(second).toHaveTextContent('–')
+  })
+
+  it('Owner attempts are listed and marked', async () => {
+    api()
+    renderApp('/begehungen')
+    const table = await screen.findByRole('table', { name: 'Begehungen' })
+    const attempt = within(table).getByText('Westkante').closest('tr')!
+    expect(within(attempt).getByText('Versuch')).toHaveClass('tag')
   })
 
   it('Filter ascents by person and year', async () => {
@@ -46,7 +55,9 @@ describe('Begehungen view', () => {
     await screen.findByRole('table', { name: 'Begehungen' })
 
     await user.click(screen.getByRole('button', { name: /Person$/ }))
-    await user.click(await screen.findByRole('option', { name: 'Max Muster' }))
+    // Each person shows their successful ascents shared with the owner
+    expect(await screen.findByRole('option', { name: 'Erika Berg (400)' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('option', { name: 'Max Muster (2987)' }))
     await user.click(screen.getByRole('button', { name: /Jahr$/ }))
     await user.click(await screen.findByRole('option', { name: '2024' }))
     await user.click(screen.getByRole('button', { name: 'Filtern' }))

@@ -151,6 +151,55 @@ def one(con, sql, params=()):
     return dict(r) if r else None
 
 
+def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
+    """Logbook owner: the person of the NUTZER record with the lowest ID, or None."""
+    has_nutzer = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'NUTZER'"
+    ).fetchone()
+    if not has_nutzer:
+        return None
+    owner = one(con, """
+        SELECT p.ID, p.VORNAME, p.NAME, p.SPITZNAME
+        FROM NUTZER n LEFT JOIN PERSONEN p ON p.ID = n.PERSON
+        ORDER BY n.ID LIMIT 1
+    """)
+    return owner if owner and owner["ID"] is not None else None
+
+
+def owner_ascent_filter(
+    owner_id: Optional[int], id_column: str = "b.ID", successful_only: bool = False
+) -> tuple[str, list]:
+    """SQL condition (and params) restricting the BEGEHUNGEN id in `id_column` to owner ascents.
+
+    With successful_only, ascents where the owner's own entry is an attempt are excluded.
+    """
+    if owner_id is None:
+        return "1 = 1", []
+    versuch = " AND VERSUCH = 'F'" if successful_only else ""
+    return (
+        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?{versuch})",
+        [owner_id],
+    )
+
+
+def owner_attempt_filter(owner_id: Optional[int], id_column: str = "b.ID") -> tuple[str, list]:
+    """SQL condition (and params): the owner's own entry on that ascent is an attempt.
+
+    Never true without an owner.
+    """
+    if owner_id is None:
+        return "1 = 0", []
+    return (
+        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ? AND VERSUCH = 'T')",
+        [owner_id],
+    )
+
+
+def _owner_id(con: sqlite3.Connection) -> Optional[int]:
+    owner = resolve_owner(con)
+    return owner["ID"] if owner else None
+
+
 def _now_tb_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S.0000")
 
@@ -400,6 +449,12 @@ class BegehungPayload(BaseModel):
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
 
+@app.get("/api/owner")
+def get_owner():
+    with db() as con:
+        return {"owner": resolve_owner(con)}
+
+
 @app.get("/api/regionen")
 def get_regionen():
     with db() as con:
@@ -438,11 +493,13 @@ def get_grade_lookup():
 @app.get("/api/personen")
 def get_personen():
     with db() as con:
-        return rows(con, """
+        own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID", successful_only=True)
+        return rows(con, f"""
             SELECT ID, NAME, VORNAME, SPITZNAME,
-                   (SELECT COUNT(*) FROM SEILSCHAFT s WHERE s.PERSON_ID = PERSONEN.ID) as N_BEGEHUNGEN
+                   (SELECT COUNT(*) FROM SEILSCHAFT s
+                    WHERE s.PERSON_ID = PERSONEN.ID AND {own}) as N_BEGEHUNGEN
             FROM PERSONEN ORDER BY NAME, VORNAME
-        """)
+        """, p)
 
 
 @app.get("/api/begart")
@@ -479,6 +536,7 @@ def get_gipfel(
     page_size: int = 50,
 ):
     with db() as con:
+        own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
         conditions, params = [], []
         if gebiet_id:
             conditions.append("gp.GEBIET_ID = ?")
@@ -499,7 +557,7 @@ def get_gipfel(
                    (SELECT COUNT(*) FROM WEGE w WHERE w.GIPFEL_ID = gp.ID) as N_WEGE,
                    (SELECT COUNT(*) FROM WEGE w
                     JOIN BEGEHUNGEN b ON b.WEG_ID = w.ID
-                    WHERE w.GIPFEL_ID = gp.ID) as N_BEGEHUNGEN
+                    WHERE w.GIPFEL_ID = gp.ID AND {own}) as N_BEGEHUNGEN
             FROM GIPFEL gp
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
@@ -507,7 +565,7 @@ def get_gipfel(
             ORDER BY ge.GEBIET, gp.GIPFEL
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
+        params = own_params + params + [page_size, (page - 1) * page_size]
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
@@ -522,15 +580,17 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     """, (gipfel_id,))
     if not gipfel:
         return None
-    wege = rows(con, """
+    own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
+    wege = rows(con, f"""
         SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
                w.QW, w.NOTIZ, w.CRUX, w.TIPP,
-               (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN
+               (SELECT COUNT(*) FROM BEGEHUNGEN b
+                WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN
         FROM WEGE w
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
         WHERE w.GIPFEL_ID = ?
         ORDER BY w.GRDX, w.WEG
-    """, (gipfel_id,))
+    """, own_params + [gipfel_id])
     gipfel["wege"] = wege
     return gipfel
 
@@ -662,6 +722,7 @@ def get_wege(
     page_size: int = 50,
 ):
     with db() as con:
+        own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
         conditions, params = [], []
         if gipfel_id:
             conditions.append("w.GIPFEL_ID = ?")
@@ -694,7 +755,8 @@ def get_wege(
                    w.QW, w.BESCHREIBUNG, w.CRUX, w.TIPP,
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
-                   (SELECT COUNT(*) FROM BEGEHUNGEN b WHERE b.WEG_ID = w.ID) as N_BEGEHUNGEN,
+                   (SELECT COUNT(*) FROM BEGEHUNGEN b
+                    WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN,
                    (SELECT GROUP_CONCAT(c.CHARAKTER, ', ')
                     FROM VC vc JOIN "C" c ON c.ID = vc.C
                     WHERE vc.WEG_ID = w.ID) as CHARAKTER,
@@ -711,7 +773,7 @@ def get_wege(
             ORDER BY ge.GEBIET, gp.GIPFEL, w.GRDX, w.WEG
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
+        params = own_params + params + [page_size, (page - 1) * page_size]
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
@@ -742,11 +804,13 @@ def _fetch_weg_detail(con, weg_id: int):
     weg["neigung"] = rows(con,
         "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?",
         (weg_id,))
-    weg["begehungen"] = rows(con, """
+    own, own_params = owner_ascent_filter(_owner_id(con))
+    weg["begehungen"] = rows(con, f"""
         SELECT b.ID, b.DATUM, b.NOTIZ,
                GROUP_CONCAT(p.VORNAME || ' ' || p.NAME, ', ') as PARTNER,
                bs.STIL as STIL,
-               bg.ART as ART
+               bg.ART as ART,
+               CASE WHEN {own} THEN 1 ELSE 0 END as EIGENE
         FROM BEGEHUNGEN b
         LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
         LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
@@ -754,7 +818,9 @@ def _fetch_weg_detail(con, weg_id: int):
         LEFT JOIN BEGART bg ON bg.ID = s.ART
         WHERE b.WEG_ID = ?
         GROUP BY b.ID ORDER BY b.DATUM DESC
-    """, (weg_id,))
+    """, own_params + [weg_id])
+    for beg in weg["begehungen"]:
+        beg["EIGENE"] = bool(beg["EIGENE"])
     return weg
 
 
@@ -889,7 +955,9 @@ def get_begehungen(
     page_size: int = 50,
 ):
     with db() as con:
-        conditions, params = [], []
+        owner_id = _owner_id(con)
+        own, own_params = owner_ascent_filter(owner_id)
+        conditions, params = [own], list(own_params)
         if person_id:
             conditions.append("""b.ID IN (
                 SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)""")
@@ -898,11 +966,12 @@ def get_begehungen(
             conditions.append("strftime('%Y', b.DATUM) = ?")
             params.append(str(year))
 
-        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        where = "WHERE " + " AND ".join(conditions)
         total = con.execute(
             f"SELECT COUNT(*) FROM BEGEHUNGEN b {where}", params
         ).fetchone()[0]
 
+        versuch, versuch_params = owner_attempt_filter(owner_id)
         sql = f"""
             SELECT b.ID, b.DATUM, b.NOTIZ,
                    w.WEG, w.ID as WEG_ID,
@@ -910,7 +979,8 @@ def get_begehungen(
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
-                   GROUP_CONCAT(DISTINCT bs.STIL) as STIL
+                   GROUP_CONCAT(DISTINCT bs.STIL) as STIL,
+                   CASE WHEN {versuch} THEN 1 ELSE 0 END as VERSUCH
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
@@ -924,8 +994,11 @@ def get_begehungen(
             ORDER BY b.DATUM DESC
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
-        return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
+        params = versuch_params + params + [page_size, (page - 1) * page_size]
+        items = rows(con, sql, params)
+        for item in items:
+            item["VERSUCH"] = bool(item["VERSUCH"])
+        return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
 def _fetch_begehung_detail(con, beg_id: int):
@@ -1066,57 +1139,64 @@ def delete_begehung(beg_id: int, force: bool = Query(False)):
 @app.get("/api/stats")
 def get_stats():
     with db() as con:
+        owner_id = _owner_id(con)
+        own, p = owner_ascent_filter(owner_id, successful_only=True)
+
         # Ascents per year
-        per_year = rows(con, """
+        per_year = rows(con, f"""
             SELECT strftime('%Y', DATUM) as JAHR, COUNT(*) as N
-            FROM BEGEHUNGEN WHERE DATUM IS NOT NULL
+            FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL AND {own}
             GROUP BY JAHR ORDER BY JAHR
-        """)
+        """, p)
 
         # Grade distribution of ascents
-        grade_dist = rows(con, """
+        grade_dist = rows(con, f"""
             SELECT g.GRDR as GRAD, COUNT(*) as N
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0
+            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND {own}
             GROUP BY w.GRDX ORDER BY w.GRDX
-        """)
+        """, p)
 
-        # Top partners (by ascent count)
-        top_partners = rows(con, """
+        # Top partners (by ascent count), excluding the owner
+        not_owner, p_not_owner = ("s.PERSON_ID <> ?", [owner_id]) if owner_id is not None else ("1 = 1", [])
+        top_partners = rows(con, f"""
             SELECT p.VORNAME || ' ' || p.NAME as NAME, COUNT(*) as N
             FROM SEILSCHAFT s
+            JOIN BEGEHUNGEN b ON b.ID = s.BEGEHUNG_ID
             JOIN PERSONEN p ON p.ID = s.PERSON_ID
+            WHERE {own} AND {not_owner}
             GROUP BY s.PERSON_ID ORDER BY N DESC LIMIT 10
-        """)
+        """, p + p_not_owner)
 
         # Areas visited
-        areas_visited = rows(con, """
+        areas_visited = rows(con, f"""
             SELECT ge.GEBIET, COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
                    COUNT(DISTINCT gp.ID) as N_GIPFEL
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
             JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            WHERE {own}
             GROUP BY ge.ID ORDER BY N_BEGEHUNGEN DESC LIMIT 15
-        """)
+        """, p)
 
         # Summary counts
-        summary = one(con, """
+        summary = one(con, f"""
             SELECT
-                (SELECT COUNT(*) FROM BEGEHUNGEN) as N_BEGEHUNGEN,
-                (SELECT COUNT(DISTINCT WEG_ID) FROM BEGEHUNGEN) as N_WEGE,
-                (SELECT COUNT(DISTINCT gp.ID)
-                 FROM BEGEHUNGEN b JOIN WEGE w ON w.ID=b.WEG_ID
-                 JOIN GIPFEL gp ON gp.ID=w.GIPFEL_ID) as N_GIPFEL,
-                (SELECT COUNT(DISTINCT ge.ID)
-                 FROM BEGEHUNGEN b JOIN WEGE w ON w.ID=b.WEG_ID
-                 JOIN GIPFEL gp ON gp.ID=w.GIPFEL_ID
-                 JOIN GEBIETE ge ON ge.ID=gp.GEBIET_ID) as N_GEBIETE,
-                (SELECT MIN(DATUM) FROM BEGEHUNGEN WHERE DATUM IS NOT NULL) as ERSTE,
-                (SELECT MAX(DATUM) FROM BEGEHUNGEN WHERE DATUM IS NOT NULL) as LETZTE
-        """)
+                COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                MIN(b.DATUM) as ERSTE,
+                MAX(b.DATUM) as LETZTE
+            FROM BEGEHUNGEN b
+            LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+            LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            WHERE {own}
+        """, p)
 
         return {
             "summary": summary,

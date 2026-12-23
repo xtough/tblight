@@ -25,12 +25,16 @@
 - **No generated files in git** — neither build output (`frontend/dist/`) nor generated sources. Hence code-based routes (no `routeTree.gen.ts`) and a hand-written API client.
 - **TypeScript 7 + hand-written API client**: OpenAPI generators (`openapi-typescript`, `@hey-api/openapi-ts`) and `typescript-eslint` did not support TS 7 at implementation time. End-to-end typed responses (Pydantic response models + codegen) are tracked in issue #10, as is a possible return to ESLint.
 - **Distribution**: (A) local source build with Node.js at setup time — current; (B) committed build output — rejected permanently; (C) prebuilt GitHub Release package — later, issue #9.
+- **Logbook owner = `NUTZER` row with the lowest ID** (owner-scoped-views): TB6's own database-user record, linked to `PERSONEN`. TB6 planned multi-user support (a family sharing one database) but never shipped it. No heuristic such as "person with the most ascents". Without a usable `NUTZER` record every view falls back to unscoped behavior.
+- **An owner ascent means the owner is in the `SEILSCHAFT`**; counts and statistics only use successful ones (owner's own `VERSUCH='F'`). That's TB6's rule, as seen in its trigger-maintained `COUNT_GIPFELBEST`. Historical first ascents (rope team without the owner, or none) stay reachable in route detail, marked "fremd".
+- **Derived flags are computed per request, never stored** (`EIGENE`, the ascent list's `VERSUCH`, all `N_BEGEHUNGEN`). Storing them would duplicate `SEILSCHAFT`, break normalization, require migration-time backfills, go stale on rope-team edits, and need rewriting whenever the active user changed. The same is why the migrated caches `COUNT_GIPFELBEST` and `SEILSCHAFT.BEGNR` aren't read: SQLite has no triggers to maintain them.
 
 ## Core Features
 
 - Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.
 - Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
 - Web UI: areas & summits drill-down, route list, ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
+- Owner-scoped views: statistics, ascent list and ascent counts show only the logbook owner's climbing; attempts are listed but not counted.
 
 ## React UI port: comparison with the legacy UI (react-ui-foundation, task 6.1)
 

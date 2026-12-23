@@ -35,7 +35,10 @@ function BegehungenFilters({ initial, onApply }: { initial: BegehungenFilter; on
       <SelectField
         label="Person"
         allLabel="Alle Personen"
-        options={(personen.data ?? []).map((p) => ({ value: p.ID, label: personName(p.VORNAME, p.NAME) }))}
+        options={(personen.data ?? []).map((p) => ({
+          value: p.ID,
+          label: `${personName(p.VORNAME, p.NAME)} (${p.N_BEGEHUNGEN})`,
+        }))}
         value={filter.person}
         onChange={(person) => setFilter((f) => ({ ...f, person }))}
       />
@@ -85,7 +88,18 @@ export function BegehungenView() {
                 { header: 'Gipfel', cell: (b) => orDash(b.GIPFEL) },
                 { header: 'Weg', cell: (b) => <strong>{orDash(b.WEG)}</strong> },
                 { header: 'Grad', cell: (b) => <Grade grdx={b.GRDX} text={b.GRAD_TEXT} /> },
-                { header: 'Stil', cell: (b) => (b.STIL ? <span className="tag">{b.STIL}</span> : '–') },
+                {
+                  header: 'Stil',
+                  cell: (b) =>
+                    b.STIL || b.VERSUCH ? (
+                      <>
+                        {b.STIL ? <span className="tag">{b.STIL}</span> : null}
+                        {b.VERSUCH ? <span className="tag">Versuch</span> : null}
+                      </>
+                    ) : (
+                      '–'
+                    ),
+                },
                 { header: 'Partner', cell: (b) => orDash(b.PARTNER) },
               ]}
             />

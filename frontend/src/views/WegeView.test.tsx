@@ -112,8 +112,33 @@ describe('Wege view', () => {
     expect(dialog).toHaveTextContent('Crux')
     expect(dialog).toHaveTextContent('Ausstieg')
     expect(dialog).not.toHaveTextContent('Tipp')
-    expect(dialog).toHaveTextContent('Begehungen (1)')
+    expect(dialog).toHaveTextContent('Begehungen (2)')
     expect(dialog).toHaveTextContent('2024-05-17')
     expect(dialog).toHaveTextContent('Erika Berg, Max Muster')
+  })
+
+  it('marks foreign ascents in route detail and keeps them openable', async () => {
+    mockApi({
+      '/gebiete': fx.gebiete,
+      '/grade_lookup': fx.grades,
+      '/personen': fx.personen,
+      '/wege': fx.page(fx.wegList),
+      '/wege/7': fx.wegDetail,
+      '/begehungen': fx.page(fx.begehungList),
+      '/begehungen/17': { ...fx.begehungDetail, ID: 17, DATUM: '1906-04-01', seilschaft: [] },
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?weg=7')
+    const table = await screen.findByRole('table', { name: 'Begehungen des Weges' })
+    const own = within(table).getByText('2024-05-17').closest('tr')!
+    const foreign = within(table).getByText('1906-04-01').closest('tr')!
+    expect(own).not.toHaveClass('foreign')
+    expect(within(own).queryByText('fremd')).toBeNull()
+    expect(foreign).toHaveClass('foreign')
+    expect(within(foreign).getByText('fremd')).toHaveClass('tag')
+
+    await user.click(foreign)
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?beg=17'))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('1906-04-01')
   })
 })

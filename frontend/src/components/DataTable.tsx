@@ -11,11 +11,12 @@ interface DataTableProps<T> {
   rows: T[]
   columns: Column<T>[]
   rowKey: (row: T) => string | number
+  rowClassName?: (row: T) => string | undefined
   onRowClick?: (row: T) => void
   label: string
 }
 
-export function DataTable<T>({ rows, columns, rowKey, onRowClick, label }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, rowKey, rowClassName, onRowClick, label }: DataTableProps<T>) {
   const activate = (row: T) => onRowClick?.(row)
   const onKeyDown = (event: KeyboardEvent, row: T) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -40,7 +41,7 @@ export function DataTable<T>({ rows, columns, rowKey, onRowClick, label }: DataT
           {rows.map((row) => (
             <tr
               key={rowKey(row)}
-              className={onRowClick ? styles.clickable : undefined}
+              className={[onRowClick ? styles.clickable : undefined, rowClassName?.(row)].filter(Boolean).join(' ') || undefined}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick ? () => activate(row) : undefined}
               onKeyDown={onRowClick ? (event) => onKeyDown(event, row) : undefined}

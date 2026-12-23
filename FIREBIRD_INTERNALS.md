@@ -183,7 +183,8 @@ Firebird.
 - `IMPORT_*` — populate import staging tables, not used at runtime
 - `TMP_REPORT_*` — populate temp report tables used by stored procedures
 - `DB_DATENUPDATELOG_BI` / `DB_INTERNA_BU0` — internal version/audit logging
-- `NUTZER_*` — multi-user login management (single-user SQLite app has no `NUTZER`)
+- `NUTZER_*` — maintain the database user record. TB6 never shipped multi-user support; the
+  SQLite app reads `NUTZER` (lowest `ID`, joined to `PERSONEN`) as the logbook owner
 
 ---
 

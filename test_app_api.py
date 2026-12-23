@@ -2,6 +2,7 @@
 
 import sqlite3
 from pathlib import Path
+from typing import Optional
 
 import pytest
 from fastapi import HTTPException
@@ -44,6 +45,12 @@ CREATE TABLE "PERSONEN" (
 );
 CREATE TABLE "BEGART" ("ID" INTEGER PRIMARY KEY, "ART" TEXT, "TEXT" TEXT, "V" TEXT);
 CREATE TABLE "BEGSTIL" ("ID" INTEGER PRIMARY KEY, "STIL" TEXT, "TEXT" TEXT, "BEWERTUNG" INTEGER, "ORIGINAL" TEXT);
+CREATE TABLE "NUTZER" (
+    "ID" INTEGER PRIMARY KEY,
+    "PERSON" INTEGER NOT NULL,
+    "AVATAR" TEXT NOT NULL DEFAULT 'F',
+    FOREIGN KEY ("PERSON") REFERENCES "PERSONEN" ("ID") ON DELETE RESTRICT
+);
 
 CREATE TABLE "GIPFEL" (
     "ID" INTEGER PRIMARY KEY,
@@ -178,6 +185,29 @@ INSERT INTO "GIPFEL" (ID, GEBIET_ID, GIPFEL, TYP, H) VALUES (100, 10, 'Falkenste
 INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (1000, 100, 'Alter Weg', 5, 1);
 INSERT INTO "BEGEHUNGEN" (ID, BEG_GUID, WEG_ID, DATUM, NOTIZ) VALUES (5000, 'ABCD1234', 1000, '2026-08-15', 'Klassiker');
 INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, POSNR) VALUES (9000, 5000, 1, 1, 1, 1);
+INSERT INTO "NUTZER" (ID, PERSON) VALUES (1, 1);
+"""
+
+# Owner (person 1) plus records that are not the owner's: a historical first ascent
+# by the partner only, and an ascent without any rope team. 5004 is an owner attempt;
+# on 5005 only the partner's entry is an attempt, so it is a successful owner ascent.
+MIXED_SQL = """
+INSERT INTO "GIPFEL" (ID, GEBIET_ID, GIPFEL, TYP, H) VALUES (101, 10, 'Teufelsturm', 1, 300);
+INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (1001, 101, 'Talweg', 7, 1);
+INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
+    (5001, 1001, '1886-05-01'),
+    (5002, 1001, '1900-06-01'),
+    (5003, 1001, '2025-07-01'),
+    (5004, 1001, '2024-03-01'),
+    (5005, 1001, '2023-06-01');
+INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, POSNR, VERSUCH) VALUES
+    (9001, 5001, 2, 1, NULL, 1, 'F'),
+    (9002, 5003, 1, 2, 2, 1, 'F'),
+    (9003, 5003, 2, 1, 2, 2, 'F'),
+    (9004, 5004, 1, 1, NULL, 1, 'T'),
+    (9005, 5004, 2, 2, NULL, 2, 'F'),
+    (9006, 5005, 1, 1, 1, 1, 'F'),
+    (9007, 5005, 2, 2, NULL, 2, 'T');
 """
 
 
@@ -216,9 +246,7 @@ def _create_db(path: Path, constrained: bool = True) -> Path:
     return path
 
 
-@pytest.fixture
-def client(tmp_path):
-    db_file = _create_db(tmp_path / "test_tb6.sqlite", constrained=True)
+def _use_db(db_file: Path):
     prev = getattr(backend.app.state, "db_path", None)
     backend.app.state.db_path = db_file
     backend.app.state._integrity_cache = {}
@@ -226,18 +254,42 @@ def client(tmp_path):
         yield c
     backend.app.state.db_path = prev
     backend.app.state._integrity_cache = {}
+
+
+@pytest.fixture
+def client(tmp_path):
+    yield from _use_db(_create_db(tmp_path / "test_tb6.sqlite", constrained=True))
 
 
 @pytest.fixture
 def legacy_client(tmp_path):
-    db_file = _create_db(tmp_path / "legacy_tb6.sqlite", constrained=False)
-    prev = getattr(backend.app.state, "db_path", None)
-    backend.app.state.db_path = db_file
-    backend.app.state._integrity_cache = {}
-    with TestClient(backend.app) as c:
-        yield c
-    backend.app.state.db_path = prev
-    backend.app.state._integrity_cache = {}
+    yield from _use_db(_create_db(tmp_path / "legacy_tb6.sqlite", constrained=False))
+
+
+def _create_mixed_db(path: Path, extra_sql: Optional[str] = None) -> Path:
+    """Seed DB plus non-owner records; extra_sql runs last (e.g. to alter the owner setup)."""
+    _create_db(path, constrained=True)
+    con = sqlite3.connect(path)
+    try:
+        con.executescript(MIXED_SQL)
+        if extra_sql is not None:
+            con.executescript(extra_sql)
+        con.commit()
+    finally:
+        con.close()
+    return path
+
+
+@pytest.fixture
+def mixed_client(tmp_path):
+    yield from _use_db(_create_mixed_db(tmp_path / "mixed_tb6.sqlite"))
+
+
+@pytest.fixture
+def ownerless_client(tmp_path):
+    yield from _use_db(
+        _create_mixed_db(tmp_path / "ownerless_tb6.sqlite", 'DROP TABLE "NUTZER";')
+    )
 
 
 # ── Task Group 4: Isolation, Startup PRAGMA Guard & Lookup Endpoints ─────────
@@ -560,6 +612,187 @@ def test_delete_gipfel_warns_full_subtree_and_cascades_with_intra_summit_variant
     assert client.get("/api/wege").json()["total"] == 0
     assert client.get("/api/begehungen").json()["total"] == 0
 
+
+# ── Logbook owner ────────────────────────────────────────────────────────────
+
+
+def _owner_con(sql: str) -> sqlite3.Connection:
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript(sql)
+    return con
+
+
+OWNER_BASE_SQL = """
+CREATE TABLE PERSONEN (ID INTEGER PRIMARY KEY, NAME TEXT, VORNAME TEXT, SPITZNAME TEXT);
+INSERT INTO PERSONEN VALUES (1, 'Mustermann', 'Max', 'Maxi'), (2, 'Musterfrau', 'Erika', NULL);
+"""
+NUTZER_TABLE_SQL = "CREATE TABLE NUTZER (ID INTEGER PRIMARY KEY, PERSON INTEGER NOT NULL);"
+
+
+def test_resolve_owner_single_record():
+    con = _owner_con(OWNER_BASE_SQL + NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (1, 2);")
+    assert backend.resolve_owner(con) == {
+        "ID": 2, "VORNAME": "Erika", "NAME": "Musterfrau", "SPITZNAME": None,
+    }
+
+
+def test_resolve_owner_uses_lowest_nutzer_id():
+    con = _owner_con(
+        OWNER_BASE_SQL + NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (2, 2), (1, 1);"
+    )
+    assert backend.resolve_owner(con)["ID"] == 1
+
+
+@pytest.mark.parametrize(
+    "extra_sql",
+    [
+        "",  # NUTZER table missing
+        NUTZER_TABLE_SQL,  # empty
+        NUTZER_TABLE_SQL + "INSERT INTO NUTZER VALUES (1, 99), (2, 1);",  # dangling person
+    ],
+    ids=["missing-table", "empty", "dangling-person"],
+)
+def test_resolve_owner_fallback_cases(extra_sql):
+    assert backend.resolve_owner(_owner_con(OWNER_BASE_SQL + extra_sql)) is None
+
+
+def test_owner_ascent_filter():
+    assert backend.owner_ascent_filter(None) == ("1 = 1", [])
+    assert backend.owner_ascent_filter(None, successful_only=True) == ("1 = 1", [])
+    sql, params = backend.owner_ascent_filter(7, id_column="s.BEGEHUNG_ID")
+    assert sql.startswith("s.BEGEHUNG_ID IN") and params == [7]
+    assert "VERSUCH" not in sql
+    sql, _ = backend.owner_ascent_filter(7, successful_only=True)
+    assert "VERSUCH = 'F'" in sql
+
+
+def test_owner_endpoint(client):
+    r = client.get("/api/owner")
+    assert r.status_code == 200
+    assert r.json() == {
+        "owner": {"ID": 1, "VORNAME": "Max", "NAME": "Mustermann", "SPITZNAME": "Maxi"}
+    }
+
+
+def test_owner_endpoint_without_owner(ownerless_client):
+    r = ownerless_client.get("/api/owner")
+    assert r.status_code == 200
+    assert r.json() == {"owner": None}
+
+
+# ── Owner-scoped views ───────────────────────────────────────────────────────
+
+
+def test_stats_count_only_owner_ascents(mixed_client):
+    stats = mixed_client.get("/api/stats").json()
+    # 5000, 5003 and 5005 count; 5004 is an owner attempt
+    assert stats["summary"] == {
+        "N_BEGEHUNGEN": 3, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
+        "ERSTE": "2023-06-01", "LETZTE": "2026-08-15",
+    }
+    assert stats["per_year"] == [
+        {"JAHR": "2023", "N": 1}, {"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1},
+    ]
+    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 2}]
+    assert stats["areas_visited"] == [
+        {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 3, "N_GIPFEL": 2}
+    ]
+
+
+def test_stats_top_partners_exclude_owner_and_foreign_ascents(mixed_client):
+    # Erika: 5001 (foreign) and 5004 (owner attempt) don't count; 5003 and 5005 do,
+    # even though her own entry on 5005 is an attempt.
+    assert mixed_client.get("/api/stats").json()["top_partners"] == [
+        {"NAME": "Erika Musterfrau", "N": 2}
+    ]
+
+
+def test_begehungen_list_only_owner_ascents(mixed_client):
+    r = mixed_client.get("/api/begehungen").json()
+    assert r["total"] == 4
+    assert [(b["ID"], b["VERSUCH"]) for b in r["items"]] == [
+        (5000, False), (5003, False), (5004, True), (5005, False),
+    ]
+
+
+def test_owner_attempt_filter():
+    assert backend.owner_attempt_filter(None) == ("1 = 0", [])
+    sql, params = backend.owner_attempt_filter(7)
+    assert sql.startswith("b.ID IN") and "VERSUCH = 'T'" in sql and params == [7]
+
+
+def test_begehungen_person_and_year_filters_stay_owner_scoped(mixed_client):
+    # Erika (2) is on 5001 (foreign first ascent) and on owner ascents 5003, 5004, 5005.
+    r = mixed_client.get("/api/begehungen", params={"person_id": 2}).json()
+    assert r["total"] == 3 and [b["ID"] for b in r["items"]] == [5003, 5004, 5005]
+    assert mixed_client.get("/api/begehungen", params={"year": 1886}).json()["total"] == 0
+    r = mixed_client.get("/api/begehungen", params={"person_id": 2, "year": 2025}).json()
+    assert [b["ID"] for b in r["items"]] == [5003]
+
+
+def test_foreign_begehung_detail_stays_reachable(mixed_client):
+    assert mixed_client.get("/api/begehungen/5001").json()["ID"] == 5001
+
+
+def test_ascent_counts_only_successful_owner_ascents(mixed_client):
+    personen = {p["ID"]: p["N_BEGEHUNGEN"] for p in mixed_client.get("/api/personen").json()}
+    assert personen == {1: 3, 2: 2}
+
+    gipfel = {g["ID"]: g["N_BEGEHUNGEN"] for g in mixed_client.get("/api/gipfel").json()["items"]}
+    assert gipfel == {100: 1, 101: 2}
+    filtered = mixed_client.get("/api/gipfel", params={"gebiet_id": 10, "search": "Teufel"}).json()
+    assert [(g["ID"], g["N_BEGEHUNGEN"]) for g in filtered["items"]] == [(101, 2)]
+
+    detail = mixed_client.get("/api/gipfel/101").json()
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in detail["wege"]] == [(1001, 2)]
+
+    wege = mixed_client.get("/api/wege", params={"gebiet_id": 10, "search": "Talweg"}).json()
+    assert wege["total"] == 1
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in wege["items"]] == [(1001, 2)]
+
+
+def _schema_snapshot() -> list[tuple]:
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        return con.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+    finally:
+        con.close()
+
+
+def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
+    before = _schema_snapshot()
+    begehungen = mixed_client.get("/api/wege/1001").json()["begehungen"]
+    assert [(b["ID"], b["EIGENE"]) for b in begehungen] == [
+        (5003, True), (5004, True), (5005, True), (5002, False), (5001, False),
+    ]
+    # EIGENE and the list's VERSUCH flag are computed per request, never persisted
+    mixed_client.get("/api/begehungen")
+    after = _schema_snapshot()
+    assert after == before
+    assert not any("EIGENE" in (sql or "") for _, _, sql in after)
+
+
+def test_without_owner_every_endpoint_is_unscoped(ownerless_client):
+    # No owner: every ascent counts, attempts included.
+    c = ownerless_client
+    stats = c.get("/api/stats").json()
+    assert stats["summary"]["N_BEGEHUNGEN"] == 6
+    assert stats["summary"]["ERSTE"] == "1886-05-01"
+    assert sorted((p["NAME"], p["N"]) for p in stats["top_partners"]) == [
+        ("Erika Musterfrau", 4), ("Max Mustermann", 4),
+    ]
+    assert c.get("/api/begehungen").json()["total"] == 6
+    assert not any(b["VERSUCH"] for b in c.get("/api/begehungen").json()["items"])
+    assert {p["ID"]: p["N_BEGEHUNGEN"] for p in c.get("/api/personen").json()} == {1: 4, 2: 4}
+    assert {g["ID"]: g["N_BEGEHUNGEN"] for g in c.get("/api/gipfel").json()["items"]} == {
+        100: 1, 101: 5,
+    }
+    assert [w["N_BEGEHUNGEN"] for w in c.get("/api/gipfel/101").json()["wege"]] == [5]
+    assert {w["ID"]: w["N_BEGEHUNGEN"] for w in c.get("/api/wege").json()["items"]} == {
+        1000: 1, 1001: 5,
+    }
+    assert all(b["EIGENE"] for b in c.get("/api/wege/1001").json()["begehungen"])
 
 
 
