@@ -1,4 +1,5 @@
 // Framework-free parsers for URL search params. Invalid values fall back to "not set".
+// Parsers return every key (possibly undefined) so invalid raw values are overridden, not kept.
 
 export function optInt(value: unknown, min = 1): number | undefined {
   const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
@@ -18,10 +19,6 @@ export function optPage(value: unknown): number | undefined {
   return page === undefined || page === 1 ? undefined : page
 }
 
-/** Drop undefined entries so they don't appear in the URL. */
-export function compact<T extends object>(obj: T): T {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T
-}
 
 export interface GebieteSearch {
   region?: number
@@ -52,12 +49,12 @@ export interface BegehungenSearch {
 type Raw = Record<string, unknown>
 
 export const parseGebieteSearch = (s: Raw): GebieteSearch =>
-  compact({ region: optInt(s.region), q: optText(s.q) })
+  ({ region: optInt(s.region), q: optText(s.q) })
 
-export const parseGebietSearch = (s: Raw): GebietSearch => compact({ gipfel: optInt(s.gipfel), weg: optInt(s.weg) })
+export const parseGebietSearch = (s: Raw): GebietSearch => ({ gipfel: optInt(s.gipfel), weg: optInt(s.weg) })
 
 export const parseWegeSearch = (s: Raw): WegeSearch =>
-  compact({
+  ({
     gebiet: optInt(s.gebiet),
     grdmin: optInt(s.grdmin, 0),
     grdmax: optInt(s.grdmax, 0),
@@ -67,4 +64,4 @@ export const parseWegeSearch = (s: Raw): WegeSearch =>
   })
 
 export const parseBegehungenSearch = (s: Raw): BegehungenSearch =>
-  compact({ person: optInt(s.person), jahr: optInt(s.jahr), page: optPage(s.page), beg: optInt(s.beg) })
+  ({ person: optInt(s.person), jahr: optInt(s.jahr), page: optPage(s.page), beg: optInt(s.beg) })

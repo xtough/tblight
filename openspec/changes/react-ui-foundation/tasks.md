@@ -20,11 +20,11 @@
 
 ## 4. App shell, routing, and shared components
 
-- [ ] 4.1 Add `src/styles/tokens.css` (custom properties carried over from `static/style.css`) and `global.css`, plus `main.tsx` bootstrap (QueryClient, `I18nProvider locale="de-DE"`, router). Verify that the shell renders with the legacy color scheme.
-- [ ] 4.2 Define the code-based TanStack Router route tree from design.md (routes, `/` -> `/gebiete` redirect, validated search params with defaults). Verify with Vitest tests that URL -> parsed search -> serialized URL round-trips, including invalid values falling back to defaults.
-- [ ] 4.3 Implement `Layout` and `NavTabs` (header with active-tab state derived from the route). Verify with a test that navigating between tabs creates history entries and back returns to the previous tab.
-- [ ] 4.4 Implement `DetailPanel` (React Aria modal slide-over, open state bound to a search param, close = history back when the previous entry is the same view, otherwise param removal). Verify with tests: opening the panel adds a history entry, back closes it, and a direct deep link opens it.
-- [ ] 4.5 Implement `DataTable`, `Paginator` (using `domain/pagination.ts`), `FilterBar` primitives (React Aria `Select`, `SearchField`, `Button`), and `StateViews` (loading, empty, error with retry). Verify with unit tests for the pagination math and component tests for the empty and error/retry states.
+- [x] 4.1 Add `src/styles/tokens.css` (custom properties carried over from `static/style.css`) and `global.css`, plus `main.tsx` bootstrap (QueryClient, `I18nProvider locale="de-DE"`, router). Verify that the shell renders with the legacy color scheme.
+- [x] 4.2 Define the code-based TanStack Router route tree from design.md (routes, `/` -> `/gebiete` redirect, validated search params with defaults). Verify with Vitest tests that URL -> parsed search -> serialized URL round-trips, including invalid values falling back to defaults.
+- [x] 4.3 Implement `Layout` and `NavTabs` (header with active-tab state derived from the route). Verify with a test that navigating between tabs creates history entries and back returns to the previous tab.
+- [x] 4.4 Implement `DetailPanel` (React Aria modal slide-over, open state bound to a search param, close = history back when the previous entry is the same view, otherwise param removal). Verify with tests: opening the panel adds a history entry, back closes it, and a direct deep link opens it.
+- [x] 4.5 Implement `DataTable`, `Paginator` (using `domain/pagination.ts`), `FilterBar` primitives (React Aria `Select`, `SearchField`, `Button`), and `StateViews` (loading, empty, error with retry). Verify with unit tests for the pagination math and component tests for the empty and error/retry states.
 - [x] 4.6 Implement `domain/format.ts` (grade badge text, quality label, tag splitting, display fallbacks for `null`/empty values). Verify with unit tests covering null, empty, and unknown values.
 
 ## 5. Views (1:1 port)

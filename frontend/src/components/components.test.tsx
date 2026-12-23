@@ -1,0 +1,65 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/client.ts'
+import { Paginator } from './Paginator.tsx'
+import { Empty, QueryView } from './StateViews.tsx'
+
+describe('Paginator', () => {
+  it('renders nothing for a single page', () => {
+    const { container } = render(<Paginator total={20} page={1} pageSize={50} onPage={() => {}} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows total, the page window and the current page', () => {
+    render(<Paginator total={1000} page={5} pageSize={50} onPage={() => {}} />)
+    expect(screen.getByText('1.000 Einträge')).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['‹', '3', '4', '5', '6', '7', '›'])
+    expect(screen.getByRole('button', { name: '5' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('calls onPage and disables prev on the first page', async () => {
+    const onPage = vi.fn<(page: number) => void>()
+    const user = userEvent.setup()
+    render(<Paginator total={120} page={1} pageSize={50} onPage={onPage} />)
+    expect(screen.getByRole('button', { name: 'Vorherige Seite' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Nächste Seite' }))
+    await user.click(screen.getByRole('button', { name: '3' }))
+    expect(onPage.mock.calls).toEqual([[2], [3]])
+  })
+})
+
+describe('QueryView and state views', () => {
+  const base = { data: undefined, error: null, isPending: false, isError: false, refetch: () => {} }
+
+  it('shows a loading indicator while pending', () => {
+    render(<QueryView query={{ ...base, isPending: true }}>{() => 'data'}</QueryView>)
+    expect(screen.getByText('Lade…')).toBeInTheDocument()
+  })
+
+  it('shows an error with retry and calls refetch', async () => {
+    const refetch = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(
+      <QueryView query={{ ...base, isError: true, error: new ApiError(500, 'boom'), refetch }}>{() => 'data'}</QueryView>,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Serverfehler 500: boom')
+    await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('describes network errors', () => {
+    render(<QueryView query={{ ...base, isError: true, error: new TypeError('Failed to fetch') }}>{() => 'x'}</QueryView>)
+    expect(screen.getByRole('alert')).toHaveTextContent('Verbindungsfehler: Failed to fetch')
+  })
+
+  it('renders data once available', () => {
+    render(<QueryView query={{ ...base, data: [1, 2] }}>{(d) => `items: ${d.length}`}</QueryView>)
+    expect(screen.getByText('items: 2')).toBeInTheDocument()
+  })
+
+  it('renders an explicit empty state', () => {
+    render(<Empty>Keine Gebiete gefunden.</Empty>)
+    expect(screen.getByText('Keine Gebiete gefunden.')).toBeInTheDocument()
+  })
+})
