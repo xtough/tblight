@@ -9,12 +9,13 @@ This project supports development and migration workflows on:
 ## Minimum Requirements
 
 - Python 3.11+
+- Node.js 24 LTS or newer (the minimum is pinned in `frontend/.nvmrc`)
 - Firebird 2.1 `isql` client
 - Firebird database backup/input file (`TB6DATENBANK.FDB` by default)
 
-## Python Environment and Dependencies
+## Python Environment, Dependencies and Web UI Build
 
-Create the local project environment named `tb` and install dependencies.
+Create the local project environment named `tb`, install dependencies, and build the web UI.
 
 ### PowerShell
 
@@ -30,8 +31,28 @@ Create the local project environment named `tb` and install dependencies.
 source tb/bin/activate
 ```
 
-The setup script installs dependencies from `requirements.txt` when present.
-If `requirements.txt` is missing, it installs runtime modules and creates the file.
+The setup script:
+
+1. Checks that Node.js is installed and at least the minimum version. If not, it stops and names the detected and required versions.
+2. Creates the `tb` venv and installs Python dependencies from `requirements.txt` (if `requirements.txt` is missing, it installs runtime modules and creates the file).
+3. Installs the frontend dependencies strictly from `frontend/package-lock.json` (`npm ci`) and builds the web UI into `frontend/dist/`.
+
+Build output (`frontend/dist/`) and installed packages (`frontend/node_modules/`) are git-ignored and never committed.
+
+### Transition Note for Existing Contributors
+
+Earlier versions served a vanilla JS page from `static/` and needed Python only.
+After updating:
+
+1. Install Node.js 24 LTS or newer.
+2. Re-run `./scripts/setup_env.ps1` or `./scripts/setup_env.sh` once.
+3. `py app.py` now refuses to start if the web UI build is missing, and tells you how to build it. Use `py app.py --api-only` to run only the API without Node.js.
+
+Distribution options for the web UI:
+
+- **A (current):** local source build at setup time (requires Node.js).
+- **B (rejected):** committed build output.
+- **C (planned, issue #9):** prebuilt release package via GitHub Releases, without Node.js.
 
 ## Canonical Environment Variables
 
@@ -77,10 +98,19 @@ py validate_migration_fidelity.py
 py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
 ```
 
-### 4. Run local backend API
+### 4. Run local server (API and web UI)
 
 ```bash
 py app.py
+```
+
+Serves the API under `/api` and the web UI on <http://localhost:8000>.
+Without a frontend build, the command exits with instructions.
+
+### 5. Run the API only (no web UI build required)
+
+```bash
+py app.py --api-only
 ```
 
 ## Shell Examples
@@ -141,12 +171,37 @@ Use this checklist to verify equivalent behavior across Windows and at least one
 
 ## Development
 
-### Running Tests
+### Frontend Development (hot reload)
 
-Unit tests cover `fdb_restore.py` (backup discovery, zip extraction, FSS patch, password resolution):
+Run the API and the Vite dev server side by side:
 
 ```bash
-py -m pytest test_fdb_restore.py -v
+py app.py --api-only
+```
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open the URL printed by Vite (default <http://localhost:5173>); `/api` requests are proxied to <http://localhost:8000>.
+
+Frontend checks (all run in CI):
+
+```bash
+cd frontend
+npm run typecheck   # TypeScript 7 (tsc --noEmit)
+npm run lint        # oxlint
+npm run test        # Vitest
+npm run build       # production build into frontend/dist/
+```
+
+### Running Tests
+
+Backend unit tests (`pytest`) cover the API, the web UI serving behaviour, migration delta logic, and `fdb_restore.py`:
+
+```bash
+py -m pytest -v
 ```
 
 ### Maintenance Guidance
@@ -159,6 +214,8 @@ When scripts or dependencies change:
 4. Update `MIGRATION_FIDELITY.md` when validation behavior or report contracts change.
 
 ### Dependency Manifest Maintenance
+
+After changing frontend dependencies, run `npm install <package>@latest` in `frontend/` and commit both `package.json` and `package-lock.json`.
 
 After changing Python runtime dependencies:
 

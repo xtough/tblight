@@ -7,7 +7,7 @@ context: |
   database, enabling users to sunset Tourenbuch VI and maintain their climbing logbook
   directly in SQLite.
 
-  Tech stack: Python, FastAPI, sqlite3, Vanilla HTML/CSS/JS
+  Tech stack: Python, FastAPI, sqlite3; React 19 + TypeScript + Vite SPA
   Source database: Firebird 2.1 (TB6DATENBANK.FDB, charset ISO8859_1)
   Runtime database: SQLite (TB6.sqlite)
   Python venv: tb/ (cross-platform) or .venv/

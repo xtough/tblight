@@ -9,7 +9,7 @@ Reference source page:
 ## Project Scope
 
 - Firebird 2.1 to SQLite migration tooling
-- Read-only API and web UI for exploration and analysis
+- Read/write API and a web UI (React single-page app) for browsing and analysis
 - Migration fidelity validation and promotion gate
 
 ## Restoring a Firebird Backup
@@ -37,8 +37,9 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
 ## Usage
 
 - Clone the tblight git repository to your machine
+- Install the prerequisites: Python 3.11+, **Node.js 24 LTS or newer** (builds the web UI), and Firebird 2.1 client tools for migration
 - Restore `TB6DATENBANK.FDB` from your Tourenbuch VI backup using `fdb_restore.py` (see above)
-- Create the local Python environment named `tb` and install dependencies:
+- Create the local Python environment named `tb`, install all dependencies and build the web UI:
   - PowerShell: `./scripts/setup_env.ps1`
   - bash/zsh: `./scripts/setup_env.sh`
 - Activate the environment:
@@ -51,8 +52,10 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
   - `TB_FIREBIRD_PASS` — Firebird password (default: `masterkey`)
   - `TB_ISQL_PATH` — explicit path to `isql` executable (default: resolved from PATH)
 - Run `py migrate_to_sqlite.py` to migrate Firebird → SQLite and promote to `TB6.sqlite`
-- Run `py app.py` to start the local backend server
-- Open your browser on the localhost URL
+- Run `py app.py` to start the local server (API and web UI)
+- Open your browser on <http://localhost:8000>
+
+A prebuilt package that doesn't need Node.js is planned (see issue #9). Until then, the web UI is built locally from source by the setup script.
 
 ### Migration Promotion
 
