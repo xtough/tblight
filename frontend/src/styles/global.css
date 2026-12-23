@@ -48,6 +48,11 @@ a {
   color: var(--text-dim);
 }
 
+/* Ascent that is not the logbook owner's (e.g. historical first ascent) */
+.foreign {
+  opacity: 0.55;
+}
+
 .nowrap {
   white-space: nowrap;
 }

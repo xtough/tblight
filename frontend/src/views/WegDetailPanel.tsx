@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useWegDetail } from '../api/queries.ts'
 import type { WegBegehung, WegDetail } from '../api/types.ts'
@@ -17,6 +18,7 @@ function ratingItems(weg: WegDetail): [string, ReactNode][] {
 
 export function WegDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
   const query = useWegDetail(id)
+  const navigate = useNavigate()
   const w = query.data
 
   return (
@@ -75,8 +77,19 @@ export function WegDetailPanel({ id, onClose }: { id: number; onClose: () => voi
                     label="Begehungen des Weges"
                     rows={weg.begehungen}
                     rowKey={(b) => b.ID}
+                    rowClassName={(b) => (b.EIGENE ? undefined : 'foreign')}
+                    onRowClick={(b) => void navigate({ to: '/begehungen', search: { beg: b.ID } })}
                     columns={[
-                      { header: 'Datum', cell: (b) => orDash(b.DATUM), className: 'nowrap' },
+                      {
+                        header: 'Datum',
+                        cell: (b) => (
+                          <>
+                            {orDash(b.DATUM)}
+                            {b.EIGENE ? null : <Tag>fremd</Tag>}
+                          </>
+                        ),
+                        className: 'nowrap',
+                      },
                       { header: 'Partner', cell: (b) => orDash(b.PARTNER) },
                       { header: 'Stil', cell: (b) => <Tag>{b.STIL}</Tag> },
                     ]}

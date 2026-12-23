@@ -18,7 +18,7 @@
 ## 3. Frontend
 
 - [x] 3.1 Extend `frontend/src/api/types.ts`, the endpoints, and the test fixtures with `EIGENE` and the owner endpoint. Verify with `npm run typecheck` (or the project's equivalent) and the existing frontend tests.
-- [ ] 3.2 Render non-owner ascents in `WegDetailPanel` muted and labelled "fremd". Verify with a component test.
+- [x] 3.2 Render non-owner ascents in `WegDetailPanel` muted and labelled "fremd". Verify with a component test.
 - [ ] 3.3 Verify the statistics and ascent views against a local `TB6.sqlite`: first year 1993, owner absent from top partners, and an ascent total of 2987.
 
 ## 4. Documentation
