@@ -40,8 +40,10 @@ See `proposal.md` (Why). Current state relevant to the approach:
 
 ### 1. React 19 + Vite + TypeScript SPA (instead of Svelte 5 / SvelteKit)
 
-**Decision:** React 19, built with Vite, TypeScript in strict mode, and the React Compiler
-enabled via the Vite React plugin.
+**Decision:** React 19, built with Vite, **TypeScript 7** (native compiler) in strict mode,
+and the React Compiler enabled through `babel-plugin-react-compiler` with
+`@rolldown/plugin-babel` (the stable Babel route; the Rust port in `@vitejs/plugin-react` is
+still marked experimental).
 
 **Rationale (future-proofing):**
 
@@ -129,33 +131,42 @@ search params are untyped and it gives less structure for URL-encoded state.
 - Closing the panel navigates back when the previous history entry is the same view, and
   removes the param otherwise. This gives the "Back closes the panel" behavior.
 
-### 5. Data access: TanStack Query + `openapi-fetch`, with types generated at build time
+### 5. Data access: TanStack Query + a hand-written typed API client
 
 **Decision:**
 
-1. **Export the schema:** `npm run gen:api` runs `python -m tools.export_openapi`. This small
-   script imports `app` and writes `app.openapi()` to `frontend/openapi.json` without starting
-   a server or touching the database.
-2. **Generate types:** `openapi-typescript` turns `frontend/openapi.json` into
-   `frontend/src/api/schema.gen.ts`.
-3. **Run in scripts:** `gen:api` runs in `predev`, `prebuild`, and the type-check script.
-4. **Keep out of git:** both generated files are git-ignored.
-5. **Client:** `openapi-fetch` provides a typed client (paths, path/query params, request
-   bodies).
-6. **Query layer:** TanStack Query handles caching, loading and error states, and retry. It
-   will also handle invalidation after mutations in the later write-UI change.
+1. **Client:** `src/api/client.ts` is a small `fetch` wrapper (`getJson(path, params)`) that
+   builds query strings from typed parameter objects, rejects non-2xx responses with an
+   `ApiError` (status + detail), and parses JSON.
+2. **Endpoints:** `src/api/endpoints.ts` has one typed function per `GET` endpoint the views
+   use (e.g. `fetchWege(params: WegeParams): Promise<Page<WegListItem>>`). These functions are
+   the only place where URL paths and parameter names appear.
+3. **Types:** `src/api/types.ts` holds hand-written request-parameter and response interfaces,
+   limited to the fields the views use.
+4. **Query layer:** `src/api/queries.ts` wraps the endpoint functions in TanStack Query hooks,
+   which handle caching, loading and error states, and retry. They will also handle
+   invalidation after mutations in the later write-UI change.
 
-**Response typing:** because `GET` endpoints lack response models (see Context), the frontend
-defines **hand-written response interfaces** in `src/api/types.ts`, limited to the fields the
-views use. The typed client is cast to those interfaces in one place, the query functions.
-Adding Pydantic response models to `app.py` would make responses typed end-to-end. It is
-deferred because it changes the API's serialization behavior (response models filter fields)
-and belongs to a backend-focused change.
+**Why no OpenAPI code generation (yet):**
+
+- The frontend uses **TypeScript 7** (native compiler). At implementation time (Dec 2026):
+  - `openapi-typescript` 7.13 requires `typescript ^5.x` and the TypeScript JS compiler API,
+    which TS 7 no longer ships.
+  - `@hey-api/openapi-ts` 0.99 supports up to TS 6.
+- `GET` endpoints have no response models (see Context), so generated types would cover paths
+  and parameters, but not response bodies, anyway.
+- Without code generation, the frontend build needs no Python, there is no schema export
+  script, and no generated sources exist at all.
+
+Full end-to-end typing (Pydantic response models in `app.py` + OpenAPI code generation once
+the tooling supports TS 7) is tracked in **#10**.
 
 **Alternatives considered:**
 
+- *TS 6 + `@hey-api/openapi-ts`:* keeps contract-drift detection for paths and parameters,
+  but stays one TypeScript major behind and relies on a pre-1.0 generator.
+- *TS 6 + `openapi-typescript` via npm `overrides`:* hides a real peer incompatibility.
 - *Committing generated types:* violates the project rule against generated files.
-- *Hand-written client without OpenAPI:* loses contract drift detection for paths and params.
 
 ### 6. UI components: React Aria Components + CSS Modules + existing design tokens
 
@@ -198,17 +209,15 @@ and belongs to a backend-focused change.
 ```
 frontend/
   index.html
-  package.json, package-lock.json, vite.config.ts, tsconfig.json, eslint.config.js
-  openapi.json            (generated, git-ignored)
+  package.json, package-lock.json, vite.config.ts, tsconfig.json, .oxlintrc.json
   src/
     main.tsx              router + query client + I18nProvider bootstrap
     router.tsx            code-based route tree, search-param validation
-    api/                  client.ts, types.ts, queries.ts, schema.gen.ts (generated, git-ignored)
+    api/                  client.ts, endpoints.ts, types.ts, queries.ts
     domain/               framework-free TS: format.ts (grade, quality, tags), pagination.ts (+ *.test.ts)
     components/           Layout, NavTabs, DetailPanel, DataTable, Paginator, FilterBar, BarChart, StateViews
     views/                GebieteView, GipfelListView, WegeView, BegehungenView, StatistikView, detail panels
     styles/               tokens.css, global.css
-tools/export_openapi.py   (Python, repo root package) writes the OpenAPI schema without a server
 ```
 
 ### 9. Setup scripts, Node version, and reproducibility
@@ -220,11 +229,10 @@ tools/export_openapi.py   (Python, repo root package) writes the OpenAPI schema 
     required versions
   - run `npm ci` in `frontend/` (strict lockfile install; it fails when the manifest and the
     lockfile disagree)
-  - run `npm run build`, which runs `gen:api` first and so needs the `tb` venv's Python
+  - run `npm run build`
 - Minimum Node version: **24 LTS**, declared in `package.json` `engines` and in `.nvmrc`. CI
   uses the current Active LTS.
-- `.gitignore` adds `frontend/node_modules/`, `frontend/dist/`, `frontend/openapi.json`, and
-  `frontend/src/api/schema.gen.ts`.
+- `.gitignore` adds `frontend/node_modules/` and `frontend/dist/`.
 
 **Distribution options:**
 
@@ -245,31 +253,32 @@ tools/export_openapi.py   (Python, repo root package) writes the OpenAPI schema 
   - missing build returns 503 while `/api/*` keeps working
   - all of these use a temporary `app.state.frontend_dist`
 - **CI:** a new `frontend` job running on `pull_request`/`push` to `main`:
-  1. setup-python and install `requirements.txt` (for `gen:api`)
-  2. setup-node (current LTS, npm cache)
-  3. `npm ci`
-  4. `npm run typecheck`
-  5. `npm run lint`
-  6. `npm run test`
-  7. `npm run build`
-  8. assert `git status --porcelain` is empty, which enforces the rule against committing
+  1. setup-node (current LTS, npm cache)
+  2. `npm ci`
+  3. `npm run typecheck` (`tsc --noEmit` with TS 7)
+  4. `npm run lint` (oxlint)
+  5. `npm run test`
+  6. `npm run build`
+  7. assert `git status --porcelain` is empty, which enforces the rule against committing
      generated output
 - The existing `test` job is unchanged apart from the new `pytest` cases.
 
 ## Risks / Trade-offs
 
-- **[Response bodies are untyped in OpenAPI]** → Hand-written view interfaces in one module,
-  covered by component tests with realistic fixtures. Response models can be added in a
-  follow-up backend change.
+- **[No automatic contract-drift detection between `app.py` and the frontend]** ? URL paths
+  and parameter names live only in `src/api/endpoints.ts`. Component tests use fixtures shaped
+  like real API responses. #10 restores generated types once the tooling supports TS 7.
+- **[oxlint instead of ESLint]** ? oxlint covers the `react-hooks` rules
+  (`rules-of-hooks`, `exhaustive-deps`) but not the React Compiler lint rules from
+  `eslint-plugin-react-hooks`. The compiler itself still bails out safely on code it can't
+  optimize. Switching back to ESLint + `typescript-eslint` is re-evaluated in #10 once
+  `typescript-eslint` supports TS 7.
 - **[Node.js becomes a setup prerequisite (BREAKING for existing contributors)]** →
   - The setup scripts give a clear version diagnostic.
   - `SETUP.md` gets a transition note (as required by the Backward-Safe Transition
     requirement).
   - `py app.py --api-only` keeps API-only use working without Node.
   - #9 removes the prerequisite for end users later.
-- **[`gen:api` requires Python with backend deps during frontend builds]** → It already exists
-  after `setup_env.*`. In CI it is installed in the frontend job. The export script imports
-  `app` only, never `migrate_to_sqlite.py`, so migration and app stay decoupled.
 - **[Catch-all route could shadow future backend routes]** → It is registered last, and `/api/`
   is excluded explicitly. `pytest` covers the JSON 404 for unknown API paths.
 - **[React Aria Components bundle size]** → Imports are tree-shaken per component. Bundle size
@@ -281,7 +290,8 @@ tools/export_openapi.py   (Python, repo root package) writes the OpenAPI schema 
 ## Migration Plan
 
 1. Build `frontend/` and the backend serving changes on branch `feat/react-ui-foundation`.
-   The legacy `static/` UI remains reachable until the port is verified.
+   The legacy UI stays reachable at `/static/index.html` (the `/static` mount is kept and
+   excluded from the catch-all) until the port is verified.
 2. Verify all four views side by side against the legacy UI, using the same `TB6.sqlite`.
 3. Delete `static/` and the old `/static` mount and root route in the same change.
 4. Update the setup scripts, CI, and docs, and confirm a clean-clone setup on Windows and on

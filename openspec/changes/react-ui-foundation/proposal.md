@@ -31,8 +31,9 @@ each later feature change small and stops the string-templating approach from sp
   current UI cannot do.
 - **Offline-capable assets:** the chart library is bundled with the app instead of being
   loaded from a CDN.
-- **Typed API client:** generated from FastAPI's OpenAPI schema, so changes to the backend
-  contract surface as frontend type errors.
+- **Typed API client:** a small hand-written client with typed request parameters and
+  response interfaces. Generating it from FastAPI's OpenAPI schema is deferred to #10, because
+  the generators do not support TypeScript 7 yet.
 - **Backend serving changes (`app.py`):**
   - serve the built frontend
   - return the app shell for client-side routes outside `/api`
@@ -72,7 +73,7 @@ Out of scope (tracked separately):
 
 ## Impact
 
-- **New:** `frontend/`, containing `package.json`, `package-lock.json`, Vite/TypeScript/ESLint
+- **New:** `frontend/`, containing `package.json`, `package-lock.json`, Vite/TypeScript/oxlint
   config, `src/`, and Vitest tests. `frontend/dist/` and `frontend/node_modules/` are
   git-ignored.
 - **`app.py`:** static asset mount, SPA fallback route, and a preflight check for the frontend
@@ -84,8 +85,7 @@ Out of scope (tracked separately):
 - **`.github/workflows/ci.yml`:** new frontend job. A `pytest` test covers the SPA fallback.
 - **Docs:** `README.md`, `SETUP.md`, `CHANGELOG.md`, the new `.github/development-journal.md`,
   and the tech-stack line in the context of `openspec/config.yaml`.
-- **New dependencies (frontend only):** React, React DOM, TypeScript, Vite, TanStack Router,
-  TanStack Query, React Aria Components, `openapi-typescript`/`openapi-fetch`, Chart.js,
-  Vitest, Testing Library, ESLint. All are pinned to their latest versions at implementation
-  time.
+- **New dependencies (frontend only):** React, React DOM, TypeScript 7, Vite, React Compiler,
+  TanStack Router, TanStack Query, React Aria Components, Chart.js, Vitest, Testing Library,
+  oxlint. All are pinned to their latest versions at implementation time.
 - No changes to the migration pipeline, `TB6.sqlite`, the fidelity gate, or Firebird tooling.

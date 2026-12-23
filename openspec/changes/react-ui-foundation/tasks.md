@@ -2,20 +2,19 @@
 
 ## 1. Frontend scaffolding and toolchain
 
-- [ ] 1.1 Create `frontend/` with Vite + React 19 + TypeScript (strict), the React Compiler enabled in `vite.config.ts`, `engines.node >= 24`, and `.nvmrc`; pin all dependencies to their latest versions. Verify with `npm ci && npm run build` producing `frontend/dist/index.html`.
-- [ ] 1.2 Add ESLint (TypeScript + react-hooks rules) and the `typecheck` / `lint` / `test` (Vitest + Testing Library, jsdom) scripts. Verify that each script exits 0 on the scaffold.
+- [ ] 1.1 Create `frontend/` with Vite + React 19 + TypeScript 7 (strict), the React Compiler enabled in `vite.config.ts` (`babel-plugin-react-compiler` via `@rolldown/plugin-babel`), `engines.node >= 24`, and `.nvmrc`; pin all dependencies to their latest versions. Verify with `npm ci && npm run build` producing `frontend/dist/index.html`.
+- [ ] 1.2 Add oxlint (TypeScript, React, and react-hooks rules) and the `typecheck` (`tsc --noEmit`) / `lint` / `test` (Vitest + Testing Library, jsdom) scripts. Verify that each script exits 0 on the scaffold.
 - [ ] 1.3 Configure the Vite dev server proxy `/api` -> `http://localhost:8000`. Verify that `npm run dev` with a running backend loads `/api/regionen` through the proxy.
-- [ ] 1.4 Extend `.gitignore` with `frontend/node_modules/`, `frontend/dist/`, `frontend/openapi.json`, and `frontend/src/api/schema.gen.ts`. Verify that `git status --porcelain` is empty after a full build.
+- [ ] 1.4 Extend `.gitignore` with `frontend/node_modules/` and `frontend/dist/`. Verify that `git status --porcelain` is empty after a full build.
 
 ## 2. Typed API layer
 
-- [ ] 2.1 Add `tools/export_openapi.py`, which writes `app.openapi()` to a given path without starting a server or opening the database, plus a `pytest` test asserting that the output contains `/api/wege`. Verify with `pytest` and by running `py -m tools.export_openapi frontend/openapi.json` on a machine without `TB6.sqlite`.
-- [ ] 2.2 Add the `gen:api` script (export + `openapi-typescript` -> `src/api/schema.gen.ts`) and wire it into `predev`, `prebuild`, and `typecheck`. Verify that a fresh clone's `npm run typecheck` generates the files and passes.
-- [ ] 2.3 Implement `src/api/client.ts` (`openapi-fetch`), `src/api/types.ts` (hand-written response interfaces for the fields the views use), and `src/api/queries.ts` (TanStack Query hooks per endpoint). Verify with Vitest tests using mocked fetch responses shaped like the real API.
+- [ ] 2.1 Implement `src/api/client.ts` (`getJson` with typed query-param serialization that skips empty values, and `ApiError` on non-2xx responses), `src/api/types.ts` (hand-written parameter and response interfaces for the fields the views use), and `src/api/endpoints.ts` (one typed function per `GET` endpoint used). Verify with Vitest tests against a mocked `fetch`: URL and query construction, empty-param omission, JSON parsing, and `ApiError` on 404/500.
+- [ ] 2.2 Implement `src/api/queries.ts` (TanStack Query hooks per endpoint, with stable query keys derived from the params). Verify with a Vitest test that the same params reuse cached data and different params trigger a new request.
 
 ## 3. Backend serving of the frontend (`app.py`)
 
-- [ ] 3.1 Replace the `/static` mount and root route with an `/assets` mount and a catch-all `GET` route serving top-level `dist` files or `index.html`, explicitly excluding `/api/`. Resolve the dist dir from `app.state.frontend_dist`. Verify with `pytest` cases: a client route returns `index.html`, unknown `/api/x` returns a JSON 404, and a missing `/assets/x.js` returns 404.
+- [ ] 3.1 Replace the root route with an `/assets` mount and a catch-all `GET` route serving top-level `dist` files or `index.html`, explicitly excluding `/api/` and the legacy `/static/` mount (kept until 6.2). Resolve the dist dir from `app.state.frontend_dist`. Verify with `pytest` cases: a client route returns `index.html`, unknown `/api/x` returns a JSON 404, and a missing `/assets/x.js` returns 404.
 - [ ] 3.2 Return HTTP 503 with build instructions from the catch-all when `index.html` is missing. Verify with a `pytest` case: 503 on `/wege` while `/api/regionen` still returns 200.
 - [ ] 3.3 Add the `py app.py` preflight check (exit 1 with instructions when the build is missing) and the `--api-only` flag that skips it. Verify with a `pytest` test of the preflight function and a manual run of both modes.
 
@@ -39,12 +38,12 @@
 ## 6. Legacy removal
 
 - [ ] 6.1 Compare all four views side by side with the legacy UI on the same `TB6.sqlite` (filters, counts, detail contents, charts), and record any intentional deviations in `.github/development-journal.md`. Verify that the comparison checklist is complete with no unexplained differences.
-- [ ] 6.2 Delete `static/index.html`, `static/app.js`, `static/style.css` and any remaining references. Verify with `pytest` and `rg "static/"` showing no stale references in code or docs.
+- [ ] 6.2 Delete `static/index.html`, `static/app.js`, `static/style.css`, the `/static` mount and its catch-all exclusion, and any remaining references. Verify with `pytest` and `rg "static/"` showing no stale references in code or docs.
 
 ## 7. Setup scripts and CI
 
-- [ ] 7.1 Extend `scripts/setup_env.ps1` and `scripts/setup_env.sh`: check the Node.js version (clear failure naming the detected and minimum versions), `npm ci` in `frontend/`, then `npm run build` using the `tb` venv's Python. Verify on Windows with a fresh clone (UI served by `py app.py` with no extra steps) and with an intentionally missing Node.js (diagnostic message).
-- [ ] 7.2 Add the `frontend` job to `.github/workflows/ci.yml` (setup-python + `requirements.txt`, setup-node LTS with npm cache, `npm ci`, typecheck, lint, test, build, `git status --porcelain` must be empty). Verify that the job passes on the PR and that the Linux run covers the non-Windows setup path.
+- [ ] 7.1 Extend `scripts/setup_env.ps1` and `scripts/setup_env.sh`: check the Node.js version (clear failure naming the detected and minimum versions), `npm ci` in `frontend/`, then `npm run build`. Verify on Windows with a fresh clone (UI served by `py app.py` with no extra steps) and with an intentionally missing Node.js (diagnostic message).
+- [ ] 7.2 Add the `frontend` job to `.github/workflows/ci.yml` (setup-node LTS with npm cache, `npm ci`, typecheck, lint, test, build, `git status --porcelain` must be empty). Verify that the job passes on the PR and that the Linux run covers the non-Windows setup path.
 
 ## 8. Documentation
 
