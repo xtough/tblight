@@ -58,6 +58,12 @@ rejected.
 
 Area-level counts (`N_GIPFEL`, `N_WEGE`) don't depend on ascents and stay unchanged.
 
+### `EIGENE` is a computed response field, not a column
+`EIGENE` is computed in the route-detail query from the owner's `SEILSCHAFT` membership, like
+`N_BEGEHUNGEN`. It is never stored in `TB6.sqlite`. Alternative: a persistent column on
+`BEGEHUNGEN`. That would make the migration contract depend on the app, duplicate data that
+`SEILSCHAFT` already holds, and go stale whenever a rope team is edited, so it's rejected.
+
 ### Frontend
 `WegDetailPanel` renders non-owner ascents in a muted style with a short label ("fremd"). No new
 view and no toggle.
