@@ -749,6 +749,26 @@ def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
     assert not any("EIGENE" in (sql or "") for _, _, sql in after)
 
 
+def test_without_owner_every_endpoint_is_unscoped(ownerless_client):
+    c = ownerless_client
+    stats = c.get("/api/stats").json()
+    assert stats["summary"]["N_BEGEHUNGEN"] == 4
+    assert stats["summary"]["ERSTE"] == "1886-05-01"
+    assert sorted((p["NAME"], p["N"]) for p in stats["top_partners"]) == [
+        ("Erika Musterfrau", 2), ("Max Mustermann", 2),
+    ]
+    assert c.get("/api/begehungen").json()["total"] == 4
+    assert {p["ID"]: p["N_BEGEHUNGEN"] for p in c.get("/api/personen").json()} == {1: 2, 2: 2}
+    assert {g["ID"]: g["N_BEGEHUNGEN"] for g in c.get("/api/gipfel").json()["items"]} == {
+        100: 1, 101: 3,
+    }
+    assert [w["N_BEGEHUNGEN"] for w in c.get("/api/gipfel/101").json()["wege"]] == [3]
+    assert {w["ID"]: w["N_BEGEHUNGEN"] for w in c.get("/api/wege").json()["items"]} == {
+        1000: 1, 1001: 3,
+    }
+    assert all(b["EIGENE"] for b in c.get("/api/wege/1001").json()["begehungen"])
+
+
 
 # ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
 
