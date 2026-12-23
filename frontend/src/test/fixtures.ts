@@ -6,6 +6,7 @@ import type {
   GipfelDetail,
   GipfelListItem,
   Grade,
+  Owner,
   Page,
   Person,
   Region,
@@ -83,8 +84,13 @@ export const wegDetail: WegDetail = {
   sicherung: [{ SIART: 'Ring' }],
   anforderung: [{ ANFORDERUNG: 'Ausdauer' }],
   neigung: [{ NEIGUNG: 'senkrecht' }],
-  begehungen: [{ ID: 501, DATUM: '2024-05-17', PARTNER: 'Erika Berg, Max Muster', STIL: 'af' }],
+  begehungen: [
+    { ID: 501, DATUM: '2024-05-17', PARTNER: 'Erika Berg, Max Muster', STIL: 'af', EIGENE: true },
+    { ID: 17, DATUM: '1906-04-01', PARTNER: 'Oscar Schuster', STIL: null, EIGENE: false },
+  ],
 }
+
+export const owner: Owner = { owner: { ID: 83, NAME: 'Muster', VORNAME: 'Max', SPITZNAME: null } }
 
 export const begehungList: BegehungListItem[] = [
   { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af' },

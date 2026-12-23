@@ -8,6 +8,7 @@ import type {
   GipfelListItem,
   GipfelParams,
   Grade,
+  Owner,
   Page,
   Person,
   Region,
@@ -26,6 +27,8 @@ export const fetchGebiete = (signal?: Signal) => getJson<Gebiet[]>('/gebiete', u
 export const fetchGrades = (signal?: Signal) => getJson<Grade[]>('/grade_lookup', undefined, signal)
 
 export const fetchPersonen = (signal?: Signal) => getJson<Person[]>('/personen', undefined, signal)
+
+export const fetchOwner = (signal?: Signal) => getJson<Owner>('/owner', undefined, signal)
 
 export const fetchGipfel = (params: GipfelParams, signal?: Signal) =>
   getJson<Page<GipfelListItem>>('/gipfel', params, signal)

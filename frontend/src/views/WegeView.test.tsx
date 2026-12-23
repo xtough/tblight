@@ -112,7 +112,7 @@ describe('Wege view', () => {
     expect(dialog).toHaveTextContent('Crux')
     expect(dialog).toHaveTextContent('Ausstieg')
     expect(dialog).not.toHaveTextContent('Tipp')
-    expect(dialog).toHaveTextContent('Begehungen (1)')
+    expect(dialog).toHaveTextContent('Begehungen (2)')
     expect(dialog).toHaveTextContent('2024-05-17')
     expect(dialog).toHaveTextContent('Erika Berg, Max Muster')
   })
