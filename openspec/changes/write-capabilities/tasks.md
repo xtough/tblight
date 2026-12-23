@@ -31,8 +31,8 @@
 
 ## 6. Safe Two-Step Delete Endpoints (`app.py`)
 
-- [ ] 6.1 Implement FK dependency counting helper and `DELETE /api/begehungen/{beg_id}`, `DELETE /api/wege/{weg_id}`, and `DELETE /api/gipfel/{gipfel_id}` with `force: bool = False`: return `404` when absent, return `409 Conflict` with per-table dependent counts when dependents exist and `force=false`, and delete dependents bottom-up (including `SEILSCHAFT`, `BEGEHUNGEN`, route child tables, and `WEGE.VAR_ZU` references) in one atomic transaction when `force=true` or no dependents exist
-- [ ] 6.2 Add comprehensive delete unit tests in `test_app_api.py` covering clean delete with no dependents, `409` warning with accurate counts on `GIPFEL` (with `WEGE`/`BEGEHUNGEN`/`SEILSCHAFT`), `WEG` (with `BEGEHUNGEN`/route tags/`VAR_ZU`), and `BEGEHUNG` (with `SEILSCHAFT`), confirmed `force=true` atomic cascade, and `404` on non-existent IDs
+- [x] 6.1 Implement FK dependency counting helper and `DELETE /api/begehungen/{beg_id}`, `DELETE /api/wege/{weg_id}`, and `DELETE /api/gipfel/{gipfel_id}` with `force: bool = False`: return `404` when absent, return `409 Conflict` with per-table dependent counts when dependents exist and `force=false`, and delete dependents bottom-up (including `SEILSCHAFT`, `BEGEHUNGEN`, route child tables, and `WEGE.VAR_ZU` references) in one atomic transaction when `force=true` or no dependents exist
+- [x] 6.2 Add comprehensive delete unit tests in `test_app_api.py` covering clean delete with no dependents, `409` warning with accurate counts on `GIPFEL` (with `WEGE`/`BEGEHUNGEN`/`SEILSCHAFT`), `WEG` (with `BEGEHUNGEN`/route tags/`VAR_ZU`), and `BEGEHUNG` (with `SEILSCHAFT`), confirmed `force=true` atomic cascade, and `404` on non-existent IDs
 
 ## 7. CI Pull Request Gate and Integration Verification
 

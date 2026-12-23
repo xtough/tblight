@@ -462,3 +462,102 @@ def test_begehungen_atomic_create_update_and_rollback(client):
         == 404
     )
 
+
+# ── Task Group 6: Safe Two-Step Delete Endpoints ─────────────────────────────
+
+
+def test_delete_clean_records_without_dependents_and_404(client):
+    # Create leaf Gipfel, Weg, and Begehung (without Seilschaft)
+    g = client.post("/api/gipfel", json={"GIPFEL": "LeafGipfel", "GEBIET_ID": 10}).json()
+    w = client.post("/api/wege", json={"WEG": "LeafWeg", "GIPFEL_ID": g["ID"]}).json()
+    b = client.post("/api/begehungen", json={"WEG_ID": w["ID"], "DATUM": "2026-09-20"}).json()
+
+    # Delete leaf Begehung -> 200 without force
+    r_b = client.delete(f"/api/begehungen/{b['ID']}")
+    assert r_b.status_code == 200
+    assert r_b.json()["deleted"] == {"BEGEHUNGEN": 1}
+
+    # Now Weg has no dependents -> 200 without force
+    r_w = client.delete(f"/api/wege/{w['ID']}")
+    assert r_w.status_code == 200
+    assert r_w.json()["deleted"] == {"WEGE": 1}
+
+    # Now Gipfel has no dependents -> 200 without force
+    r_g = client.delete(f"/api/gipfel/{g['ID']}")
+    assert r_g.status_code == 200
+    assert r_g.json()["deleted"] == {"GIPFEL": 1}
+
+    # Non-existent IDs -> 404
+    assert client.delete("/api/begehungen/99999").status_code == 404
+    assert client.delete("/api/wege/99999").status_code == 404
+    assert client.delete("/api/gipfel/99999").status_code == 404
+
+
+def test_delete_begehung_warns_on_seilschaft_then_cascades(client):
+    r_warn = client.delete("/api/begehungen/5000")
+    assert r_warn.status_code == 409
+    assert r_warn.json()["detail"]["dependents"] == {"SEILSCHAFT": 1}
+    # Record still intact
+    assert client.get("/api/begehungen/5000").json()["ID"] == 5000
+
+    r_force = client.delete("/api/begehungen/5000?force=true")
+    assert r_force.status_code == 200
+    assert r_force.json()["deleted"] == {"SEILSCHAFT": 1, "BEGEHUNGEN": 1}
+    assert client.get("/api/begehungen/5000").json() == {}
+
+
+def test_delete_weg_warns_on_children_and_var_zu_then_cascades(client):
+    # Add VC tag and a variant route pointing VAR_ZU -> 1000
+    with backend.write_db() as con:
+        con.execute('INSERT INTO "VC" (WEG_ID, C) VALUES (1000, 1)')
+    var_weg = client.post(
+        "/api/wege",
+        json={"WEG": "Alter Weg Variante", "GIPFEL_ID": 100, "GRDX": 5, "VAR_ZU": 1000},
+    ).json()
+
+    r_warn = client.delete("/api/wege/1000")
+    assert r_warn.status_code == 409
+    deps = r_warn.json()["detail"]["dependents"]
+    assert deps == {"BEGEHUNGEN": 1, "SEILSCHAFT": 1, "VC": 1, "WEGE_VAR_ZU": 1}
+    assert client.get("/api/wege/1000").json()["ID"] == 1000
+
+    r_force = client.delete("/api/wege/1000?force=true")
+    assert r_force.status_code == 200
+    deleted = r_force.json()["deleted"]
+    assert deleted["WEGE"] == 1
+    assert deleted["BEGEHUNGEN"] == 1
+    assert deleted["SEILSCHAFT"] == 1
+    assert deleted["VC"] == 1
+    assert deleted["WEGE_VAR_ZU_CLEARED"] == 1
+    assert client.get("/api/wege/1000").json() == {}
+    # Variant route itself remains intact with VAR_ZU cleared
+    assert client.get(f"/api/wege/{var_weg['ID']}").json()["VAR_ZU"] is None
+
+
+def test_delete_gipfel_warns_full_subtree_and_cascades_with_intra_summit_variant(client):
+    # Add VC tag and an intra-summit variant route on Gipfel 100
+    with backend.write_db() as con:
+        con.execute('INSERT INTO "VC" (WEG_ID, C) VALUES (1000, 1)')
+    client.post(
+        "/api/wege",
+        json={"WEG": "Variante auf gleichem Gipfel", "GIPFEL_ID": 100, "GRDX": 5, "VAR_ZU": 1000},
+    )
+
+    r_warn = client.delete("/api/gipfel/100")
+    assert r_warn.status_code == 409
+    deps = r_warn.json()["detail"]["dependents"]
+    assert deps == {"WEGE": 2, "BEGEHUNGEN": 1, "SEILSCHAFT": 1, "VC": 1}
+    # Nothing deleted yet
+    assert client.get("/api/gipfel").json()["total"] == 1
+    assert client.get("/api/wege").json()["total"] == 2
+    assert client.get("/api/begehungen").json()["total"] == 1
+
+    r_force = client.delete("/api/gipfel/100?force=true")
+    assert r_force.status_code == 200
+    deleted = r_force.json()["deleted"]
+    assert deleted == {"SEILSCHAFT": 1, "BEGEHUNGEN": 1, "VC": 1, "WEGE": 2, "GIPFEL": 1}
+    assert client.get("/api/gipfel").json()["total"] == 0
+    assert client.get("/api/wege").json()["total"] == 0
+    assert client.get("/api/begehungen").json()["total"] == 0
+
+

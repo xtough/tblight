@@ -168,6 +168,126 @@ def _validate_iso_date(v: str) -> str:
     return cleaned
 
 
+WEG_CHILD_TABLES = (
+    "VC",
+    "VS",
+    "VA",
+    "VN",
+    "VE",
+    "VI",
+    "VL",
+    "MSL",
+    "WEGE_VERSIONEN",
+    "ZETTELWEGE",
+)
+
+
+def _existing_tables(con: sqlite3.Connection) -> set[str]:
+    return {
+        row[0]
+        for row in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        )
+    }
+
+
+def _in_clause(ids: list[int]) -> str:
+    return ", ".join("?" for _ in ids)
+
+
+def _count_begehung_dependents(con: sqlite3.Connection, beg_id: int) -> dict[str, int]:
+    count = con.execute(
+        "SELECT COUNT(*) FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,)
+    ).fetchone()[0]
+    return {"SEILSCHAFT": count} if count > 0 else {}
+
+
+def _count_weg_dependents(
+    con: sqlite3.Connection, weg_ids: list[int], existing: set[str]
+) -> dict[str, int]:
+    if not weg_ids:
+        return {}
+    ph = _in_clause(weg_ids)
+    dependents: dict[str, int] = {}
+
+    beg_count = con.execute(
+        f"SELECT COUNT(*) FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", weg_ids
+    ).fetchone()[0]
+    if beg_count > 0:
+        dependents["BEGEHUNGEN"] = beg_count
+
+    seil_count = con.execute(
+        f"SELECT COUNT(*) FROM SEILSCHAFT WHERE BEGEHUNG_ID IN "
+        f"(SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({ph}))",
+        weg_ids,
+    ).fetchone()[0]
+    if seil_count > 0:
+        dependents["SEILSCHAFT"] = seil_count
+
+    for tbl in WEG_CHILD_TABLES:
+        if tbl in existing:
+            cnt = con.execute(
+                f'SELECT COUNT(*) FROM "{tbl}" WHERE WEG_ID IN ({ph})', weg_ids
+            ).fetchone()[0]
+            if cnt > 0:
+                dependents[tbl] = cnt
+
+    var_zu_count = con.execute(
+        f"SELECT COUNT(*) FROM WEGE WHERE VAR_ZU IN ({ph}) AND ID NOT IN ({ph})",
+        weg_ids + weg_ids,
+    ).fetchone()[0]
+    if var_zu_count > 0:
+        dependents["WEGE_VAR_ZU"] = var_zu_count
+
+    return dependents
+
+
+def _delete_wege_cascade(
+    con: sqlite3.Connection, weg_ids: list[int], existing: set[str]
+) -> dict[str, int]:
+    if not weg_ids:
+        return {}
+    ph = _in_clause(weg_ids)
+    deleted: dict[str, int] = {}
+
+    ext_var_cur = con.execute(
+        f"UPDATE WEGE SET VAR_ZU = NULL WHERE VAR_ZU IN ({ph}) AND ID NOT IN ({ph})",
+        weg_ids + weg_ids,
+    )
+    if ext_var_cur.rowcount > 0:
+        deleted["WEGE_VAR_ZU_CLEARED"] = ext_var_cur.rowcount
+    # Clear intra-set VAR_ZU links so ON DELETE RESTRICT is unaffected by row delete order
+    con.execute(f"UPDATE WEGE SET VAR_ZU = NULL WHERE VAR_ZU IN ({ph})", weg_ids)
+
+    seil_cur = con.execute(
+        f"DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID IN "
+        f"(SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({ph}))",
+        weg_ids,
+    )
+    if seil_cur.rowcount > 0:
+        deleted["SEILSCHAFT"] = seil_cur.rowcount
+
+    beg_cur = con.execute(
+        f"DELETE FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", weg_ids
+    )
+    if beg_cur.rowcount > 0:
+        deleted["BEGEHUNGEN"] = beg_cur.rowcount
+
+    for tbl in WEG_CHILD_TABLES:
+        if tbl in existing:
+            cur = con.execute(
+                f'DELETE FROM "{tbl}" WHERE WEG_ID IN ({ph})', weg_ids
+            )
+            if cur.rowcount > 0:
+                deleted[tbl] = cur.rowcount
+
+    weg_cur = con.execute(f"DELETE FROM WEGE WHERE ID IN ({ph})", weg_ids)
+    if weg_cur.rowcount > 0:
+        deleted["WEGE"] = weg_cur.rowcount
+
+    return deleted
+
+
 def _check_grades_exist(con: sqlite3.Connection, grades: dict[str, Optional[int]]) -> None:
     for field_name, grdx in grades.items():
         if grdx is None:
@@ -478,6 +598,46 @@ def update_gipfel(gipfel_id: int, payload: GipfelPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
+@app.delete("/api/gipfel/{gipfel_id}")
+def delete_gipfel(gipfel_id: int, force: bool = Query(False)):
+    try:
+        with write_db() as con:
+            if not one(con, "SELECT ID FROM GIPFEL WHERE ID = ?", (gipfel_id,)):
+                raise HTTPException(status_code=404, detail=f"Gipfel {gipfel_id} not found")
+            existing = _existing_tables(con)
+            weg_ids = [
+                r[0]
+                for r in con.execute(
+                    "SELECT ID FROM WEGE WHERE GIPFEL_ID = ?", (gipfel_id,)
+                ).fetchall()
+            ]
+            dependents: dict[str, int] = {}
+            if weg_ids:
+                dependents["WEGE"] = len(weg_ids)
+                dependents.update(_count_weg_dependents(con, weg_ids, existing))
+
+            if dependents and not force:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": (
+                            f"Gipfel {gipfel_id} has dependent records; "
+                            "retry with force=true to cascade delete."
+                        ),
+                        "dependents": dependents,
+                    },
+                )
+
+            deleted = _delete_wege_cascade(con, weg_ids, existing) if weg_ids else {}
+            con.execute("DELETE FROM GIPFEL WHERE ID = ?", (gipfel_id,))
+            deleted["GIPFEL"] = 1
+            return {"deleted": deleted}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Gipfel due to foreign key constraint: {exc}"
+        ) from exc
+
+
 # ── Wege ─────────────────────────────────────────────────────────────────────
 
 @app.get("/api/wege")
@@ -681,6 +841,33 @@ def update_weg(weg_id: int, payload: WegPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
+@app.delete("/api/wege/{weg_id}")
+def delete_weg(weg_id: int, force: bool = Query(False)):
+    try:
+        with write_db() as con:
+            if not one(con, "SELECT ID FROM WEGE WHERE ID = ?", (weg_id,)):
+                raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
+            existing = _existing_tables(con)
+            dependents = _count_weg_dependents(con, [weg_id], existing)
+            if dependents and not force:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": (
+                            f"Weg {weg_id} has dependent records; "
+                            "retry with force=true to cascade delete."
+                        ),
+                        "dependents": dependents,
+                    },
+                )
+            deleted = _delete_wege_cascade(con, [weg_id], existing)
+            return {"deleted": deleted}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Weg due to foreign key constraint: {exc}"
+        ) from exc
+
+
 # ── Begehungen ───────────────────────────────────────────────────────────────
 
 @app.get("/api/begehungen")
@@ -830,6 +1017,37 @@ def update_begehung(beg_id: int, payload: BegehungPayload):
             return _fetch_begehung_detail(con, beg_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.delete("/api/begehungen/{beg_id}")
+def delete_begehung(beg_id: int, force: bool = Query(False)):
+    try:
+        with write_db() as con:
+            if not one(con, "SELECT ID FROM BEGEHUNGEN WHERE ID = ?", (beg_id,)):
+                raise HTTPException(status_code=404, detail=f"Begehung {beg_id} not found")
+            dependents = _count_begehung_dependents(con, beg_id)
+            if dependents and not force:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": (
+                            f"Begehung {beg_id} has dependent records; "
+                            "retry with force=true to cascade delete."
+                        ),
+                        "dependents": dependents,
+                    },
+                )
+            deleted: dict[str, int] = {}
+            seil_cur = con.execute("DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,))
+            if seil_cur.rowcount > 0:
+                deleted["SEILSCHAFT"] = seil_cur.rowcount
+            con.execute("DELETE FROM BEGEHUNGEN WHERE ID = ?", (beg_id,))
+            deleted["BEGEHUNGEN"] = 1
+            return {"deleted": deleted}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Begehung due to foreign key constraint: {exc}"
+        ) from exc
 
 
 # ── Statistik ────────────────────────────────────────────────────────────────
