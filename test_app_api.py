@@ -711,7 +711,15 @@ def test_stats_top_partners_exclude_owner_and_foreign_ascents(mixed_client):
 def test_begehungen_list_only_owner_ascents(mixed_client):
     r = mixed_client.get("/api/begehungen").json()
     assert r["total"] == 4
-    assert [b["ID"] for b in r["items"]] == [5000, 5003, 5004, 5005]
+    assert [(b["ID"], b["VERSUCH"]) for b in r["items"]] == [
+        (5000, False), (5003, False), (5004, True), (5005, False),
+    ]
+
+
+def test_owner_attempt_filter():
+    assert backend.owner_attempt_filter(None) == ("1 = 0", [])
+    sql, params = backend.owner_attempt_filter(7)
+    assert sql.startswith("b.ID IN") and "VERSUCH = 'T'" in sql and params == [7]
 
 
 def test_begehungen_person_and_year_filters_stay_owner_scoped(mixed_client):
@@ -758,7 +766,8 @@ def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
     assert [(b["ID"], b["EIGENE"]) for b in begehungen] == [
         (5003, True), (5004, True), (5005, True), (5002, False), (5001, False),
     ]
-    # EIGENE is computed per request, never persisted
+    # EIGENE and the list's VERSUCH flag are computed per request, never persisted
+    mixed_client.get("/api/begehungen")
     after = _schema_snapshot()
     assert after == before
     assert not any("EIGENE" in (sql or "") for _, _, sql in after)
@@ -774,6 +783,7 @@ def test_without_owner_every_endpoint_is_unscoped(ownerless_client):
         ("Erika Musterfrau", 4), ("Max Mustermann", 4),
     ]
     assert c.get("/api/begehungen").json()["total"] == 6
+    assert not any(b["VERSUCH"] for b in c.get("/api/begehungen").json()["items"])
     assert {p["ID"]: p["N_BEGEHUNGEN"] for p in c.get("/api/personen").json()} == {1: 4, 2: 4}
     assert {g["ID"]: g["N_BEGEHUNGEN"] for g in c.get("/api/gipfel").json()["items"]} == {
         100: 1, 101: 5,

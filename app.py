@@ -182,6 +182,19 @@ def owner_ascent_filter(
     )
 
 
+def owner_attempt_filter(owner_id: Optional[int], id_column: str = "b.ID") -> tuple[str, list]:
+    """SQL condition (and params): the owner's own entry on that ascent is an attempt.
+
+    Never true without an owner.
+    """
+    if owner_id is None:
+        return "1 = 0", []
+    return (
+        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ? AND VERSUCH = 'T')",
+        [owner_id],
+    )
+
+
 def _owner_id(con: sqlite3.Connection) -> Optional[int]:
     owner = resolve_owner(con)
     return owner["ID"] if owner else None
@@ -942,7 +955,8 @@ def get_begehungen(
     page_size: int = 50,
 ):
     with db() as con:
-        own, own_params = owner_ascent_filter(_owner_id(con))
+        owner_id = _owner_id(con)
+        own, own_params = owner_ascent_filter(owner_id)
         conditions, params = [own], list(own_params)
         if person_id:
             conditions.append("""b.ID IN (
@@ -957,6 +971,7 @@ def get_begehungen(
             f"SELECT COUNT(*) FROM BEGEHUNGEN b {where}", params
         ).fetchone()[0]
 
+        versuch, versuch_params = owner_attempt_filter(owner_id)
         sql = f"""
             SELECT b.ID, b.DATUM, b.NOTIZ,
                    w.WEG, w.ID as WEG_ID,
@@ -964,7 +979,8 @@ def get_begehungen(
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
-                   GROUP_CONCAT(DISTINCT bs.STIL) as STIL
+                   GROUP_CONCAT(DISTINCT bs.STIL) as STIL,
+                   CASE WHEN {versuch} THEN 1 ELSE 0 END as VERSUCH
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
@@ -978,8 +994,11 @@ def get_begehungen(
             ORDER BY b.DATUM DESC
             LIMIT ? OFFSET ?
         """
-        params += [page_size, (page - 1) * page_size]
-        return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
+        params = versuch_params + params + [page_size, (page - 1) * page_size]
+        items = rows(con, sql, params)
+        for item in items:
+            item["VERSUCH"] = bool(item["VERSUCH"])
+        return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
 def _fetch_begehung_detail(con, beg_id: int):
