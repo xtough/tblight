@@ -27,10 +27,14 @@ context: |
 rules:
   specs:
     - Requirements must describe observable behavior, not implementation details
-    - Put internal mechanisms in design.md unless the mechanism is itself part of the user-facing contract
-    - Read-only constraint applies to all capabilities; do not specify write behavior
+    - Put internal mechanisms in design.md unless the mechanism is itself part
+      of the user-facing contract
+    - Read-only constraint applies to all capabilities; do not specify write
+      behavior
   tasks:
     - Keep tasks scoped to a single logical change
   design:
-    - Document rationale for any deviation from the read-only or fidelity-gate constraints
+    - Document rationale for any deviation from the read-only or fidelity-gate
+      constraints
     - Never propose Firebird tools other than version 2.1
+skillsScope: project
