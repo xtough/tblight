@@ -646,14 +646,19 @@ def promote_candidate(candidate_db, accepted_db):
     print(f"Promoted validated SQLite database to: {accepted_db}")
 
 
-def get_sqlite_pk_columns(con, table):
-    """Return PK column names for a SQLite table; fall back to ['ID'] when none declared."""
-    rows = con.execute(f'PRAGMA table_info("{table}")').fetchall()
-    pks = [row[1] for row in rows if row[5] > 0]
-    return pks if pks else ['ID']
+def get_sqlite_pk_columns(con, table, schema='main'):
+    """Return PK column names for a SQLite table; fall back to ['ID'] when present."""
+    rows = con.execute(f'PRAGMA {schema}.table_info("{table}")').fetchall()
+    pks = [row[1] for row in sorted((r for r in rows if r[5] > 0), key=lambda r: r[5])]
+    if pks:
+        return pks
+    col_names = {row[1] for row in rows}
+    return ['ID'] if 'ID' in col_names else []
 
 
-_ROW_DIFF_CAP = 500
+def has_local_write_conflict(delta):
+    """Return True when accepted DB has accepted-only (deleted) or modified rows at risk of loss."""
+    return bool(delta.get('deleted') or delta.get('modified'))
 
 
 def compare_sqlite_delta(candidate_path, accepted_path):
@@ -666,43 +671,67 @@ def compare_sqlite_delta(candidate_path, accepted_path):
         'skipped_large_tables': [],
     }
 
-    cand_con = sqlite3.connect(f'file:{candidate_path}?mode=ro', uri=True)
-    acc_con = sqlite3.connect(f'file:{accepted_path}?mode=ro', uri=True)
-
+    cand_uri = Path(candidate_path).resolve().as_uri() + '?mode=ro'
+    acc_uri = Path(accepted_path).resolve().as_uri() + '?mode=ro'
+    con = sqlite3.connect(cand_uri, uri=True)
     try:
-        def _user_tables(con):
-            return {row[0] for row in con.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            )}
+        con.execute('ATTACH DATABASE ? AS acc', (acc_uri,))
 
-        cand_tables = _user_tables(cand_con)
-        acc_tables = _user_tables(acc_con)
+        def _user_tables(schema):
+            return {
+                row[0]
+                for row in con.execute(
+                    f"SELECT name FROM {schema}.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+
+        cand_tables = _user_tables('main')
+        acc_tables = _user_tables('acc')
 
         for table in sorted(cand_tables | acc_tables):
             in_cand = table in cand_tables
             in_acc = table in acc_tables
 
             if not in_cand:
-                count = acc_con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                count = con.execute(f'SELECT COUNT(*) FROM acc."{table}"').fetchone()[0]
                 delta['deleted'][table] = {'count': count, 'samples': []}
                 continue
             if not in_acc:
-                count = cand_con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                count = con.execute(f'SELECT COUNT(*) FROM main."{table}"').fetchone()[0]
                 delta['new'][table] = {'count': count, 'samples': []}
                 continue
 
-            pks = get_sqlite_pk_columns(cand_con, table)
+            cand_cols = [r[1] for r in con.execute(f'PRAGMA main.table_info("{table}")')]
+            acc_cols = [r[1] for r in con.execute(f'PRAGMA acc.table_info("{table}")')]
+            acc_col_set = set(acc_cols)
+            shared_cols = [c for c in cand_cols if c in acc_col_set]
+
+            pks = get_sqlite_pk_columns(con, table, 'main')
+            if not pks or not all(p in acc_col_set for p in pks):
+                pks = get_sqlite_pk_columns(con, table, 'acc')
+                if not pks or not all(p in set(cand_cols) for p in pks):
+                    pks = []
+
+            if not pks:
+                cand_count = con.execute(f'SELECT COUNT(*) FROM main."{table}"').fetchone()[0]
+                acc_count = con.execute(f'SELECT COUNT(*) FROM acc."{table}"').fetchone()[0]
+                if cand_count > acc_count:
+                    delta['new'][table] = {'count': cand_count - acc_count, 'samples': []}
+                elif acc_count > cand_count:
+                    delta['deleted'][table] = {'count': acc_count - cand_count, 'samples': []}
+                continue
+
             pk_expr = ', '.join(f'"{p}"' for p in pks)
             single_pk = len(pks) == 1
 
-            cand_pks = set(
+            cand_pks = {
                 row[0] if single_pk else row
-                for row in cand_con.execute(f'SELECT {pk_expr} FROM "{table}"')
-            )
-            acc_pks = set(
+                for row in con.execute(f'SELECT {pk_expr} FROM main."{table}"')
+            }
+            acc_pks = {
                 row[0] if single_pk else row
-                for row in acc_con.execute(f'SELECT {pk_expr} FROM "{table}"')
-            )
+                for row in con.execute(f'SELECT {pk_expr} FROM acc."{table}"')
+            }
 
             try:
                 new_pks = sorted(cand_pks - acc_pks)
@@ -716,59 +745,63 @@ def compare_sqlite_delta(candidate_path, accepted_path):
             if del_pks:
                 delta['deleted'][table] = {'count': len(del_pks), 'samples': del_pks[:10]}
 
-            # Row-level diff for modified records (capped at _ROW_DIFF_CAP rows per side)
-            cand_total = cand_con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-            acc_total = acc_con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-
-            if cand_total > _ROW_DIFF_CAP or acc_total > _ROW_DIFF_CAP:
-                if not any(table.startswith(p) for p in ('IMPORT_', 'TMP_', 'SPELL_', 'DB_')):
-                    delta['skipped_large_tables'].append(table)
+            # Full-table SQLite-native row diff across all shared non-PK columns (no row cap)
+            pk_set = set(pks)
+            non_pk_cols = [c for c in shared_cols if c not in pk_set]
+            if not non_pk_cols:
                 continue
 
-            cand_cur = cand_con.execute(f'SELECT * FROM "{table}"')
-            cols = [desc[0] for desc in cand_cur.description]
-            pk_indices = [i for i, c in enumerate(cols) if c in pks]
-            if not pk_indices:
-                continue
+            join_sql = ' AND '.join(f'c."{p}" = a."{p}"' for p in pks)
+            diff_sql = ' OR '.join(f'c."{col}" IS NOT a."{col}"' for col in non_pk_cols)
 
-            def make_pk(row, _indices=pk_indices, _single=single_pk):
-                vals = [row[i] for i in _indices]
-                return vals[0] if _single else tuple(vals)
+            mod_count = con.execute(
+                f'SELECT COUNT(*) FROM main."{table}" c '
+                f'JOIN acc."{table}" a ON {join_sql} '
+                f'WHERE ({diff_sql})'
+            ).fetchone()[0]
 
-            cand_rows = {make_pk(row): row for row in cand_cur.fetchall()}
-            acc_rows = {
-                make_pk(row): row
-                for row in acc_con.execute(f'SELECT * FROM "{table}"').fetchall()
-            }
+            if mod_count > 0:
+                pk_select = ', '.join(f'c."{p}"' for p in pks)
+                c_select = ', '.join(f'c."{col}"' for col in non_pk_cols)
+                a_select = ', '.join(f'a."{col}"' for col in non_pk_cols)
+                sample_rows = con.execute(
+                    f'SELECT {pk_select}, {c_select}, {a_select} '
+                    f'FROM main."{table}" c '
+                    f'JOIN acc."{table}" a ON {join_sql} '
+                    f'WHERE ({diff_sql}) '
+                    f'ORDER BY {pk_select} '
+                    f'LIMIT 10'
+                ).fetchall()
 
-            changes = []
-            try:
-                shared = sorted(set(cand_rows) & set(acc_rows))
-            except TypeError:
-                shared = list(set(cand_rows) & set(acc_rows))
-            for pk_val in shared:
-                c_row = cand_rows[pk_val]
-                a_row = acc_rows[pk_val]
-                if c_row != a_row:
-                    diff = {cols[i]: (a_row[i], c_row[i]) for i in range(len(cols)) if c_row[i] != a_row[i]}
-                    changes.append({'pk': pk_val, 'changes': diff})
-                    if len(changes) == 10:
-                        break
-            if changes:
-                delta['modified'][table] = changes
+                n_pk = len(pks)
+                n_cols = len(non_pk_cols)
+                samples = []
+                for srow in sample_rows:
+                    pk_val = srow[0] if single_pk else tuple(srow[:n_pk])
+                    c_vals = srow[n_pk:n_pk + n_cols]
+                    a_vals = srow[n_pk + n_cols:]
+                    diff = {
+                        non_pk_cols[i]: (a_vals[i], c_vals[i])
+                        for i in range(n_cols)
+                        if c_vals[i] != a_vals[i]
+                    }
+                    samples.append({'pk': pk_val, 'changes': diff})
+
+                delta['modified'][table] = {'count': mod_count, 'samples': samples}
 
         # Date anomaly detection: new BEGEHUNGEN with DATUM < MAX(accepted DATUM)
         if 'BEGEHUNGEN' in acc_tables and 'BEGEHUNGEN' in cand_tables:
-            max_row = acc_con.execute('SELECT MAX(DATUM) FROM "BEGEHUNGEN"').fetchone()
+            max_row = con.execute('SELECT MAX(DATUM) FROM acc."BEGEHUNGEN"').fetchone()
             max_datum = max_row[0] if max_row else None
             if max_datum:
-                pk_col = get_sqlite_pk_columns(cand_con, 'BEGEHUNGEN')[0]
-                acc_beg_pks = set(
-                    row[0] for row in acc_con.execute(f'SELECT "{pk_col}" FROM "BEGEHUNGEN"')
-                )
+                beg_pks = get_sqlite_pk_columns(con, 'BEGEHUNGEN', 'main')
+                pk_col = beg_pks[0] if beg_pks else 'ID'
+                acc_beg_pks = {
+                    row[0] for row in con.execute(f'SELECT "{pk_col}" FROM acc."BEGEHUNGEN"')
+                }
                 anomalies = []
-                for row in cand_con.execute(
-                    f'SELECT "{pk_col}", DATUM FROM "BEGEHUNGEN" WHERE DATUM IS NOT NULL AND DATUM < ?',
+                for row in con.execute(
+                    f'SELECT "{pk_col}", DATUM FROM main."BEGEHUNGEN" WHERE DATUM IS NOT NULL AND DATUM < ?',
                     (max_datum,),
                 ):
                     if row[0] not in acc_beg_pks:
@@ -776,8 +809,7 @@ def compare_sqlite_delta(candidate_path, accepted_path):
                 delta['date_anomalies'] = anomalies
 
     finally:
-        cand_con.close()
-        acc_con.close()
+        con.close()
 
     return delta
 
@@ -809,9 +841,11 @@ def format_delta_report(delta):
 
         if delta['modified']:
             print('\nModified Records:')
-            for table, changes in sorted(delta['modified'].items()):
-                print(f'  {table}: {len(changes)} changed row(s)')
-                for change in changes[:10]:
+            for table, info in sorted(delta['modified'].items()):
+                count = info['count']
+                samples = info.get('samples', [])
+                print(f'  {table}: {count} changed row(s)')
+                for change in samples[:10]:
                     for col, (old, new) in change['changes'].items():
                         print(f"    Row {change['pk']}: {col}: {old!r} -> {new!r}")
 
@@ -820,13 +854,26 @@ def format_delta_report(delta):
             for anomaly in delta['date_anomalies'][:10]:
                 print(f"  BEGEHUNGEN #{anomaly['pk']}  DATUM={anomaly['DATUM']}  (accepted max: {anomaly['accepted_max_datum']})")
 
-    if delta['skipped_large_tables']:
-        print(f"\nModified-record check skipped (>500 rows): {', '.join(delta['skipped_large_tables'])}")
+    if delta.get('skipped_large_tables'):
+        print(f"\nModified-record check skipped: {', '.join(delta['skipped_large_tables'])}")
 
     print()
 
 
-def prompt_delta_acknowledgment():
+def prompt_delta_acknowledgment(delta=None):
+    if delta is not None and has_local_write_conflict(delta):
+        del_total = sum(info['count'] for info in delta['deleted'].values())
+        mod_total = sum(info['count'] for info in delta['modified'].values())
+        print('WARNING: Potential local-write conflict detected in TB6.sqlite!')
+        if del_total:
+            print(f"  Accepted-only (deleted) records: {del_total} across {len(delta['deleted'])} table(s)")
+        if mod_total:
+            print(f"  Modified records:                {mod_total} across {len(delta['modified'])} table(s)")
+        print('Promoting the candidate will OVERWRITE TB6.sqlite and lose any local writes')
+        print('(a backup of the current file will be saved to TB6.sqlite.previous).')
+        response = input("Type 'overwrite' to replace TB6.sqlite (anything else stops) [stop]: ").strip()
+        return response.lower() == 'overwrite'
+
     response = input('Promote candidate to TB6.sqlite? [y/N]: ').strip()
     return response in ('y', 'Y')
 
@@ -842,7 +889,12 @@ if __name__ == '__main__':
     accepted_db = Path(args.accepted_db)
     candidate_db = Path(args.candidate_db)
 
-    tables = migrate(candidate_db)
+    try:
+        tables = migrate(candidate_db)
+    except RuntimeError as exc:
+        print(f"\nMigration aborted: {exc}")
+        raise SystemExit(1)
+
     diagram = generate_er_diagram(tables)
     print("\n--- ER Diagram (Mermaid) ---")
     print(diagram)
@@ -857,7 +909,7 @@ if __name__ == '__main__':
         print("\nComparing candidate against accepted database...")
         delta = compare_sqlite_delta(candidate_db, accepted_db)
         format_delta_report(delta)
-        if not prompt_delta_acknowledgment():
+        if not prompt_delta_acknowledgment(delta):
             print(f"Promotion aborted. Candidate retained at: {candidate_db}")
             raise SystemExit(1)
 

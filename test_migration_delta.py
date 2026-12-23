@@ -143,3 +143,112 @@ def test_migrate_emits_constraints_and_fails_on_fk_violation(tmp_path, monkeypat
     bad_db = tmp_path / "bad.sqlite"
     with pytest.raises(RuntimeError, match="foreign key check failed"):
         m.migrate(bad_db)
+
+
+# ── Task Group 3: Full-Table Delta Diff & Conflict Gate ──────────────────────
+
+
+def _make_begehungen_db(path, rows):
+    con = sqlite3.connect(path)
+    try:
+        con.execute(
+            'CREATE TABLE "BEGEHUNGEN" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "DATUM" TEXT, "NOTIZ" TEXT)'
+        )
+        con.executemany(
+            'INSERT INTO "BEGEHUNGEN" ("ID", "WEG_ID", "DATUM", "NOTIZ") VALUES (?, ?, ?, ?)',
+            rows,
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def test_compare_sqlite_delta_detects_modified_and_id_collision_above_500_rows(tmp_path):
+    base_rows = [(i, 100 + (i % 50), "2026-01-01", None) for i in range(1, 601)]
+    # Accepted has local edit on row 42 and local insert ID=601 ("SQLite ascent")
+    acc_rows = list(base_rows)
+    acc_rows[41] = (42, 142, "2026-01-01", "edited locally")
+    acc_rows.append((601, 200, "2026-09-21", "SQLite ascent"))
+
+    # Candidate has original row 42 and a different Firebird ascent colliding on ID=601
+    cand_rows = list(base_rows)
+    cand_rows.append((601, 300, "2026-09-22", "Firebird ascent"))
+
+    acc_db = tmp_path / "accepted.sqlite"
+    cand_db = tmp_path / "candidate.sqlite"
+    _make_begehungen_db(acc_db, acc_rows)
+    _make_begehungen_db(cand_db, cand_rows)
+
+    delta = m.compare_sqlite_delta(cand_db, acc_db)
+    assert delta["skipped_large_tables"] == []
+    assert delta["new"] == {}
+    assert delta["deleted"] == {}
+    assert "BEGEHUNGEN" in delta["modified"]
+    mod = delta["modified"]["BEGEHUNGEN"]
+    assert mod["count"] == 2
+    by_pk = {s["pk"]: s["changes"] for s in mod["samples"]}
+    assert by_pk[42]["NOTIZ"] == ("edited locally", None)
+    assert by_pk[601]["WEG_ID"] == (200, 300)
+    assert by_pk[601]["NOTIZ"] == ("SQLite ascent", "Firebird ascent")
+    assert m.has_local_write_conflict(delta) is True
+
+
+def test_compare_sqlite_delta_local_insert_only_triggers_conflict(tmp_path):
+    acc_db = tmp_path / "acc.sqlite"
+    cand_db = tmp_path / "cand.sqlite"
+    _make_begehungen_db(acc_db, [(1, 10, "2026-05-01", None), (2, 11, "2026-09-21", "local only")])
+    _make_begehungen_db(cand_db, [(1, 10, "2026-05-01", None)])
+
+    delta = m.compare_sqlite_delta(cand_db, acc_db)
+    assert delta["deleted"]["BEGEHUNGEN"]["count"] == 1
+    assert delta["deleted"]["BEGEHUNGEN"]["samples"] == [2]
+    assert delta["modified"] == {}
+    assert m.has_local_write_conflict(delta) is True
+
+
+def test_compare_sqlite_delta_additive_and_date_anomaly_no_conflict(tmp_path):
+    acc_db = tmp_path / "acc.sqlite"
+    cand_db = tmp_path / "cand.sqlite"
+    _make_begehungen_db(acc_db, [(1, 10, "2026-08-01", None)])
+    _make_begehungen_db(
+        cand_db,
+        [(1, 10, "2026-08-01", None), (2, 11, "2026-07-15", "retroactive"), (3, 12, "2026-09-01", "new")],
+    )
+
+    delta = m.compare_sqlite_delta(cand_db, acc_db)
+    assert delta["new"]["BEGEHUNGEN"]["count"] == 2
+    assert delta["deleted"] == {}
+    assert delta["modified"] == {}
+    assert len(delta["date_anomalies"]) == 1
+    assert delta["date_anomalies"][0]["pk"] == 2
+    assert m.has_local_write_conflict(delta) is False
+
+
+@pytest.mark.parametrize("user_input,expected", [("y", True), ("Y", True), ("n", False), ("", False), ("overwrite", False)])
+def test_prompt_delta_acknowledgment_additive_only(monkeypatch, capsys, user_input, expected):
+    delta = {"new": {"BEGEHUNGEN": {"count": 2, "samples": [2, 3]}}, "deleted": {}, "modified": {}, "date_anomalies": []}
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda p: (prompts.append(p), user_input)[1])
+    assert m.prompt_delta_acknowledgment(delta) is expected
+    assert "[y/N]" in prompts[0]
+    assert "WARNING" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "user_input,expected",
+    [("overwrite", True), ("OVERWRITE", True), ("Overwrite", True), ("y", False), ("Y", False), ("stop", False), ("n", False), ("", False)],
+)
+def test_prompt_delta_acknowledgment_conflict_requires_overwrite(monkeypatch, capsys, user_input, expected):
+    delta = {
+        "new": {},
+        "deleted": {"BEGEHUNGEN": {"count": 1, "samples": [99]}},
+        "modified": {"WEGE": {"count": 1, "samples": [{"pk": 5, "changes": {"WEG": ("A", "B")}}]}},
+        "date_anomalies": [],
+    }
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda p: (prompts.append(p), user_input)[1])
+    assert m.prompt_delta_acknowledgment(delta) is expected
+    out = capsys.readouterr().out
+    assert "WARNING: Potential local-write conflict" in out
+    assert "overwrite" in prompts[0]
+

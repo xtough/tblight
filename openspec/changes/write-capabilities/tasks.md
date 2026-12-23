@@ -13,9 +13,9 @@
 
 ## 3. Migration Full-Table Delta Comparison and Conflict Gate (`migrate_to_sqlite.py`)
 
-- [ ] 3.1 Replace the 500-row `_ROW_DIFF_CAP` modified-record check in `compare_sqlite_delta()` with SQLite `ATTACH DATABASE` + SQL `IS NOT` comparison across shared columns so all user tables with identifiable primary keys (including >500-row `GIPFEL`, `WEGE`, `BEGEHUNGEN`, `SEILSCHAFT`) report modified counts and up to 10 sample diffs; verify via `test_migration_delta.py` using >500-row temporary SQLite fixtures including a simulated concurrent Firebird+SQLite ID collision
-- [ ] 3.2 Add conflict detection (`has_local_write_conflict(delta)` true when `delta['deleted']` or `delta['modified']` is non-empty) and escalated `prompt_delta_acknowledgment(delta)` in `migrate_to_sqlite.py`: keep `[y/N]` for additive-only deltas, and print a prominent local-write warning requiring explicit `overwrite` (case-insensitive; empty/`stop`/`n`/`y` all abort) when conflicts exist; verify all prompt branches with unit tests in `test_migration_delta.py`
-- [ ] 3.3 Update `MIGRATION_FIDELITY.md` to document full-table modified-record diffing and the Stop/Overwrite conflict prompt behavior; verify the documented commands and prompt wording match `migrate_to_sqlite.py`
+- [x] 3.1 Replace the 500-row `_ROW_DIFF_CAP` modified-record check in `compare_sqlite_delta()` with SQLite `ATTACH DATABASE` + SQL `IS NOT` comparison across shared columns so all user tables with identifiable primary keys (including >500-row `GIPFEL`, `WEGE`, `BEGEHUNGEN`, `SEILSCHAFT`) report modified counts and up to 10 sample diffs; verify via `test_migration_delta.py` using >500-row temporary SQLite fixtures including a simulated concurrent Firebird+SQLite ID collision
+- [x] 3.2 Add conflict detection (`has_local_write_conflict(delta)` true when `delta['deleted']` or `delta['modified']` is non-empty) and escalated `prompt_delta_acknowledgment(delta)` in `migrate_to_sqlite.py`: keep `[y/N]` for additive-only deltas, and print a prominent local-write warning requiring explicit `overwrite` (case-insensitive; empty/`stop`/`n`/`y` all abort) when conflicts exist; verify all prompt branches with unit tests in `test_migration_delta.py`
+- [x] 3.3 Update `MIGRATION_FIDELITY.md` to document full-table modified-record diffing and the Stop/Overwrite conflict prompt behavior; verify the documented commands and prompt wording match `migrate_to_sqlite.py`
 
 ## 4. Backend Database Configuration, Integrity Guard, and Lookup Endpoints (`app.py`)
 

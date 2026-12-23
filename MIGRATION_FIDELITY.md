@@ -85,10 +85,11 @@ py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
 
 **Promotion flow (repeat migration):**
 
-1. Migration writes `TB6.sqlite.candidate`.
+1. Migration writes `TB6.sqlite.candidate` with Firebird `PRIMARY KEY`, `FOREIGN KEY ... ON DELETE RESTRICT`, and `NOT NULL` constraints, then verifies `PRAGMA foreign_key_check` returns zero violations.
 2. Fidelity validation runs against Firebird. Fails fast if blocking checks fail — `TB6.sqlite` is unchanged.
-3. Delta gate compares candidate against `TB6.sqlite`, prints the report, and prompts: `Promote candidate to TB6.sqlite? [y/N]:`
-   Default is abort (`N`). The candidate is retained at `TB6.sqlite.candidate` if the user aborts.
+3. Delta gate compares `TB6.sqlite.candidate` against `TB6.sqlite` across all user tables (including full-table SQLite-native modified-row comparison with no 500-row cap, catching local edits and concurrent Firebird+SQLite ID collisions) and prints the report:
+   - **Additive-only delta** (no accepted-only `deleted` and no `modified` rows): prompts `Promote candidate to TB6.sqlite? [y/N]:` (default is abort `N`).
+   - **Potential local-write conflict** (one or more `deleted` or `modified` rows present): prints a prominent conflict warning and prompts `Type 'overwrite' to replace TB6.sqlite (anything else stops) [stop]:` — only typing `overwrite` (case-insensitive) proceeds; empty input, `stop`, `n`, or `y` all abort and keep `TB6.sqlite` untouched with `TB6.sqlite.candidate` retained.
 4. On confirmation, the candidate replaces `TB6.sqlite` and the previous accepted file moves to `TB6.sqlite.previous`.
 
 **First migration (no accepted database):** steps 2 and 4 run; step 3 is skipped automatically.
