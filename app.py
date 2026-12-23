@@ -1102,57 +1102,64 @@ def delete_begehung(beg_id: int, force: bool = Query(False)):
 @app.get("/api/stats")
 def get_stats():
     with db() as con:
+        owner_id = _owner_id(con)
+        own, p = owner_ascent_filter(owner_id)
+
         # Ascents per year
-        per_year = rows(con, """
+        per_year = rows(con, f"""
             SELECT strftime('%Y', DATUM) as JAHR, COUNT(*) as N
-            FROM BEGEHUNGEN WHERE DATUM IS NOT NULL
+            FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL AND {own}
             GROUP BY JAHR ORDER BY JAHR
-        """)
+        """, p)
 
         # Grade distribution of ascents
-        grade_dist = rows(con, """
+        grade_dist = rows(con, f"""
             SELECT g.GRDR as GRAD, COUNT(*) as N
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0
+            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND {own}
             GROUP BY w.GRDX ORDER BY w.GRDX
-        """)
+        """, p)
 
-        # Top partners (by ascent count)
-        top_partners = rows(con, """
+        # Top partners (by ascent count), excluding the owner
+        not_owner, p_not_owner = ("s.PERSON_ID <> ?", [owner_id]) if owner_id is not None else ("1 = 1", [])
+        top_partners = rows(con, f"""
             SELECT p.VORNAME || ' ' || p.NAME as NAME, COUNT(*) as N
             FROM SEILSCHAFT s
+            JOIN BEGEHUNGEN b ON b.ID = s.BEGEHUNG_ID
             JOIN PERSONEN p ON p.ID = s.PERSON_ID
+            WHERE {own} AND {not_owner}
             GROUP BY s.PERSON_ID ORDER BY N DESC LIMIT 10
-        """)
+        """, p + p_not_owner)
 
         # Areas visited
-        areas_visited = rows(con, """
+        areas_visited = rows(con, f"""
             SELECT ge.GEBIET, COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
                    COUNT(DISTINCT gp.ID) as N_GIPFEL
             FROM BEGEHUNGEN b
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
             JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            WHERE {own}
             GROUP BY ge.ID ORDER BY N_BEGEHUNGEN DESC LIMIT 15
-        """)
+        """, p)
 
         # Summary counts
-        summary = one(con, """
+        summary = one(con, f"""
             SELECT
-                (SELECT COUNT(*) FROM BEGEHUNGEN) as N_BEGEHUNGEN,
-                (SELECT COUNT(DISTINCT WEG_ID) FROM BEGEHUNGEN) as N_WEGE,
-                (SELECT COUNT(DISTINCT gp.ID)
-                 FROM BEGEHUNGEN b JOIN WEGE w ON w.ID=b.WEG_ID
-                 JOIN GIPFEL gp ON gp.ID=w.GIPFEL_ID) as N_GIPFEL,
-                (SELECT COUNT(DISTINCT ge.ID)
-                 FROM BEGEHUNGEN b JOIN WEGE w ON w.ID=b.WEG_ID
-                 JOIN GIPFEL gp ON gp.ID=w.GIPFEL_ID
-                 JOIN GEBIETE ge ON ge.ID=gp.GEBIET_ID) as N_GEBIETE,
-                (SELECT MIN(DATUM) FROM BEGEHUNGEN WHERE DATUM IS NOT NULL) as ERSTE,
-                (SELECT MAX(DATUM) FROM BEGEHUNGEN WHERE DATUM IS NOT NULL) as LETZTE
-        """)
+                COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                MIN(b.DATUM) as ERSTE,
+                MAX(b.DATUM) as LETZTE
+            FROM BEGEHUNGEN b
+            LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+            LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            WHERE {own}
+        """, p)
 
         return {
             "summary": summary,

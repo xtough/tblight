@@ -670,6 +670,29 @@ def test_owner_endpoint_without_owner(ownerless_client):
     assert r.json() == {"owner": None}
 
 
+# ── Owner-scoped views ───────────────────────────────────────────────────────
+
+
+def test_stats_count_only_owner_ascents(mixed_client):
+    stats = mixed_client.get("/api/stats").json()
+    assert stats["summary"] == {
+        "N_BEGEHUNGEN": 2, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
+        "ERSTE": "2025-07-01", "LETZTE": "2026-08-15",
+    }
+    assert stats["per_year"] == [{"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1}]
+    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 1}]
+    assert stats["areas_visited"] == [
+        {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 2, "N_GIPFEL": 2}
+    ]
+
+
+def test_stats_top_partners_exclude_owner_and_foreign_ascents(mixed_client):
+    # Erika is on the owner's 2025 ascent and on the 1886 first ascent; only the former counts.
+    assert mixed_client.get("/api/stats").json()["top_partners"] == [
+        {"NAME": "Erika Musterfrau", "N": 1}
+    ]
+
+
 
 # ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
 
