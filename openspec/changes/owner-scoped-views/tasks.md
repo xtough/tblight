@@ -17,8 +17,8 @@
 
 ## 3. Attempts are not ascents
 
-- [ ] 3.1 Add an owner attempt to the mixed fixture: an owner ascent where the owner's entry has `VERSUCH='T'` and a partner's entry does not. Also add a successful owner ascent where only a partner's entry is an attempt. Verify that the existing API tests still pass (update expected counts where the new rows change them).
-- [ ] 3.2 Add a `successful_only` option to `owner_ascent_filter` that requires the owner's own `VERSUCH = 'F'`, and use it in `/api/stats`, `/api/personen`, `/api/gipfel`, `/api/gipfel/{id}`, and `/api/wege`. Verify with API tests that the owner attempt is excluded from every count and statistic, and that the partner-attempt ascent is counted.
+- [x] 3.1 Add an owner attempt to the mixed fixture: an owner ascent where the owner's entry has `VERSUCH='T'` and a partner's entry does not. Also add a successful owner ascent where only a partner's entry is an attempt. Verify that the existing API tests still pass (update expected counts where the new rows change them).
+- [x] 3.2 Add a `successful_only` option to `owner_ascent_filter` that requires the owner's own `VERSUCH = 'F'`, and use it in `/api/stats`, `/api/personen`, `/api/gipfel`, `/api/gipfel/{id}`, and `/api/wege`. Verify with API tests that the owner attempt is excluded from every count and statistic, and that the partner-attempt ascent is counted.
 - [ ] 3.3 Keep attempts in `/api/begehungen` and add a computed boolean `VERSUCH` (the owner's mark) per row, never stored. Verify with an API test that the attempt is listed and flagged, and that `VERSUCH` is false for every row in the no-owner fallback.
 
 ## 4. Frontend

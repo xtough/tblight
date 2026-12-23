@@ -189,18 +189,25 @@ INSERT INTO "NUTZER" (ID, PERSON) VALUES (1, 1);
 """
 
 # Owner (person 1) plus records that are not the owner's: a historical first ascent
-# by the partner only, and an ascent without any rope team.
+# by the partner only, and an ascent without any rope team. 5004 is an owner attempt;
+# on 5005 only the partner's entry is an attempt, so it is a successful owner ascent.
 MIXED_SQL = """
 INSERT INTO "GIPFEL" (ID, GEBIET_ID, GIPFEL, TYP, H) VALUES (101, 10, 'Teufelsturm', 1, 300);
 INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (1001, 101, 'Talweg', 7, 1);
 INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
     (5001, 1001, '1886-05-01'),
     (5002, 1001, '1900-06-01'),
-    (5003, 1001, '2025-07-01');
-INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, POSNR) VALUES
-    (9001, 5001, 2, 1, NULL, 1),
-    (9002, 5003, 1, 2, 2, 1),
-    (9003, 5003, 2, 1, 2, 2);
+    (5003, 1001, '2025-07-01'),
+    (5004, 1001, '2024-03-01'),
+    (5005, 1001, '2023-06-01');
+INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, POSNR, VERSUCH) VALUES
+    (9001, 5001, 2, 1, NULL, 1, 'F'),
+    (9002, 5003, 1, 2, 2, 1, 'F'),
+    (9003, 5003, 2, 1, 2, 2, 'F'),
+    (9004, 5004, 1, 1, NULL, 1, 'T'),
+    (9005, 5004, 2, 2, NULL, 2, 'F'),
+    (9006, 5005, 1, 1, 1, 1, 'F'),
+    (9007, 5005, 2, 2, NULL, 2, 'T');
 """
 
 
@@ -652,8 +659,12 @@ def test_resolve_owner_fallback_cases(extra_sql):
 
 def test_owner_ascent_filter():
     assert backend.owner_ascent_filter(None) == ("1 = 1", [])
+    assert backend.owner_ascent_filter(None, successful_only=True) == ("1 = 1", [])
     sql, params = backend.owner_ascent_filter(7, id_column="s.BEGEHUNG_ID")
     assert sql.startswith("s.BEGEHUNG_ID IN") and params == [7]
+    assert "VERSUCH" not in sql
+    sql, _ = backend.owner_ascent_filter(7, successful_only=True)
+    assert "VERSUCH = 'F'" in sql
 
 
 def test_owner_endpoint(client):
@@ -675,34 +686,38 @@ def test_owner_endpoint_without_owner(ownerless_client):
 
 def test_stats_count_only_owner_ascents(mixed_client):
     stats = mixed_client.get("/api/stats").json()
+    # 5000, 5003 and 5005 count; 5004 is an owner attempt
     assert stats["summary"] == {
-        "N_BEGEHUNGEN": 2, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
-        "ERSTE": "2025-07-01", "LETZTE": "2026-08-15",
+        "N_BEGEHUNGEN": 3, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
+        "ERSTE": "2023-06-01", "LETZTE": "2026-08-15",
     }
-    assert stats["per_year"] == [{"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1}]
-    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 1}]
+    assert stats["per_year"] == [
+        {"JAHR": "2023", "N": 1}, {"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1},
+    ]
+    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 2}]
     assert stats["areas_visited"] == [
-        {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 2, "N_GIPFEL": 2}
+        {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 3, "N_GIPFEL": 2}
     ]
 
 
 def test_stats_top_partners_exclude_owner_and_foreign_ascents(mixed_client):
-    # Erika is on the owner's 2025 ascent and on the 1886 first ascent; only the former counts.
+    # Erika: 5001 (foreign) and 5004 (owner attempt) don't count; 5003 and 5005 do,
+    # even though her own entry on 5005 is an attempt.
     assert mixed_client.get("/api/stats").json()["top_partners"] == [
-        {"NAME": "Erika Musterfrau", "N": 1}
+        {"NAME": "Erika Musterfrau", "N": 2}
     ]
 
 
 def test_begehungen_list_only_owner_ascents(mixed_client):
     r = mixed_client.get("/api/begehungen").json()
-    assert r["total"] == 2
-    assert [b["ID"] for b in r["items"]] == [5000, 5003]
+    assert r["total"] == 4
+    assert [b["ID"] for b in r["items"]] == [5000, 5003, 5004, 5005]
 
 
 def test_begehungen_person_and_year_filters_stay_owner_scoped(mixed_client):
-    # Erika (2) is on 5001 (foreign first ascent) and 5003 (owner ascent).
+    # Erika (2) is on 5001 (foreign first ascent) and on owner ascents 5003, 5004, 5005.
     r = mixed_client.get("/api/begehungen", params={"person_id": 2}).json()
-    assert r["total"] == 1 and [b["ID"] for b in r["items"]] == [5003]
+    assert r["total"] == 3 and [b["ID"] for b in r["items"]] == [5003, 5004, 5005]
     assert mixed_client.get("/api/begehungen", params={"year": 1886}).json()["total"] == 0
     r = mixed_client.get("/api/begehungen", params={"person_id": 2, "year": 2025}).json()
     assert [b["ID"] for b in r["items"]] == [5003]
@@ -712,21 +727,21 @@ def test_foreign_begehung_detail_stays_reachable(mixed_client):
     assert mixed_client.get("/api/begehungen/5001").json()["ID"] == 5001
 
 
-def test_ascent_counts_only_owner_ascents(mixed_client):
+def test_ascent_counts_only_successful_owner_ascents(mixed_client):
     personen = {p["ID"]: p["N_BEGEHUNGEN"] for p in mixed_client.get("/api/personen").json()}
-    assert personen == {1: 2, 2: 1}
+    assert personen == {1: 3, 2: 2}
 
     gipfel = {g["ID"]: g["N_BEGEHUNGEN"] for g in mixed_client.get("/api/gipfel").json()["items"]}
-    assert gipfel == {100: 1, 101: 1}
+    assert gipfel == {100: 1, 101: 2}
     filtered = mixed_client.get("/api/gipfel", params={"gebiet_id": 10, "search": "Teufel"}).json()
-    assert [(g["ID"], g["N_BEGEHUNGEN"]) for g in filtered["items"]] == [(101, 1)]
+    assert [(g["ID"], g["N_BEGEHUNGEN"]) for g in filtered["items"]] == [(101, 2)]
 
     detail = mixed_client.get("/api/gipfel/101").json()
-    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in detail["wege"]] == [(1001, 1)]
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in detail["wege"]] == [(1001, 2)]
 
     wege = mixed_client.get("/api/wege", params={"gebiet_id": 10, "search": "Talweg"}).json()
     assert wege["total"] == 1
-    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in wege["items"]] == [(1001, 1)]
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in wege["items"]] == [(1001, 2)]
 
 
 def _schema_snapshot() -> list[tuple]:
@@ -741,7 +756,7 @@ def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
     before = _schema_snapshot()
     begehungen = mixed_client.get("/api/wege/1001").json()["begehungen"]
     assert [(b["ID"], b["EIGENE"]) for b in begehungen] == [
-        (5003, True), (5002, False), (5001, False),
+        (5003, True), (5004, True), (5005, True), (5002, False), (5001, False),
     ]
     # EIGENE is computed per request, never persisted
     after = _schema_snapshot()
@@ -750,21 +765,22 @@ def test_weg_detail_lists_all_ascents_with_computed_eigene_flag(mixed_client):
 
 
 def test_without_owner_every_endpoint_is_unscoped(ownerless_client):
+    # No owner: every ascent counts, attempts included.
     c = ownerless_client
     stats = c.get("/api/stats").json()
-    assert stats["summary"]["N_BEGEHUNGEN"] == 4
+    assert stats["summary"]["N_BEGEHUNGEN"] == 6
     assert stats["summary"]["ERSTE"] == "1886-05-01"
     assert sorted((p["NAME"], p["N"]) for p in stats["top_partners"]) == [
-        ("Erika Musterfrau", 2), ("Max Mustermann", 2),
+        ("Erika Musterfrau", 4), ("Max Mustermann", 4),
     ]
-    assert c.get("/api/begehungen").json()["total"] == 4
-    assert {p["ID"]: p["N_BEGEHUNGEN"] for p in c.get("/api/personen").json()} == {1: 2, 2: 2}
+    assert c.get("/api/begehungen").json()["total"] == 6
+    assert {p["ID"]: p["N_BEGEHUNGEN"] for p in c.get("/api/personen").json()} == {1: 4, 2: 4}
     assert {g["ID"]: g["N_BEGEHUNGEN"] for g in c.get("/api/gipfel").json()["items"]} == {
-        100: 1, 101: 3,
+        100: 1, 101: 5,
     }
-    assert [w["N_BEGEHUNGEN"] for w in c.get("/api/gipfel/101").json()["wege"]] == [3]
+    assert [w["N_BEGEHUNGEN"] for w in c.get("/api/gipfel/101").json()["wege"]] == [5]
     assert {w["ID"]: w["N_BEGEHUNGEN"] for w in c.get("/api/wege").json()["items"]} == {
-        1000: 1, 1001: 3,
+        1000: 1, 1001: 5,
     }
     assert all(b["EIGENE"] for b in c.get("/api/wege/1001").json()["begehungen"])
 

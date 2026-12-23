@@ -166,12 +166,18 @@ def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
     return owner if owner and owner["ID"] is not None else None
 
 
-def owner_ascent_filter(owner_id: Optional[int], id_column: str = "b.ID") -> tuple[str, list]:
-    """SQL condition (and params) restricting the BEGEHUNGEN id in `id_column` to owner ascents."""
+def owner_ascent_filter(
+    owner_id: Optional[int], id_column: str = "b.ID", successful_only: bool = False
+) -> tuple[str, list]:
+    """SQL condition (and params) restricting the BEGEHUNGEN id in `id_column` to owner ascents.
+
+    With successful_only, ascents where the owner's own entry is an attempt are excluded.
+    """
     if owner_id is None:
         return "1 = 1", []
+    versuch = " AND VERSUCH = 'F'" if successful_only else ""
     return (
-        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)",
+        f"{id_column} IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?{versuch})",
         [owner_id],
     )
 
@@ -474,7 +480,7 @@ def get_grade_lookup():
 @app.get("/api/personen")
 def get_personen():
     with db() as con:
-        own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID")
+        own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID", successful_only=True)
         return rows(con, f"""
             SELECT ID, NAME, VORNAME, SPITZNAME,
                    (SELECT COUNT(*) FROM SEILSCHAFT s
@@ -517,7 +523,7 @@ def get_gipfel(
     page_size: int = 50,
 ):
     with db() as con:
-        own, own_params = owner_ascent_filter(_owner_id(con))
+        own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
         conditions, params = [], []
         if gebiet_id:
             conditions.append("gp.GEBIET_ID = ?")
@@ -561,7 +567,7 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     """, (gipfel_id,))
     if not gipfel:
         return None
-    own, own_params = owner_ascent_filter(_owner_id(con))
+    own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
     wege = rows(con, f"""
         SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
                w.QW, w.NOTIZ, w.CRUX, w.TIPP,
@@ -703,7 +709,7 @@ def get_wege(
     page_size: int = 50,
 ):
     with db() as con:
-        own, own_params = owner_ascent_filter(_owner_id(con))
+        own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
         conditions, params = [], []
         if gipfel_id:
             conditions.append("w.GIPFEL_ID = ?")
@@ -1115,7 +1121,7 @@ def delete_begehung(beg_id: int, force: bool = Query(False)):
 def get_stats():
     with db() as con:
         owner_id = _owner_id(con)
-        own, p = owner_ascent_filter(owner_id)
+        own, p = owner_ascent_filter(owner_id, successful_only=True)
 
         # Ascents per year
         per_year = rows(con, f"""
