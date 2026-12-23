@@ -2,10 +2,10 @@
 
 ## 1. Frontend scaffolding and toolchain
 
-- [ ] 1.1 Create `frontend/` with Vite + React 19 + TypeScript 7 (strict), the React Compiler enabled in `vite.config.ts` (`babel-plugin-react-compiler` via `@rolldown/plugin-babel`), `engines.node >= 24`, and `.nvmrc`; pin all dependencies to their latest versions. Verify with `npm ci && npm run build` producing `frontend/dist/index.html`.
-- [ ] 1.2 Add oxlint (TypeScript, React, and react-hooks rules) and the `typecheck` (`tsc --noEmit`) / `lint` / `test` (Vitest + Testing Library, jsdom) scripts. Verify that each script exits 0 on the scaffold.
-- [ ] 1.3 Configure the Vite dev server proxy `/api` -> `http://localhost:8000`. Verify that `npm run dev` with a running backend loads `/api/regionen` through the proxy.
-- [ ] 1.4 Extend `.gitignore` with `frontend/node_modules/` and `frontend/dist/`. Verify that `git status --porcelain` is empty after a full build.
+- [x] 1.1 Create `frontend/` with Vite + React 19 + TypeScript 7 (strict), the React Compiler enabled in `vite.config.ts` (`babel-plugin-react-compiler` via `@rolldown/plugin-babel`), `engines.node >= 24`, and `.nvmrc`; pin all dependencies to their latest versions. Verify with `npm ci && npm run build` producing `frontend/dist/index.html`.
+- [x] 1.2 Add oxlint (TypeScript, React, and react-hooks rules) and the `typecheck` (`tsc --noEmit`) / `lint` / `test` (Vitest + Testing Library, jsdom) scripts. Verify that each script exits 0 on the scaffold.
+- [x] 1.3 Configure the Vite dev server proxy `/api` -> `http://localhost:8000`. Verify that `npm run dev` with a running backend loads `/api/regionen` through the proxy.
+- [x] 1.4 Extend `.gitignore` with `frontend/node_modules/` and `frontend/dist/`. Verify that `git status --porcelain` is empty after a full build.
 
 ## 2. Typed API layer
 
