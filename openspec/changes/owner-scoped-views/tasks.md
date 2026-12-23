@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Owner resolution
+
+- [ ] 1.1 Add `NUTZER` to the `test_app_api.py` fixture schema, plus fixture data: an owner, a partner, an owner ascent, a partner-only first-ascent record, and an ascent with no rope team. Verify that the existing API tests still pass.
+- [ ] 1.2 Implement owner resolution in `app.py`: the lowest `NUTZER.ID` joined to `PERSONEN`, giving `None` when the table is missing, empty, or its person doesn't exist. Add the owner-ascent SQL predicate helper. Verify with unit tests for each fallback case.
+- [ ] 1.3 Add `GET /api/owner`. Verify with API tests for the owner and no-owner responses.
+- [ ] 1.4 Correct the `NUTZER_*` note in `FIREBIRD_INTERNALS.md` and verify that it describes `NUTZER` as the logbook owner record.
+
+## 2. Owner-scoped API queries
+
+- [ ] 2.1 Scope `/api/stats`: summary, per year, grade distribution, areas, and top partners (excluding the owner). Verify with API tests that the first-ascent record is excluded and the owner is not among the partners.
+- [ ] 2.2 Scope `/api/begehungen` (list and total), combined with the `person_id` and `year` filters. Verify with API tests that partner-only and no-team ascents are excluded.
+- [ ] 2.3 Scope `N_BEGEHUNGEN` in `/api/personen`, `/api/gipfel`, `/api/gipfel/{id}`, and `/api/wege`. Verify with API tests on the counts.
+- [ ] 2.4 Add `EIGENE` per ascent in `/api/wege/{id}` while still listing all ascents. Verify with an API test that both ascent kinds are returned and flagged correctly.
+- [ ] 2.5 Verify that without a `NUTZER` table every endpoint returns the same results as before the change (fallback API test).
+
+## 3. Frontend
+
+- [ ] 3.1 Extend `frontend/src/api/types.ts`, the endpoints, and the test fixtures with `EIGENE` and the owner endpoint. Verify with `npm run typecheck` (or the project's equivalent) and the existing frontend tests.
+- [ ] 3.2 Render non-owner ascents in `WegDetailPanel` muted and labelled "fremd". Verify with a component test.
+- [ ] 3.3 Verify the statistics and ascent views against a local `TB6.sqlite`: first year 1993, owner absent from top partners, and an ascent total of 2987.
+
+## 4. Documentation
+
+- [ ] 4.1 Add a CHANGELOG.md entry and update `.github/development-journal.md` (owner decision), and verify that both mention owner-scoped statistics and ascent lists.
+
+## Workflow follow-up
+
+- Archive the change after implementation and review.
