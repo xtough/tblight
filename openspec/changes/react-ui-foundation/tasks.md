@@ -29,7 +29,7 @@
 
 ## 5. Views (1:1 port)
 
-- [ ] 5.1 Port *Gebiete & Gipfel*: area grid with region filter and case-insensitive name search (`/gebiete?region=&q=`), the area summit list (`/gebiete/$gebietId`), summit detail (`?gipfel=`), and route detail opened from the summit detail. Verify with component tests for the spec scenarios "Filter areas by region and text", "Drill down from area to summit detail", "No matching areas", and "Back returns from a drill-down step".
+- [x] 5.1 Port *Gebiete & Gipfel*: area grid with region filter and case-insensitive name search (`/gebiete?region=&q=`), the area summit list (`/gebiete/$gebietId`), summit detail (`?gipfel=`), and route detail opened from the summit detail. Verify with component tests for the spec scenarios "Filter areas by region and text", "Drill down from area to summit detail", "No matching areas", and "Back returns from a drill-down step".
 - [ ] 5.2 Port *Wege*: filters (area, min/max grade, search), applied via button or Enter, pagination, and route detail (`?weg=`). Verify with component tests for "Filter routes by grade range", "Route detail content", and "Reload restores filtered page".
 - [ ] 5.3 Port *Begehungen*: person and year filters, pagination (newest first), and ascent detail with rope team (`?beg=`). Verify with component tests for "Filter ascents by person and year" and "Ascent detail shows rope team".
 - [ ] 5.4 Port *Statistik*: summary cards and the four bar charts via a bundled, tree-shaken `chart.js` behind a single `<BarChart>` component (create/update/destroy lifecycle). Verify with a component test that four charts mount and unmount without leaked instances, plus a manual check against the legacy view.
