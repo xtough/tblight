@@ -9,8 +9,8 @@
 
 ## 2. Typed API layer
 
-- [ ] 2.1 Implement `src/api/client.ts` (`getJson` with typed query-param serialization that skips empty values, and `ApiError` on non-2xx responses), `src/api/types.ts` (hand-written parameter and response interfaces for the fields the views use), and `src/api/endpoints.ts` (one typed function per `GET` endpoint used). Verify with Vitest tests against a mocked `fetch`: URL and query construction, empty-param omission, JSON parsing, and `ApiError` on 404/500.
-- [ ] 2.2 Implement `src/api/queries.ts` (TanStack Query hooks per endpoint, with stable query keys derived from the params). Verify with a Vitest test that the same params reuse cached data and different params trigger a new request.
+- [x] 2.1 Implement `src/api/client.ts` (`getJson` with typed query-param serialization that skips empty values, and `ApiError` on non-2xx responses), `src/api/types.ts` (hand-written parameter and response interfaces for the fields the views use), and `src/api/endpoints.ts` (one typed function per `GET` endpoint used). Verify with Vitest tests against a mocked `fetch`: URL and query construction, empty-param omission, JSON parsing, and `ApiError` on 404/500.
+- [x] 2.2 Implement `src/api/queries.ts` (TanStack Query hooks per endpoint, with stable query keys derived from the params). Verify with a Vitest test that the same params reuse cached data and different params trigger a new request.
 
 ## 3. Backend serving of the frontend (`app.py`)
 

@@ -1,0 +1,52 @@
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
+import * as api from './endpoints.ts'
+import type { BegehungenParams, GipfelParams, WegeParams } from './types.ts'
+
+const STATIC_LOOKUP = { staleTime: 5 * 60_000 }
+
+export const queries = {
+  regionen: () =>
+    queryOptions({ queryKey: ['regionen'], queryFn: ({ signal }) => api.fetchRegionen(signal), ...STATIC_LOOKUP }),
+  gebiete: () =>
+    queryOptions({ queryKey: ['gebiete'], queryFn: ({ signal }) => api.fetchGebiete(signal), ...STATIC_LOOKUP }),
+  grades: () =>
+    queryOptions({ queryKey: ['grades'], queryFn: ({ signal }) => api.fetchGrades(signal), ...STATIC_LOOKUP }),
+  personen: () =>
+    queryOptions({ queryKey: ['personen'], queryFn: ({ signal }) => api.fetchPersonen(signal), ...STATIC_LOOKUP }),
+  gipfel: (params: GipfelParams) =>
+    queryOptions({ queryKey: ['gipfel', params], queryFn: ({ signal }) => api.fetchGipfel(params, signal) }),
+  gipfelDetail: (id: number) =>
+    queryOptions({ queryKey: ['gipfel', 'detail', id], queryFn: ({ signal }) => api.fetchGipfelDetail(id, signal) }),
+  wege: (params: WegeParams) =>
+    queryOptions({
+      queryKey: ['wege', params],
+      queryFn: ({ signal }) => api.fetchWege(params, signal),
+      placeholderData: keepPreviousData,
+    }),
+  wegDetail: (id: number) =>
+    queryOptions({ queryKey: ['wege', 'detail', id], queryFn: ({ signal }) => api.fetchWegDetail(id, signal) }),
+  begehungen: (params: BegehungenParams) =>
+    queryOptions({
+      queryKey: ['begehungen', params],
+      queryFn: ({ signal }) => api.fetchBegehungen(params, signal),
+      placeholderData: keepPreviousData,
+    }),
+  begehungDetail: (id: number) =>
+    queryOptions({
+      queryKey: ['begehungen', 'detail', id],
+      queryFn: ({ signal }) => api.fetchBegehungDetail(id, signal),
+    }),
+  stats: () => queryOptions({ queryKey: ['stats'], queryFn: ({ signal }) => api.fetchStats(signal) }),
+}
+
+export const useRegionen = () => useQuery(queries.regionen())
+export const useGebiete = () => useQuery(queries.gebiete())
+export const useGrades = () => useQuery(queries.grades())
+export const usePersonen = () => useQuery(queries.personen())
+export const useGipfel = (params: GipfelParams) => useQuery(queries.gipfel(params))
+export const useGipfelDetail = (id: number) => useQuery(queries.gipfelDetail(id))
+export const useWege = (params: WegeParams) => useQuery(queries.wege(params))
+export const useWegDetail = (id: number) => useQuery(queries.wegDetail(id))
+export const useBegehungen = (params: BegehungenParams) => useQuery(queries.begehungen(params))
+export const useBegehungDetail = (id: number) => useQuery(queries.begehungDetail(id))
+export const useStats = () => useQuery(queries.stats())
