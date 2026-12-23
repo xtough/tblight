@@ -43,11 +43,11 @@
 ## 7. Setup scripts and CI
 
 - [x] 7.1 Extend `scripts/setup_env.ps1` and `scripts/setup_env.sh`: check the Node.js version (clear failure naming the detected and minimum versions), `npm ci` in `frontend/`, then `npm run build`. Verify on Windows with a fresh clone (UI served by `py app.py` with no extra steps) and with an intentionally missing Node.js (diagnostic message).
-- [ ] 7.2 Add the `frontend` job to `.github/workflows/ci.yml` (setup-node LTS with npm cache, `npm ci`, typecheck, lint, test, build, `git status --porcelain` must be empty). Verify that the job passes on the PR and that the Linux run covers the non-Windows setup path.
+- [x] 7.2 Add the `frontend` job to `.github/workflows/ci.yml` (setup-node LTS with npm cache, `npm ci`, typecheck, lint, test, build, `git status --porcelain` must be empty). Verify that the job passes on the PR and that the Linux run covers the non-Windows setup path.
 
 ## 8. Documentation
 
-- [ ] 8.1 Update `README.md` and `SETUP.md`:
+- [x] 8.1 Update `README.md` and `SETUP.md`:
   - Node.js prerequisite and minimum version
   - setup flow
   - dev workflow (`py app.py --api-only` + `npm run dev`)
@@ -56,8 +56,8 @@
   - the A/B/C distribution note pointing to #9
 
   Verify by following `SETUP.md` verbatim in a fresh clone.
-- [ ] 8.2 Create `.github/development-journal.md` (software stack, key decisions from design.md including React over Svelte and the no-generated-files rule, core features). Update the `openspec/config.yaml` context tech-stack line to "Python, FastAPI, sqlite3; React 19 + TypeScript + Vite SPA". Verify that `openspec validate react-ui-foundation --strict` still passes.
-- [ ] 8.3 Add a `CHANGELOG.md` entry under `[Unreleased]` (new React UI with URL-addressable navigation, offline assets, Node.js setup prerequisite marked as breaking, legacy UI removed). Verify that the entry follows the Keep a Changelog format.
+- [x] 8.2 Create `.github/development-journal.md` (software stack, key decisions from design.md including React over Svelte and the no-generated-files rule, core features). Update the `openspec/config.yaml` context tech-stack line to "Python, FastAPI, sqlite3; React 19 + TypeScript + Vite SPA". Verify that `openspec validate react-ui-foundation --strict` still passes.
+- [x] 8.3 Add a `CHANGELOG.md` entry under `[Unreleased]` (new React UI with URL-addressable navigation, offline assets, Node.js setup prerequisite marked as breaking, legacy UI removed). Verify that the entry follows the Keep a Changelog format.
 
 ## Workflow follow-up
 

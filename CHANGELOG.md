@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- New web UI built with React, TypeScript and Vite, replacing the hand-written page. It has the same four views (*Gebiete & Gipfel*, *Wege*, *Begehungen*, *Statistik*) and is still served by `py app.py` on one address.
+- Every screen has its own URL: filters, page numbers and open detail panels are part of the address, so reload, bookmarks, shared links and the browser's Back/Forward buttons work (Back closes an open detail panel).
+- Failed data requests show an error message with a *retry* button instead of an empty page.
+- The web UI works without internet access; the chart library is bundled instead of loaded from a CDN.
+- `py app.py --api-only` starts only the API (for frontend development with `npm run dev`).
 - Write API endpoints in `app.py` for creating, updating, and safely deleting `GIPFEL`, `WEGE`, and `BEGEHUNGEN` (with `SEILSCHAFT` rope-team entries managed atomically in a single transaction), plus read-only lookup endpoints (`/api/begart`, `/api/begstil`, `/api/gipfeltypen`, `/api/wegetypen`).
 - Two-step foreign-key-aware delete safety: `DELETE` on `GIPFEL`, `WEGE`, and `BEGEHUNGEN` checks dependent child records first and returns HTTP `409 Conflict` with per-table counts unless explicitly confirmed with `force=true` (atomic bottom-up cascade).
 - Startup/per-DB-path SQLite `PRAGMA` integrity guard in `app.py`: write endpoints return HTTP `503` against older un-constrained `TB6.sqlite` files while read endpoints remain operational; DB path is now configurable via `TB_DB_PATH` / `app.state.db_path`.
@@ -19,8 +24,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **BREAKING:** setup now requires **Node.js 24 LTS or newer**. `scripts/setup_env.ps1` / `scripts/setup_env.sh` check the Node.js version, install the frontend dependencies from the lockfile and build the web UI. `py app.py` stops with instructions when the UI build is missing.
+- The *Top Seilpartner* and *Meistbesuchte Gebiete* charts now show their bars (they were empty before), and numbers use German formatting throughout.
 - Documentation consistency pass across README.md, SETUP.md, and MIGRATION_FIDELITY.md:
   - README now links to MIGRATION_FIDELITY.md, lists all five environment variables with defaults, and describes the candidate→accepted promotion flow and `TB6.sqlite.previous` rollback artefact.
   - SETUP.md canonical command sequence now starts with `fdb_restore.py` (step 0).
   - MIGRATION_FIDELITY.md code fences corrected from `powershell` to `bash`.
   - All command examples use `py` (Windows-canonical) consistently.
+
+### Removed
+
+- The legacy vanilla JS web page (`static/index.html`, `static/app.js`, `static/style.css`) and its `/static` URL.
