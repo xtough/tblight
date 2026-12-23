@@ -55,7 +55,9 @@ describe('Begehungen view', () => {
     await screen.findByRole('table', { name: 'Begehungen' })
 
     await user.click(screen.getByRole('button', { name: /Person$/ }))
-    await user.click(await screen.findByRole('option', { name: 'Max Muster' }))
+    // Each person shows their successful ascents shared with the owner
+    expect(await screen.findByRole('option', { name: 'Erika Berg (400)' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('option', { name: 'Max Muster (2987)' }))
     await user.click(screen.getByRole('button', { name: /Jahr$/ }))
     await user.click(await screen.findByRole('option', { name: '2024' }))
     await user.click(screen.getByRole('button', { name: 'Filtern' }))

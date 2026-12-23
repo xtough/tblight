@@ -35,7 +35,10 @@ function BegehungenFilters({ initial, onApply }: { initial: BegehungenFilter; on
       <SelectField
         label="Person"
         allLabel="Alle Personen"
-        options={(personen.data ?? []).map((p) => ({ value: p.ID, label: personName(p.VORNAME, p.NAME) }))}
+        options={(personen.data ?? []).map((p) => ({
+          value: p.ID,
+          label: `${personName(p.VORNAME, p.NAME)} (${p.N_BEGEHUNGEN})`,
+        }))}
         value={filter.person}
         onChange={(person) => setFilter((f) => ({ ...f, person }))}
       />
