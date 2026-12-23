@@ -2,10 +2,11 @@
 
 ## Purpose
 
-The Firebird-to-SQLite migration produces a candidate SQLite database first and only promotes it to the accepted database path after passing two sequential gates:
+The Firebird-to-SQLite migration produces a candidate SQLite database first and only promotes it to the accepted database path after passing sequential integrity and gating checks:
 
-1. **Fidelity validation** — confirms the candidate faithfully represents the Firebird source. This gate is independent of any previously accepted SQLite file.
-2. **Delta gate** — compares the candidate against the currently accepted `TB6.sqlite` (when one exists) and requires explicit user acknowledgment before promotion. Skipped automatically on the first migration when no accepted database is present.
+1. **SQLite schema integrity** — `migrate_to_sqlite.py` emits Firebird `PRIMARY KEY` (`INTEGER PRIMARY KEY` for single-column integer keys), `FOREIGN KEY ... ON DELETE RESTRICT`, `NOT NULL`, and literal `DEFAULT` constraints into SQLite DDL, and verifies `PRAGMA foreign_key_check` returns zero violations after bulk load. No extra tracking tables or triggers are added to `TB6.sqlite`, keeping the database a pure relational contract decoupled from the backend.
+2. **Fidelity validation** — confirms the candidate faithfully represents the Firebird source. This gate is independent of any previously accepted SQLite file.
+3. **Delta gate** — compares the candidate against the currently accepted `TB6.sqlite` (when one exists) and requires explicit user acknowledgment before promotion. Skipped automatically on the first migration when no accepted database is present.
 
 ## Blocking Read Workflows
 

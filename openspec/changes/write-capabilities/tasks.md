@@ -7,9 +7,9 @@
 
 ## 2. Migration SQLite Schema Integrity (`migrate_to_sqlite.py`)
 
-- [ ] 2.1 Add Firebird metadata helpers in `migrate_to_sqlite.py` to query `PRIMARY KEY` columns (`RDB$RELATION_CONSTRAINTS` + `RDB$INDEX_SEGMENTS`) and column nullability (`RDB$RELATION_FIELDS.RDB$NULL_FLAG`), alongside existing `get_foreign_keys()`; verify DDL generation unit tests in `test_migration_delta.py` emit `INTEGER PRIMARY KEY`, composite `PRIMARY KEY (...)`, and `FOREIGN KEY (...) REFERENCES ... ON DELETE RESTRICT` (no `ON DELETE CASCADE`)
-- [ ] 2.2 Update `migrate()` in `migrate_to_sqlite.py` to emit the generated PK/FK/NOT NULL DDL while bulk-loading with `PRAGMA foreign_keys = OFF`, then run `PRAGMA foreign_keys = ON` and `PRAGMA foreign_key_check` after all tables commit and abort with non-zero exit if any violation is found; verify with unit tests in `test_migration_delta.py` that valid data passes and orphaned FK rows fail the check
-- [ ] 2.3 Document the SQLite PK/FK (`ON DELETE RESTRICT`) DDL generation and post-load `PRAGMA foreign_key_check` behavior in `MIGRATION_FIDELITY.md`, and confirm no custom tracking tables or triggers are added to `TB6.sqlite`
+- [x] 2.1 Add Firebird metadata helpers in `migrate_to_sqlite.py` to query `PRIMARY KEY` columns (`RDB$RELATION_CONSTRAINTS` + `RDB$INDEX_SEGMENTS`) and column nullability (`RDB$RELATION_FIELDS.RDB$NULL_FLAG`), alongside existing `get_foreign_keys()`; verify DDL generation unit tests in `test_migration_delta.py` emit `INTEGER PRIMARY KEY`, composite `PRIMARY KEY (...)`, and `FOREIGN KEY (...) REFERENCES ... ON DELETE RESTRICT` (no `ON DELETE CASCADE`)
+- [x] 2.2 Update `migrate()` in `migrate_to_sqlite.py` to emit the generated PK/FK/NOT NULL DDL while bulk-loading with `PRAGMA foreign_keys = OFF`, then run `PRAGMA foreign_keys = ON` and `PRAGMA foreign_key_check` after all tables commit and abort with non-zero exit if any violation is found; verify with unit tests in `test_migration_delta.py` that valid data passes and orphaned FK rows fail the check
+- [x] 2.3 Document the SQLite PK/FK (`ON DELETE RESTRICT`) DDL generation and post-load `PRAGMA foreign_key_check` behavior in `MIGRATION_FIDELITY.md`, and confirm no custom tracking tables or triggers are added to `TB6.sqlite`
 
 ## 3. Migration Full-Table Delta Comparison and Conflict Gate (`migrate_to_sqlite.py`)
 

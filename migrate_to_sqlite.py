@@ -215,7 +215,7 @@ def fb_to_sqlite_type(ftype, sub, scale):
 
 
 def get_foreign_keys():
-    """Return list of (table, column, ref_table, ref_column) for ER diagram."""
+    """Return list of (table, column, ref_table, ref_column) from Firebird metadata."""
     sql = """
 SELECT TRIM(rc.RDB$RELATION_NAME),
        TRIM(iseg.RDB$FIELD_NAME),
@@ -233,12 +233,166 @@ ORDER BY 1, 2;
     fks = []
     for line in out.splitlines():
         line = line.strip()
-        if not line or line.startswith('=') or line.startswith('Database') or line.startswith('RDB$'):
+        if not line or line.startswith('=') or line.startswith('Database') or line.startswith('RDB$') or line.startswith('TRIM'):
             continue
         parts = line.split()
         if len(parts) == 4:
             fks.append(tuple(parts))
     return fks
+
+
+def get_primary_keys():
+    """Return dict mapping table -> ordered list of PRIMARY KEY column names."""
+    sql = """
+SELECT TRIM(rc.RDB$RELATION_NAME),
+       TRIM(iseg.RDB$FIELD_NAME),
+       iseg.RDB$FIELD_POSITION
+FROM RDB$RELATION_CONSTRAINTS rc
+JOIN RDB$INDEX_SEGMENTS iseg ON iseg.RDB$INDEX_NAME = rc.RDB$INDEX_NAME
+WHERE rc.RDB$CONSTRAINT_TYPE = 'PRIMARY KEY'
+ORDER BY 1, 3;
+"""
+    out = isql(sql)
+    pks = {}
+    for line in out.splitlines():
+        line = line.strip()
+        if not line or line.startswith('=') or line.startswith('Database') or line.startswith('RDB$') or line.startswith('TRIM'):
+            continue
+        parts = line.split()
+        if len(parts) >= 2:
+            table, col = parts[0], parts[1]
+            pks.setdefault(table, []).append(col)
+    return pks
+
+
+def get_not_null_columns():
+    """Return dict mapping table -> set of NOT NULL column names from Firebird metadata."""
+    sql = """
+SELECT TRIM(rf.RDB$RELATION_NAME),
+       TRIM(rf.RDB$FIELD_NAME)
+FROM RDB$RELATION_FIELDS rf
+JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE
+JOIN RDB$RELATIONS r ON r.RDB$RELATION_NAME = rf.RDB$RELATION_NAME
+WHERE r.RDB$SYSTEM_FLAG = 0
+  AND r.RDB$VIEW_BLR IS NULL
+  AND COALESCE(rf.RDB$NULL_FLAG, f.RDB$NULL_FLAG, 0) = 1
+ORDER BY 1, rf.RDB$FIELD_POSITION;
+"""
+    out = isql(sql)
+    not_null = {}
+    for line in out.splitlines():
+        line = line.strip()
+        if not line or line.startswith('=') or line.startswith('Database') or line.startswith('RDB$') or line.startswith('TRIM'):
+            continue
+        parts = line.split()
+        if len(parts) >= 2:
+            not_null.setdefault(parts[0], set()).add(parts[1])
+    return not_null
+
+
+_SAFE_SQLITE_DEFAULT_RE = re.compile(
+    r"^DEFAULT\s+(?:'[^']*'|[-+]?\d+(?:\.\d+)?)$",
+    re.IGNORECASE,
+)
+
+
+def parse_safe_default(raw_default):
+    """Return normalized SQLite DEFAULT clause if raw_default is a simple literal, else None."""
+    if not raw_default:
+        return None
+    cleaned = ' '.join(raw_default.strip().split())
+    if _SAFE_SQLITE_DEFAULT_RE.match(cleaned):
+        return cleaned
+    return None
+
+
+def get_column_defaults():
+    """Return dict mapping (table, column) -> safe SQLite DEFAULT clause from Firebird metadata."""
+    sql = """
+SELECT TRIM(rf.RDB$RELATION_NAME) || '|' || TRIM(rf.RDB$FIELD_NAME) || '|' ||
+       COALESCE(CAST(COALESCE(rf.RDB$DEFAULT_SOURCE, f.RDB$DEFAULT_SOURCE) AS VARCHAR(100)), '')
+FROM RDB$RELATION_FIELDS rf
+JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE
+JOIN RDB$RELATIONS r ON r.RDB$RELATION_NAME = rf.RDB$RELATION_NAME
+WHERE r.RDB$SYSTEM_FLAG = 0
+  AND r.RDB$VIEW_BLR IS NULL
+  AND COALESCE(rf.RDB$DEFAULT_SOURCE, f.RDB$DEFAULT_SOURCE) IS NOT NULL
+ORDER BY 1;
+"""
+    out = isql(sql)
+    defaults = {}
+    for line in out.splitlines():
+        line = line.strip()
+        if '|' not in line or line.startswith(('=', 'Database', 'SQL>', 'CONCAT')):
+            continue
+        parts = line.split('|', 2)
+        if len(parts) == 3:
+            table, col, raw_def = parts[0].strip(), parts[1].strip(), parts[2].strip()
+            safe = parse_safe_default(raw_def)
+            if safe:
+                defaults[(table, col)] = safe
+    return defaults
+
+
+def build_create_table_sql(
+    table,
+    columns,
+    pk_cols=None,
+    fk_defs=None,
+    not_null_cols=None,
+    col_defaults=None,
+):
+    """Build SQLite CREATE TABLE DDL with PK, FK (ON DELETE RESTRICT), NOT NULL, and literal DEFAULTs."""
+    pk_cols = list(pk_cols or [])
+    fk_defs = list(fk_defs or [])
+    not_null_cols = set(not_null_cols or ())
+    col_defaults = dict(col_defaults or {})
+
+    col_types = {n: fb_to_sqlite_type(t, s, sc) for n, t, s, sc in columns}
+    inline_int_pk = (
+        len(pk_cols) == 1
+        and pk_cols[0] in col_types
+        and col_types[pk_cols[0]] == 'INTEGER'
+    )
+
+    defs = []
+    for n, t, s, sc in columns:
+        col_type = col_types[n]
+        parts = [f'"{n}" {col_type}']
+        if inline_int_pk and n == pk_cols[0]:
+            parts.append('PRIMARY KEY')
+        elif n in not_null_cols:
+            parts.append('NOT NULL')
+        default_clause = parse_safe_default(col_defaults.get(n))
+        if default_clause:
+            parts.append(default_clause)
+        defs.append(' '.join(parts))
+
+    if pk_cols and not inline_int_pk:
+        valid_pks = [c for c in pk_cols if c in col_types]
+        if valid_pks:
+            pk_list = ', '.join(f'"{c}"' for c in valid_pks)
+            defs.append(f'PRIMARY KEY ({pk_list})')
+
+    seen_fks = set()
+    for col, ref_table, ref_col in fk_defs:
+        if col not in col_types:
+            continue
+        fk_key = (col, ref_table, ref_col)
+        if fk_key in seen_fks:
+            continue
+        seen_fks.add(fk_key)
+        defs.append(
+            f'FOREIGN KEY ("{col}") REFERENCES "{ref_table}" ("{ref_col}") ON DELETE RESTRICT'
+        )
+
+    return f'CREATE TABLE "{table}" ({", ".join(defs)})'
+
+
+def verify_sqlite_foreign_keys(con):
+    """Enable SQLite FK checking and run PRAGMA foreign_key_check; return list of violations."""
+    con.execute("PRAGMA foreign_keys=ON")
+    return con.execute("PRAGMA foreign_key_check").fetchall()
 
 
 def export_table_csv(table):
@@ -298,70 +452,103 @@ def migrate(sqlite_db):
     tables = get_tables()
     print(f"Found {len(tables)} tables\n")
 
+    pks_by_table = get_primary_keys()
+    all_fks = get_foreign_keys()
+    not_null_by_table = get_not_null_columns()
+    defaults_by_col = get_column_defaults()
+
+    table_set = set(tables)
+    fks_by_table = {}
+    for src_t, src_c, dst_t, dst_c in all_fks:
+        if src_t in table_set and dst_t in table_set:
+            fks_by_table.setdefault(src_t, []).append((src_c, dst_t, dst_c))
+
     sqlite_db = Path(sqlite_db)
     sq = sqlite3.connect(sqlite_db)
     sq.execute("PRAGMA journal_mode=WAL")
     sq.execute("PRAGMA foreign_keys=OFF")
 
-    for table in tables:
-        row_count = get_row_count(table)
-        columns = get_columns(table)
-        if not columns:
-            print(f"  {table}: no columns, skipping")
-            continue
-
-        col_defs  = [f'"{n}" {fb_to_sqlite_type(t, s, sc)}' for n, t, s, sc in columns]
-        col_names = [n for n, *_ in columns]
-
-        sq.execute(f'DROP TABLE IF EXISTS "{table}"')
-        sq.execute(f'CREATE TABLE "{table}" ({", ".join(col_defs)})')
-
-        if row_count == 0:
-            print(f"  {table}: 0 rows")
-            sq.commit()
-            continue
-
-        rows_inserted = 0
-        placeholders = ', '.join('?' * len(col_names))
-        quoted_cols = ', '.join(f'"{c}"' for c in col_names)
-        insert_sql = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders})'
-
-        for parts in export_table_records(table, columns):
-            if len(parts) != len(col_names):
+    try:
+        for table in tables:
+            row_count = get_row_count(table)
+            columns = get_columns(table)
+            if not columns:
+                print(f"  {table}: no columns, skipping")
                 continue
-            row = []
-            for val, (_, ftype, sub, scale) in zip(parts, columns):
-                val = val.strip()
-                if val == '<null>':
-                    row.append(None)
-                elif ftype in (7, 8, 16) and scale == 0:
-                    try:
-                        row.append(int(val))
-                    except ValueError:
-                        row.append(val or None)
-                elif ftype in (7, 8, 16) and scale < 0:
-                    try:
-                        row.append(float(val))
-                    except ValueError:
-                        row.append(val or None)
-                elif ftype in (10, 11, 27):
-                    try:
-                        row.append(float(val))
-                    except ValueError:
-                        row.append(val or None)
-                elif ftype == 23:
-                    row.append(1 if val in ('T', '1', 'true', 'TRUE') else 0 if val in ('F', '0', 'false', 'FALSE') else None)
-                else:
-                    row.append(val if val else None)
-            sq.execute(insert_sql, row)
-            rows_inserted += 1
 
-        sq.commit()
-        print(f"  {table}: {rows_inserted}/{row_count} rows")
+            col_names = [n for n, *_ in columns]
+            table_defaults = {
+                col: dflt
+                for (tbl, col), dflt in defaults_by_col.items()
+                if tbl == table
+            }
+            create_sql = build_create_table_sql(
+                table,
+                columns,
+                pk_cols=pks_by_table.get(table),
+                fk_defs=fks_by_table.get(table),
+                not_null_cols=not_null_by_table.get(table),
+                col_defaults=table_defaults,
+            )
 
-    sq.execute("PRAGMA wal_checkpoint(FULL)")
-    sq.execute("PRAGMA journal_mode=DELETE")
-    sq.close()
+            sq.execute(f'DROP TABLE IF EXISTS "{table}"')
+            sq.execute(create_sql)
+
+            if row_count == 0:
+                print(f"  {table}: 0 rows")
+                sq.commit()
+                continue
+
+            rows_inserted = 0
+            placeholders = ', '.join('?' * len(col_names))
+            quoted_cols = ', '.join(f'"{c}"' for c in col_names)
+            insert_sql = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders})'
+
+            for parts in export_table_records(table, columns):
+                if len(parts) != len(col_names):
+                    continue
+                row = []
+                for val, (_, ftype, sub, scale) in zip(parts, columns):
+                    val = val.strip()
+                    if val == '<null>':
+                        row.append(None)
+                    elif ftype in (7, 8, 16) and scale == 0:
+                        try:
+                            row.append(int(val))
+                        except ValueError:
+                            row.append(val or None)
+                    elif ftype in (7, 8, 16) and scale < 0:
+                        try:
+                            row.append(float(val))
+                        except ValueError:
+                            row.append(val or None)
+                    elif ftype in (10, 11, 27):
+                        try:
+                            row.append(float(val))
+                        except ValueError:
+                            row.append(val or None)
+                    elif ftype == 23:
+                        row.append(1 if val in ('T', '1', 'true', 'TRUE') else 0 if val in ('F', '0', 'false', 'FALSE') else None)
+                    else:
+                        row.append(val if val else None)
+                sq.execute(insert_sql, row)
+                rows_inserted += 1
+
+            sq.commit()
+            print(f"  {table}: {rows_inserted}/{row_count} rows")
+
+        violations = verify_sqlite_foreign_keys(sq)
+        if violations:
+            preview = violations[:10]
+            raise RuntimeError(
+                f"Post-load SQLite foreign key check failed with {len(violations)} violation(s): {preview}"
+            )
+        print("Post-load PRAGMA foreign_key_check: OK (0 violations)")
+
+        sq.execute("PRAGMA wal_checkpoint(FULL)")
+        sq.execute("PRAGMA journal_mode=DELETE")
+    finally:
+        sq.close()
     print(f"\nSQLite database written to: {sqlite_db}")
     return tables
 
