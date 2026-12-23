@@ -25,7 +25,7 @@
 
 - [x] 4.1 Extend `frontend/src/api/types.ts`, the endpoints, and the test fixtures with `EIGENE` and the owner endpoint. Verify with `npm run typecheck` (or the project's equivalent) and the existing frontend tests.
 - [x] 4.2 Render non-owner ascents in `WegDetailPanel` muted and labelled "fremd". Verify with a component test.
-- [ ] 4.3 Add `VERSUCH` to `BegehungListItem` and the fixtures, and tag owner attempts with "Versuch" in `BegehungenView`. Verify with a component test.
+- [x] 4.3 Add `VERSUCH` to `BegehungListItem` and the fixtures, and tag owner attempts with "Versuch" in `BegehungenView`. Verify with a component test.
 - [ ] 4.4 Show each person's shared successful ascent count in the `BegehungenView` person filter options (for example "Erika Berg (400)"). Verify with a component test.
 - [ ] 4.5 Verify against a local `TB6.sqlite`: statistics show 2769 ascents and first year 1993, the owner is absent from top partners, and the ascent list total is 2987 with attempts tagged.
 

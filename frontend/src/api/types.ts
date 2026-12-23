@@ -149,6 +149,8 @@ export interface BegehungListItem {
   GEBIET: string | null
   PARTNER: string | null
   STIL: string | null
+  /** Computed by the API: the logbook owner's own entry is an attempt. */
+  VERSUCH: boolean
 }
 
 export interface BegehungenParams extends PageParams {

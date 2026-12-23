@@ -93,8 +93,8 @@ export const wegDetail: WegDetail = {
 export const owner: Owner = { owner: { ID: 83, NAME: 'Muster', VORNAME: 'Max', SPITZNAME: null } }
 
 export const begehungList: BegehungListItem[] = [
-  { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af' },
-  { ID: 502, DATUM: '2024-04-01', WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: null, STIL: null },
+  { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af', VERSUCH: false },
+  { ID: 502, DATUM: '2024-04-01', WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: null, STIL: null, VERSUCH: true },
 ]
 
 export const begehungDetail: BegehungDetail = {

@@ -35,8 +35,17 @@ describe('Begehungen view', () => {
     expect(row).toHaveTextContent('2024-05-17')
     expect(within(row).getByText('af')).toHaveClass('tag')
     expect(row).toHaveTextContent('Erika Berg,Max Muster')
+    expect(within(row).queryByText('Versuch')).toBeNull()
     const second = within(table).getByText('Westkante').closest('tr')!
     expect(second).toHaveTextContent('–')
+  })
+
+  it('Owner attempts are listed and marked', async () => {
+    api()
+    renderApp('/begehungen')
+    const table = await screen.findByRole('table', { name: 'Begehungen' })
+    const attempt = within(table).getByText('Westkante').closest('tr')!
+    expect(within(attempt).getByText('Versuch')).toHaveClass('tag')
   })
 
   it('Filter ascents by person and year', async () => {
