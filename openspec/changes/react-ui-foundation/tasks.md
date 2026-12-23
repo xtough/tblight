@@ -25,7 +25,7 @@
 - [ ] 4.3 Implement `Layout` and `NavTabs` (header with active-tab state derived from the route). Verify with a test that navigating between tabs creates history entries and back returns to the previous tab.
 - [ ] 4.4 Implement `DetailPanel` (React Aria modal slide-over, open state bound to a search param, close = history back when the previous entry is the same view, otherwise param removal). Verify with tests: opening the panel adds a history entry, back closes it, and a direct deep link opens it.
 - [ ] 4.5 Implement `DataTable`, `Paginator` (using `domain/pagination.ts`), `FilterBar` primitives (React Aria `Select`, `SearchField`, `Button`), and `StateViews` (loading, empty, error with retry). Verify with unit tests for the pagination math and component tests for the empty and error/retry states.
-- [ ] 4.6 Implement `domain/format.ts` (grade badge text, quality label, tag splitting, display fallbacks for `null`/empty values). Verify with unit tests covering null, empty, and unknown values.
+- [x] 4.6 Implement `domain/format.ts` (grade badge text, quality label, tag splitting, display fallbacks for `null`/empty values). Verify with unit tests covering null, empty, and unknown values.
 
 ## 5. Views (1:1 port)
 
