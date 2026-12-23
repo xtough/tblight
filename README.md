@@ -3,7 +3,8 @@
 This repository contains an unofficial reverse engineering and data-migration focused reimplementation of the 2012-era Tourenbuch VI application.
 
 Reference source page:
-- http://www.gipfelbuch.de/tourenbuch/
+
+- <http://www.gipfelbuch.de/tourenbuch/>
 
 ## Project Scope
 
@@ -38,11 +39,11 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
 - Clone the tblight git repository to your machine
 - Restore `TB6DATENBANK.FDB` from your Tourenbuch VI backup using `fdb_restore.py` (see above)
 - Create the local Python environment named `tb` and install dependencies:
-	- PowerShell: `./scripts/setup_env.ps1`
-	- bash/zsh: `./scripts/setup_env.sh`
+  - PowerShell: `./scripts/setup_env.ps1`
+  - bash/zsh: `./scripts/setup_env.sh`
 - Activate the environment:
-	- PowerShell: `.\\tb\\Scripts\\Activate.ps1`
-	- bash/zsh: `source tb/bin/activate`
+  - PowerShell: `.\\tb\\Scripts\\Activate.ps1`
+  - bash/zsh: `source tb/bin/activate`
 - Optionally set environment variables if defaults do not match your environment:
   - `TBBACKUP` — path to Firebird input file (default: `TB6DATENBANK.FDB` in repo root)
   - `TB_FIREBIRD_HOST` — Firebird host (default: `localhost`)
@@ -75,4 +76,4 @@ For the fidelity gate, check classification, and validation report format, see [
 ## Important Notice
 
 This project is an independent reconstruction effort for compatibility, preservation, and interoperability purposes.
-It is not affiliated with or endorsed by the original Tourenbuch authors or gipfelbuch.de.
+It is not affiliated with but endorsed by the original Tourenbuch author, Iven Eissner, the owner of gipfelbuch.de.
