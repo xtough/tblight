@@ -14,9 +14,9 @@
 
 ## 3. Backend serving of the frontend (`app.py`)
 
-- [ ] 3.1 Replace the root route with an `/assets` mount and a catch-all `GET` route serving top-level `dist` files or `index.html`, explicitly excluding `/api/` and the legacy `/static/` mount (kept until 6.2). Resolve the dist dir from `app.state.frontend_dist`. Verify with `pytest` cases: a client route returns `index.html`, unknown `/api/x` returns a JSON 404, and a missing `/assets/x.js` returns 404.
-- [ ] 3.2 Return HTTP 503 with build instructions from the catch-all when `index.html` is missing. Verify with a `pytest` case: 503 on `/wege` while `/api/regionen` still returns 200.
-- [ ] 3.3 Add the `py app.py` preflight check (exit 1 with instructions when the build is missing) and the `--api-only` flag that skips it. Verify with a `pytest` test of the preflight function and a manual run of both modes.
+- [x] 3.1 Replace the root route with a catch-all `GET` route serving `dist` files (hashed `assets/` with immutable caching) or `index.html`, explicitly excluding `/api/` and the legacy `/static/` mount (kept until 6.2). Resolve the dist dir from `app.state.frontend_dist`. Verify with `pytest` cases: a client route returns `index.html`, unknown `/api/x` returns a JSON 404, and a missing `/assets/x.js` returns 404.
+- [x] 3.2 Return HTTP 503 with build instructions from the catch-all when `index.html` is missing. Verify with a `pytest` case: 503 on `/wege` while `/api/regionen` still returns 200.
+- [x] 3.3 Add the `py app.py` preflight check (exit 1 with instructions when the build is missing) and the `--api-only` flag that skips it. Verify with a `pytest` test of the preflight function and a manual run of both modes.
 
 ## 4. App shell, routing, and shared components
 

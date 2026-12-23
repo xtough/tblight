@@ -68,16 +68,17 @@ still marked experimental).
 **Decision:**
 
 - Vite builds to `frontend/dist/`.
-- `app.py` mounts `frontend/dist/assets` at `/assets` (Vite's default asset base).
-- A catch-all `GET` route, registered after all API routes, does the following:
-  - for paths under `/api/` with no matching route, returns the standard FastAPI JSON 404
-    (`{"detail": "Not Found"}`)
-  - returns a top-level file from `dist/` if one exists (e.g. `favicon.svg`)
+- An explicit `/api/{rest:path}` route (all methods), registered after the real API routes,
+  returns the standard FastAPI JSON 404 (`{"detail": "Not Found"}`) for unknown API paths.
+- A catch-all `GET` route, registered last, resolves the dist directory per request from
+  `app.state.frontend_dist` (default `frontend/dist`; tests inject a temporary directory,
+  using the same pattern as `app.state.db_path`) and:
+  - returns an existing file inside `dist/`. Hashed files under `assets/` get
+    `Cache-Control: immutable`, everything else `no-cache`.
+  - returns 404 for missing files under `assets/` and for paths resolving outside `dist/`
   - otherwise returns `dist/index.html`
-- The dist directory is resolved from `app.state.frontend_dist`, defaulting to
-  `frontend/dist`. Tests inject a temporary directory, using the same pattern as
-  `app.state.db_path`.
-- Static asset 404s come naturally from the `/assets` mount and are never masked.
+- Serving assets through the catch-all instead of a `StaticFiles` mount keeps the dist
+  directory configurable per request (a mount fixes its directory at import time).
 
 **Missing build:**
 

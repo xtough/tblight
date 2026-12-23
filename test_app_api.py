@@ -561,3 +561,88 @@ def test_delete_gipfel_warns_full_subtree_and_cascades_with_intra_summit_variant
     assert client.get("/api/begehungen").json()["total"] == 0
 
 
+
+
+# ── Frontend serving (SPA fallback, missing build, preflight) ────────────────
+
+
+@pytest.fixture
+def frontend_dist(tmp_path, client):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+    (dist / "assets" / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
+    (dist / "favicon.svg").write_text("<svg/>", encoding="utf-8")
+    prev = getattr(backend.app.state, "frontend_dist", None)
+    backend.app.state.frontend_dist = dist
+    yield dist
+    backend.app.state.frontend_dist = prev
+
+
+def test_root_and_client_routes_return_app_shell(client, frontend_dist):
+    for path in ("/", "/wege", "/wege?gebiet=12&page=3", "/gebiete/12?gipfel=88"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert '<div id=root>' in r.text
+        assert r.headers["cache-control"] == "no-cache"
+
+
+def test_existing_dist_files_are_served(client, frontend_dist):
+    asset = client.get("/assets/index-abc123.js")
+    assert asset.status_code == 200
+    assert asset.text == "console.log(1)"
+    assert "immutable" in asset.headers["cache-control"]
+    assert client.get("/favicon.svg").text == "<svg/>"
+
+
+def test_unknown_api_path_returns_json_404_not_app_shell(client, frontend_dist):
+    for method in ("get", "post", "delete"):
+        r = getattr(client, method)("/api/does-not-exist")
+        assert r.status_code == 404, method
+        assert r.json() == {"detail": "Not Found"}
+
+
+def test_missing_asset_returns_404_not_app_shell(client, frontend_dist):
+    r = client.get("/assets/missing.js")
+    assert r.status_code == 404
+    assert "<div id=root>" not in r.text
+
+
+def test_path_traversal_outside_dist_is_rejected(client, frontend_dist):
+    r = client.get("/..%2F..%2Fapp.py")
+    assert r.status_code == 404
+
+
+def test_missing_build_returns_503_while_api_keeps_working(client, tmp_path):
+    prev = getattr(backend.app.state, "frontend_dist", None)
+    backend.app.state.frontend_dist = tmp_path / "no-dist"
+    try:
+        r = client.get("/wege")
+        assert r.status_code == 503
+        assert "npm run build" in r.text
+        assert client.get("/api/regionen").status_code == 200
+    finally:
+        backend.app.state.frontend_dist = prev
+
+
+def test_frontend_build_problem_reports_missing_index(tmp_path):
+    problem = backend.frontend_build_problem(tmp_path)
+    assert problem is not None
+    assert "index.html" in problem and "setup_env" in problem
+    (tmp_path / "index.html").write_text("x", encoding="utf-8")
+    assert backend.frontend_build_problem(tmp_path) is None
+
+
+def test_preflight_exits_nonzero_without_build_unless_api_only(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(backend, "DEFAULT_FRONTEND_DIST", tmp_path / "no-dist")
+    started = []
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: started.append((a, k)))
+
+    assert backend.main([]) == 1
+    assert "Frontend build not found" in capsys.readouterr().err
+    assert started == []
+
+    assert backend.main(["--api-only"]) == 0
+    assert len(started) == 1
