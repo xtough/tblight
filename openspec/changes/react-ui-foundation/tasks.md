@@ -42,7 +42,7 @@
 
 ## 7. Setup scripts and CI
 
-- [ ] 7.1 Extend `scripts/setup_env.ps1` and `scripts/setup_env.sh`: check the Node.js version (clear failure naming the detected and minimum versions), `npm ci` in `frontend/`, then `npm run build`. Verify on Windows with a fresh clone (UI served by `py app.py` with no extra steps) and with an intentionally missing Node.js (diagnostic message).
+- [x] 7.1 Extend `scripts/setup_env.ps1` and `scripts/setup_env.sh`: check the Node.js version (clear failure naming the detected and minimum versions), `npm ci` in `frontend/`, then `npm run build`. Verify on Windows with a fresh clone (UI served by `py app.py` with no extra steps) and with an intentionally missing Node.js (diagnostic message).
 - [ ] 7.2 Add the `frontend` job to `.github/workflows/ci.yml` (setup-node LTS with npm cache, `npm ci`, typecheck, lint, test, build, `git status --porcelain` must be empty). Verify that the job passes on the PR and that the Linux run covers the non-Windows setup path.
 
 ## 8. Documentation
