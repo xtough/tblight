@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router'
@@ -18,7 +19,6 @@ import {
 import { BegehungenView } from './views/BegehungenView.tsx'
 import { GebieteView } from './views/GebieteView.tsx'
 import { GipfelListView } from './views/GipfelListView.tsx'
-import { StatistikView } from './views/StatistikView.tsx'
 import { WegeView } from './views/WegeView.tsx'
 
 export interface RouterContext {
@@ -73,7 +73,8 @@ export const begehungenRoute = createRoute({
 export const statistikRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/statistik',
-  component: StatistikView,
+  // Code-split: keeps Chart.js out of the initial bundle.
+  component: lazyRouteComponent(() => import('./views/StatistikView.tsx'), 'StatistikView'),
 })
 
 export const routeTree = rootRoute.addChildren([

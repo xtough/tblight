@@ -106,6 +106,7 @@ describe('Wege view', () => {
     expect(currentUrl(history)).toBe('/wege?weg=7')
     expect(dialog).toHaveTextContent('Schrammtorwächter · Schrammsteine · Sächsische Schweiz')
     expect(dialog).toHaveTextContent('Rotpunkt')
+    expect(dialog).toHaveTextContent('Qualität')
     expect(dialog).toHaveTextContent('★★★★ sehr gut')
     for (const tag of ['Kamin', 'Ring', 'Ausdauer', 'senkrecht']) expect(within(dialog).getByText(tag)).toHaveClass('tag')
     expect(dialog).toHaveTextContent('Crux')

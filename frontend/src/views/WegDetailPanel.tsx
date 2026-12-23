@@ -11,7 +11,7 @@ function ratingItems(weg: WegDetail): [string, ReactNode][] {
   const items: [string, ReactNode][] = [['Grad', <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
   if (weg.GRAD_OU_TEXT) items.push(['Onsight', <Grade key="ou" grdx={weg.GRDXOU} text={weg.GRAD_OU_TEXT} />])
   if (weg.GRAD_RP_TEXT) items.push(['Rotpunkt', <Grade key="rp" grdx={weg.GRDXRP} text={weg.GRAD_RP_TEXT} />])
-  items.push(['Qualit?t', qualityLabel(weg.QW)])
+  items.push(['Qualität', qualityLabel(weg.QW)])
   return items
 }
 

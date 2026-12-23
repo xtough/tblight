@@ -266,10 +266,10 @@ frontend/
 
 ## Risks / Trade-offs
 
-- **[No automatic contract-drift detection between `app.py` and the frontend]** ? URL paths
+- **[No automatic contract-drift detection between `app.py` and the frontend]** → URL paths
   and parameter names live only in `src/api/endpoints.ts`. Component tests use fixtures shaped
   like real API responses. #10 restores generated types once the tooling supports TS 7.
-- **[oxlint instead of ESLint]** ? oxlint covers the `react-hooks` rules
+- **[oxlint instead of ESLint]** → oxlint covers the `react-hooks` rules
   (`rules-of-hooks`, `exhaustive-deps`) but not the React Compiler lint rules from
   `eslint-plugin-react-hooks`. The compiler itself still bails out safely on code it can't
   optimize. Switching back to ESLint + `typescript-eslint` is re-evaluated in #10 once
