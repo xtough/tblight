@@ -25,7 +25,7 @@
 - [x] 4.2 Extract texts of `WegeView` and `WegDetailPanel`; verify an English test for filters, table headers and route detail, and that tags such as `Riss` stay untranslated
 - [x] 4.3 Extract texts of `BegehungenView` and `BegehungDetailPanel`; verify an English test for filters, the attempt marker and the rope-team table accessible name
 - [x] 4.4 Extract texts of `StatistikView`, including chart accessible names and summary labels; verify an English test of summary labels and localized counts
-- [ ] 4.5 Check that no German UI literals remain in `frontend/src/**/*.tsx` outside the catalogs and test fixtures (grep for umlauts and known German words); verify `npm run lint`, `npm run typecheck` and `npm test` pass
+- [x] 4.5 Check that no German UI literals remain in `frontend/src/**/*.tsx` outside the catalogs and test fixtures (grep for umlauts and known German words); verify `npm run lint`, `npm run typecheck` and `npm test` pass
 
 ## 5. Documentation and integration
 
