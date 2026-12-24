@@ -58,6 +58,34 @@ export const de = {
   'gipfel.notFound': 'Gipfel nicht gefunden.',
   'gipfel.routes': 'Routen ({count})',
   'gipfel.routesTable': 'Routen des Gipfels',
+
+  'filter.gebiet': 'Gebiet',
+  'filter.allGebiete': 'Alle Gebiete',
+  'filter.gradeFrom': 'Grad von',
+  'filter.gradeTo': 'Grad bis',
+  'filter.apply': 'Filtern',
+
+  'col.gebiet': 'Gebiet',
+  'col.charakter': 'Charakter',
+  'col.sicherung': 'Sicherung',
+  'col.datum': 'Datum',
+  'col.partner': 'Partner',
+  'col.stil': 'Stil',
+
+  'wege.searchPlaceholder': 'Weg- oder Gipfelname…',
+  'wege.table': 'Wege',
+  'weg.title': 'Weg',
+  'weg.notFound': 'Weg nicht gefunden.',
+  'weg.rating': 'Bewertung',
+  'weg.onsight': 'Onsight',
+  'weg.redpoint': 'Rotpunkt',
+  'weg.quality': 'Qualität',
+  'weg.description': 'Beschreibung',
+  'weg.crux': 'Crux',
+  'weg.tip': 'Tipp',
+  'weg.ascents': 'Begehungen ({count})',
+  'weg.ascentsTable': 'Begehungen des Weges',
+  'weg.foreign': 'fremd',
 } as const
 
 export type MessageKey = keyof typeof de

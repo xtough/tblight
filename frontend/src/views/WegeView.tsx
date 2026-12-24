@@ -10,6 +10,7 @@ import { Paginator } from '../components/Paginator.tsx'
 import { QueryView } from '../components/StateViews.tsx'
 import { orDash } from '../domain/format.ts'
 import type { WegeSearch } from '../domain/search.ts'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { wegeRoute } from '../router.tsx'
 import { WegDetailPanel } from './WegDetailPanel.tsx'
 
@@ -18,6 +19,7 @@ const PAGE_SIZE = 50
 type WegeFilter = Pick<WegeSearch, 'gebiet' | 'grdmin' | 'grdmax' | 'q'>
 
 function WegeFilters({ initial, onApply }: { initial: WegeFilter; onApply: (filter: WegeFilter) => void }) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState(initial)
   const gebiete = useGebiete()
   const grades = useGrades()
@@ -27,39 +29,40 @@ function WegeFilters({ initial, onApply }: { initial: WegeFilter; onApply: (filt
   return (
     <FilterBar>
       <SelectField
-        label="Gebiet"
-        allLabel="Alle Gebiete"
+        label={t('filter.gebiet')}
+        allLabel={t('filter.allGebiete')}
         options={(gebiete.data ?? []).map((g) => ({ value: g.ID, label: g.GEBIET }))}
         value={filter.gebiet}
         onChange={(gebiet) => setFilter((f) => ({ ...f, gebiet }))}
       />
       <SelectField
-        label="Grad von"
+        label={t('filter.gradeFrom')}
         allLabel="–"
         options={gradeOptions}
         value={filter.grdmin}
         onChange={(grdmin) => setFilter((f) => ({ ...f, grdmin }))}
       />
       <SelectField
-        label="Grad bis"
+        label={t('filter.gradeTo')}
         allLabel="–"
         options={gradeOptions}
         value={filter.grdmax}
         onChange={(grdmax) => setFilter((f) => ({ ...f, grdmax }))}
       />
       <SearchField
-        label="Suche"
-        placeholder="Weg- oder Gipfelname…"
+        label={t('filter.search')}
+        placeholder={t('wege.searchPlaceholder')}
         value={filter.q ?? ''}
         onChange={(q) => setFilter((f) => ({ ...f, q }))}
         onSubmit={apply}
       />
-      <PrimaryButton onPress={apply}>Filtern</PrimaryButton>
+      <PrimaryButton onPress={apply}>{t('filter.apply')}</PrimaryButton>
     </FilterBar>
   )
 }
 
 export function WegeView() {
+  const { t } = useI18n()
   const search = wegeRoute.useSearch()
   const navigate = useNavigate({ from: wegeRoute.fullPath })
   const panel = usePanelParam('weg')
@@ -86,18 +89,18 @@ export function WegeView() {
         {(data) => (
           <>
             <DataTable<WegListItem>
-              label="Wege"
+              label={t('wege.table')}
               rows={data.items}
               rowKey={(w) => w.ID}
               onRowClick={(w) => panel.open(w.ID)}
               columns={[
-                { header: 'Gebiet', cell: (w) => orDash(w.GEBIET), className: 'text-dim' },
-                { header: 'Gipfel', cell: (w) => orDash(w.GIPFEL) },
-                { header: 'Weg', cell: (w) => <strong>{orDash(w.WEG)}</strong> },
-                { header: 'Grad', cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
-                { header: 'Charakter', cell: (w) => <TagList list={w.CHARAKTER} /> },
-                { header: 'Sicherung', cell: (w) => <TagList list={w.SICHERUNG} /> },
-                { header: 'Begeh.', cell: (w) => w.N_BEGEHUNGEN },
+                { header: t('col.gebiet'), cell: (w) => orDash(w.GEBIET), className: 'text-dim' },
+                { header: t('col.gipfel'), cell: (w) => orDash(w.GIPFEL) },
+                { header: t('col.weg'), cell: (w) => <strong>{orDash(w.WEG)}</strong> },
+                { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
+                { header: t('col.charakter'), cell: (w) => <TagList list={w.CHARAKTER} /> },
+                { header: t('col.sicherung'), cell: (w) => <TagList list={w.SICHERUNG} /> },
+                { header: t('col.begehungenShort'), cell: (w) => w.N_BEGEHUNGEN },
               ]}
             />
             <Paginator

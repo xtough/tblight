@@ -141,4 +141,44 @@ describe('Wege view', () => {
     await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?beg=17'))
     expect(await screen.findByRole('dialog')).toHaveTextContent('1906-04-01')
   })
+
+  it('shows filters, table and route detail in English, keeping database content', async () => {
+    api()
+    const user = userEvent.setup()
+    renderApp('/wege', { lang: 'en' })
+    const table = await screen.findByRole('table', { name: 'Routes' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Area',
+      'Summit',
+      'Route',
+      'Grade',
+      'Character',
+      'Protection',
+      'Asc.',
+    ])
+    const row = within(table).getByText('Alter Weg').closest('tr')!
+    for (const tag of ['Kamin', 'Riss', 'Ring']) expect(within(row).getByText(tag)).toHaveClass('tag')
+    expect(screen.getByText('160 entries')).toBeInTheDocument()
+    for (const label of [/Area$/, /Grade from$/, /Grade to$/]) expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Route or summit name…')
+    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+
+    await user.click(row)
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByText('Durch den Kamin zum Gipfel.')
+    for (const text of ['Rating', 'Redpoint', 'Quality', '★★★★ very good', 'Character', 'Description', 'Crux', 'Ascents (2)']) {
+      expect(dialog).toHaveTextContent(text)
+    }
+    const ascents = within(dialog).getByRole('table', { name: 'Ascents of the route' })
+    expect(within(ascents).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Date', 'Partners', 'Style'])
+    expect(within(dialog).getByText('Ausdauer')).toHaveClass('tag')
+  })
+
+  it('marks foreign ascents in English', async () => {
+    api()
+    renderApp('/wege?weg=7', { lang: 'en' })
+    const table = await screen.findByRole('table', { name: 'Ascents of the route' })
+    const foreign = within(table).getByText('1906-04-01').closest('tr')!
+    expect(within(foreign).getByText('other')).toHaveClass('tag')
+  })
 })
