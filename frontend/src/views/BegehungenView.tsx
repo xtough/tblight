@@ -10,6 +10,7 @@ import { Paginator } from '../components/Paginator.tsx'
 import { QueryView } from '../components/StateViews.tsx'
 import { orDash, personName } from '../domain/format.ts'
 import type { BegehungenSearch } from '../domain/search.ts'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { begehungenRoute } from '../router.tsx'
 import { BegehungDetailPanel } from './BegehungDetailPanel.tsx'
 
@@ -27,14 +28,15 @@ export function yearOptions(currentYear: number) {
 const YEAR_OPTIONS = yearOptions(new Date().getFullYear())
 
 function BegehungenFilters({ initial, onApply }: { initial: BegehungenFilter; onApply: (f: BegehungenFilter) => void }) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState(initial)
   const personen = usePersonen()
 
   return (
     <FilterBar>
       <SelectField
-        label="Person"
-        allLabel="Alle Personen"
+        label={t('filter.person')}
+        allLabel={t('filter.allPersonen')}
         options={(personen.data ?? []).map((p) => ({
           value: p.ID,
           label: `${personName(p.VORNAME, p.NAME)} (${p.N_BEGEHUNGEN})`,
@@ -43,18 +45,19 @@ function BegehungenFilters({ initial, onApply }: { initial: BegehungenFilter; on
         onChange={(person) => setFilter((f) => ({ ...f, person }))}
       />
       <SelectField
-        label="Jahr"
-        allLabel="Alle Jahre"
+        label={t('filter.jahr')}
+        allLabel={t('filter.allJahre')}
         options={YEAR_OPTIONS}
         value={filter.jahr}
         onChange={(jahr) => setFilter((f) => ({ ...f, jahr }))}
       />
-      <PrimaryButton onPress={() => onApply(filter)}>Filtern</PrimaryButton>
+      <PrimaryButton onPress={() => onApply(filter)}>{t('filter.apply')}</PrimaryButton>
     </FilterBar>
   )
 }
 
 export function BegehungenView() {
+  const { t } = useI18n()
   const search = begehungenRoute.useSearch()
   const navigate = useNavigate({ from: begehungenRoute.fullPath })
   const panel = usePanelParam('beg')
@@ -78,29 +81,29 @@ export function BegehungenView() {
         {(data) => (
           <>
             <DataTable<BegehungListItem>
-              label="Begehungen"
+              label={t('begehungen.table')}
               rows={data.items}
               rowKey={(b) => b.ID}
               onRowClick={(b) => panel.open(b.ID)}
               columns={[
-                { header: 'Datum', cell: (b) => orDash(b.DATUM), className: 'nowrap' },
-                { header: 'Gebiet', cell: (b) => orDash(b.GEBIET), className: 'text-dim' },
-                { header: 'Gipfel', cell: (b) => orDash(b.GIPFEL) },
-                { header: 'Weg', cell: (b) => <strong>{orDash(b.WEG)}</strong> },
-                { header: 'Grad', cell: (b) => <Grade grdx={b.GRDX} text={b.GRAD_TEXT} /> },
+                { header: t('col.datum'), cell: (b) => orDash(b.DATUM), className: 'nowrap' },
+                { header: t('col.gebiet'), cell: (b) => orDash(b.GEBIET), className: 'text-dim' },
+                { header: t('col.gipfel'), cell: (b) => orDash(b.GIPFEL) },
+                { header: t('col.weg'), cell: (b) => <strong>{orDash(b.WEG)}</strong> },
+                { header: t('col.grad'), cell: (b) => <Grade grdx={b.GRDX} text={b.GRAD_TEXT} /> },
                 {
-                  header: 'Stil',
+                  header: t('col.stil'),
                   cell: (b) =>
                     b.STIL || b.VERSUCH ? (
                       <>
                         {b.STIL ? <span className="tag">{b.STIL}</span> : null}
-                        {b.VERSUCH ? <span className="tag">Versuch</span> : null}
+                        {b.VERSUCH ? <span className="tag">{t('begehung.attempt')}</span> : null}
                       </>
                     ) : (
                       '–'
                     ),
                 },
-                { header: 'Partner', cell: (b) => orDash(b.PARTNER) },
+                { header: t('col.partner'), cell: (b) => orDash(b.PARTNER) },
               ]}
             />
             <Paginator

@@ -99,4 +99,36 @@ describe('Gebiete & Gipfel view', () => {
     expect(screen.getByRole('searchbox', { name: 'Suche' })).toHaveValue('schramm')
     expect(screen.getByRole('button', { name: /Region/ })).toHaveTextContent('Sächsische Schweiz')
   })
+
+  it('shows areas, summits and summit detail in English, keeping database content', async () => {
+    api()
+    const user = userEvent.setup()
+    renderApp('/gebiete', { lang: 'en' })
+    const card = (await screen.findByText('Schrammsteine')).closest('button')!
+    expect(card).toHaveTextContent('Sächsische Schweiz · 80 summits · 1,500 routes')
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Area or summit…')
+    expect(screen.getByRole('button', { name: /Region/ })).toHaveTextContent('All regions')
+
+    await user.click(card)
+    expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Areas')
+    const table = await screen.findByRole('table', { name: 'Summits' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Summit', 'Type', 'Routes', 'Ascents'])
+    const row = within(table).getByText('Schrammtorwächter').closest('tr')!
+    expect(within(row).getByText('Gipfel')).toHaveClass('tag')
+
+    await user.click(row)
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByText('Alter Weg')
+    expect(dialog).toHaveTextContent('Height 410 m')
+    expect(dialog).toHaveTextContent('Routes (2)')
+    expect(within(dialog).getByRole('table', { name: 'Routes of the summit' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Note' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Aussichtsreich')
+  })
+
+  it('shows an English empty state', async () => {
+    api()
+    renderApp('/gebiete?q=gibtsnicht', { lang: 'en' })
+    expect(await screen.findByText('No areas found.')).toBeInTheDocument()
+  })
 })

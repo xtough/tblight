@@ -48,6 +48,35 @@
   color: #fff;
 }
 
+.langSwitch {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.langButton {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.langButton[data-hovered] {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.langButton[data-selected] {
+  background: var(--surface2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .main {
   max-width: 1400px;
   margin: 0 auto;

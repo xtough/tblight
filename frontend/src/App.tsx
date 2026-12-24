@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import { useState } from 'react'
-import { I18nProvider } from 'react-aria-components'
+import type { Lang } from './i18n/lang.ts'
+import { LocaleProvider } from './i18n/LocaleProvider.tsx'
 import { createAppRouter } from './router.tsx'
 
 export function createQueryClient() {
@@ -12,13 +13,13 @@ export function createQueryClient() {
   })
 }
 
-export function App({ queryClient, history }: { queryClient: QueryClient; history?: RouterHistory }) {
+export function App({ queryClient, history, lang }: { queryClient: QueryClient; history?: RouterHistory; lang?: Lang }) {
   const [router] = useState(() => createAppRouter(queryClient, history))
   return (
-    <I18nProvider locale="de-DE">
+    <LocaleProvider initialLang={lang}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
-    </I18nProvider>
+    </LocaleProvider>
   )
 }

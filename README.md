@@ -55,6 +55,8 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
 - Run `py app.py` to start the local server (API and web UI)
 - Open your browser on <http://localhost:8000>
 
+The web UI starts in your browser's language if it is German or English, and in German otherwise. Switch the language with the *DE | EN* buttons at the right of the header; the choice is remembered in this browser.
+
 A prebuilt package that doesn't need Node.js is planned (see issue #9). Until then, the web UI is built locally from source by the setup script.
 
 ### Migration Promotion

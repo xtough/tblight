@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The web UI is available in German and English. It starts in the browser's language (German if the browser prefers neither) and has a *DE | EN* switch in the header that changes the language instantly and is remembered for later visits. Names, tags, grades and other logbook data are shown as stored in either language.
 - The app now knows whose logbook the database is: the person linked to TB6's database user record (`NUTZER`). The new endpoint `/api/owner` returns that person.
 - Route details mark ascents that aren't the owner's (for example historical first ascents) as *fremd*. Clicking any ascent there opens its details.
 - The ascent list tags the owner's attempts with *Versuch*, and the person filter shows how many successful ascents each person shares with the owner.
@@ -27,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Numbers follow the UI language: `3.279` in German, `3,279` in English. The statistics summary now groups digits too, and area cards say *1 Weg* instead of *1 Wege*.
 - Statistics only count the owner's successful ascents, as TB6 does: historical first ascents by other people and the owner's attempts are left out. The first year is no longer 1886, and the owner no longer appears as their own top rope partner.
 - The ascent list only shows the owner's ascents, including attempts. Ascent counts on summits, routes and persons only count the owner's successful ascents. Databases without a `NUTZER` record behave as before.
 - **BREAKING:** setup now requires **Node.js 24 LTS or newer**. `scripts/setup_env.ps1` / `scripts/setup_env.sh` check the Node.js version, install the frontend dependencies from the lockfile and build the web UI. `py app.py` stops with instructions when the UI build is missing.

@@ -95,4 +95,34 @@ describe('Begehungen view', () => {
     expect(within(second).getByText('Riki')).toHaveClass('tag')
     expect(second).toHaveTextContent('Nachstieg')
   })
+
+  it('shows filters, attempt marker and rope team in English, keeping database content', async () => {
+    api()
+    const user = userEvent.setup()
+    renderApp('/begehungen', { lang: 'en' })
+    const table = await screen.findByRole('table', { name: 'Ascents' })
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Date',
+      'Area',
+      'Summit',
+      'Route',
+      'Grade',
+      'Style',
+      'Partners',
+    ])
+    const attempt = within(table).getByText('Westkante').closest('tr')!
+    expect(within(attempt).getByText('Attempt')).toHaveClass('tag')
+    expect(screen.getByRole('button', { name: /Person$/ })).toHaveTextContent('All people')
+    expect(screen.getByRole('button', { name: /Year$/ })).toHaveTextContent('All years')
+    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+
+    await user.click(within(table).getByText('Alter Weg'))
+    const dialog = await screen.findByRole('dialog')
+    const team = await within(dialog).findByRole('table', { name: 'Rope team' })
+    expect(within(team).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Person', 'Role', 'Style', 'Grade'])
+    expect(within(team).getByText('Max Muster', { exact: false }).closest('tr')).toHaveTextContent('Vorstieg')
+    expect(within(dialog).getByRole('heading', { name: 'Note' })).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Schönes Wetter')
+    expect(dialog).toHaveTextContent('Region')
+  })
 })

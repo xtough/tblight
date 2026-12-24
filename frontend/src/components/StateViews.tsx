@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { Button } from 'react-aria-components'
 import { ApiError } from '../api/client.ts'
+import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './StateViews.module.css'
 
-export function Loading({ label = 'Lade…' }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const { t } = useI18n()
   return (
-    <output className={styles.loading}>{label}</output>
+    <output className={styles.loading}>{label ?? t('state.loading')}</output>
   )
 }
 
@@ -13,21 +15,23 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className={styles.empty}>{children}</div>
 }
 
-function describe(error: unknown): string {
+/** UI-language description of a failed request; backend details are kept verbatim. */
+function describe(error: unknown, t: I18n['t']): string {
   if (error instanceof ApiError) {
     const detail = typeof error.detail === 'string' && error.detail ? `: ${error.detail}` : ''
-    return `Serverfehler ${error.status}${detail}`
+    return `${t('state.serverError', { status: error.status })}${detail}`
   }
-  if (error instanceof Error && error.message) return `Verbindungsfehler: ${error.message}`
-  return 'Unbekannter Fehler'
+  if (error instanceof Error && error.message) return t('state.networkError', { message: error.message })
+  return t('state.unknownError')
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useI18n()
   return (
     <div className={styles.error} role="alert">
-      <p>Daten konnten nicht geladen werden ({describe(error)}).</p>
+      <p>{t('state.loadFailed', { reason: describe(error, t) })}</p>
       <Button className={styles.retry} onPress={onRetry}>
-        Erneut versuchen
+        {t('state.retry')}
       </Button>
     </div>
   )

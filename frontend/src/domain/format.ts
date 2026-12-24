@@ -1,3 +1,5 @@
+import type { MessageKey } from '../i18n/de.ts'
+
 export const DASH = '–'
 
 export function orDash(value: string | number | null | undefined): string {
@@ -13,19 +15,20 @@ export function gradeLabel(grdx: number | null | undefined, text: string | null 
   return null
 }
 
-const QUALITY_LABELS: Record<string, string> = {
-  '-2': '★☆☆☆ sehr schlecht',
-  '-1': '★★☆☆ schlecht',
-  '0': '★★★☆ mittel',
-  '1': '★★★☆ gut',
-  '2': '★★★★ sehr gut',
-  '3': '✦ herausragend',
+const QUALITY: Record<string, [stars: string, key: MessageKey]> = {
+  '-2': ['★☆☆☆', 'quality.veryPoor'],
+  '-1': ['★★☆☆', 'quality.poor'],
+  '0': ['★★★☆', 'quality.average'],
+  '1': ['★★★☆', 'quality.good'],
+  '2': ['★★★★', 'quality.veryGood'],
+  '3': ['✦', 'quality.outstanding'],
 }
 
-/** Route quality (WEGE.QW) label; unknown values are shown as-is. */
-export function qualityLabel(qw: number | null | undefined): string {
+/** Route quality (WEGE.QW) label in the UI language; unknown values are shown as-is. */
+export function qualityLabel(qw: number | null | undefined, t: (key: MessageKey) => string): string {
   if (qw === null || qw === undefined) return DASH
-  return QUALITY_LABELS[String(qw)] ?? String(qw)
+  const known = QUALITY[String(qw)]
+  return known ? `${known[0]} ${t(known[1])}` : String(qw)
 }
 
 /** Split a comma-separated tag list (as returned by GROUP_CONCAT) into trimmed, non-empty tags. */
@@ -50,6 +53,7 @@ export function yearOf(datum: string | null | undefined): string {
   return datum.slice(0, 4)
 }
 
-export function formatCount(n: number): string {
-  return n.toLocaleString('de-DE')
+/** Count with the digit grouping of the given BCP 47 locale. */
+export function formatCount(n: number, locale: string): string {
+  return n.toLocaleString(locale)
 }
