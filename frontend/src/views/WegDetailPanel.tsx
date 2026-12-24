@@ -7,16 +7,18 @@ import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.
 import { Grade, Tag } from '../components/Badges.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { orDash, qualityLabel } from '../domain/format.ts'
+import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 
-function ratingItems(weg: WegDetail): [string, ReactNode][] {
+function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [['Grad', <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
   if (weg.GRAD_OU_TEXT) items.push(['Onsight', <Grade key="ou" grdx={weg.GRDXOU} text={weg.GRAD_OU_TEXT} />])
   if (weg.GRAD_RP_TEXT) items.push(['Rotpunkt', <Grade key="rp" grdx={weg.GRDXRP} text={weg.GRAD_RP_TEXT} />])
-  items.push(['Qualität', qualityLabel(weg.QW)])
+  items.push(['Qualität', qualityLabel(weg.QW, t)])
   return items
 }
 
 export function WegDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
+  const { t } = useI18n()
   const query = useWegDetail(id)
   const navigate = useNavigate()
   const w = query.data
@@ -35,7 +37,7 @@ export function WegDetailPanel({ id, onClose }: { id: number; onClose: () => voi
           ) : (
             <>
               <DetailSection title="Bewertung">
-                <KeyValue items={ratingItems(weg)} />
+                <KeyValue items={ratingItems(weg, t)} />
               </DetailSection>
 
               <DetailSection title="Charakter">

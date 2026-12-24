@@ -21,6 +21,13 @@ export const de = {
   'pager.prev': 'Vorherige Seite',
   'pager.next': 'Nächste Seite',
   'panel.close': 'Schließen',
+
+  'quality.veryPoor': 'sehr schlecht',
+  'quality.poor': 'schlecht',
+  'quality.average': 'mittel',
+  'quality.good': 'gut',
+  'quality.veryGood': 'sehr gut',
+  'quality.outstanding': 'herausragend',
 } as const
 
 export type MessageKey = keyof typeof de

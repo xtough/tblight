@@ -93,11 +93,11 @@ describe('shared components in English', () => {
   })
 
   it('localizes the paginator', () => {
-    renderEn(<Paginator total={120} page={2} pageSize={50} onPage={() => {}} />)
+    renderEn(<Paginator total={1200} page={2} pageSize={50} onPage={() => {}} />)
     expect(screen.getByRole('navigation', { name: 'Pages' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled()
-    expect(screen.getByText('120 entries')).toBeInTheDocument()
+    expect(screen.getByText('1,200 entries')).toBeInTheDocument()
   })
 
   it('shows the not-found page in English', async () => {

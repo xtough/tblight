@@ -12,14 +12,14 @@ interface PaginatorProps {
 }
 
 export function Paginator({ total, page, pageSize, onPage }: PaginatorProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const pages = pageCount(total, pageSize)
   if (pages <= 1) return null
   const current = clampPage(page, pages)
 
   return (
     <nav className={styles.pagination} aria-label={t('pager.label')}>
-      <span>{t('pager.total', { count: formatCount(total) })}</span>
+      <span>{t('pager.total', { count: formatCount(total, locale) })}</span>
       <Button className={styles.btn} isDisabled={current === 1} onPress={() => onPage(current - 1)} aria-label={t('pager.prev')}>
         ‹
       </Button>

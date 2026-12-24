@@ -23,4 +23,11 @@ export const en: Record<MessageKey, string> = {
   'pager.prev': 'Previous page',
   'pager.next': 'Next page',
   'panel.close': 'Close',
+
+  'quality.veryPoor': 'very poor',
+  'quality.poor': 'poor',
+  'quality.average': 'average',
+  'quality.good': 'good',
+  'quality.veryGood': 'very good',
+  'quality.outstanding': 'outstanding',
 }

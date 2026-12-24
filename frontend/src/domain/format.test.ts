@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { MessageKey } from '../i18n/de.ts'
+import { translate } from '../i18n/lang.ts'
 import { DASH, formatCount, gradeLabel, orDash, personName, qualityLabel, splitTags, yearOf } from './format.ts'
+
+const de = (key: MessageKey) => translate('de', key)
+const en = (key: MessageKey) => translate('en', key)
 
 describe('orDash', () => {
   it.each([null, undefined, '', '   '])('returns a dash for %j', (value) => {
@@ -27,15 +32,17 @@ describe('gradeLabel', () => {
 })
 
 describe('qualityLabel', () => {
-  it('maps known values', () => {
-    expect(qualityLabel(2)).toBe('★★★★ sehr gut')
-    expect(qualityLabel(-2)).toBe('★☆☆☆ sehr schlecht')
-    expect(qualityLabel(0)).toBe('★★★☆ mittel')
+  it('maps known values in the UI language', () => {
+    expect(qualityLabel(2, de)).toBe('★★★★ sehr gut')
+    expect(qualityLabel(-2, de)).toBe('★☆☆☆ sehr schlecht')
+    expect(qualityLabel(0, de)).toBe('★★★☆ mittel')
+    expect(qualityLabel(2, en)).toBe('★★★★ very good')
+    expect(qualityLabel(3, en)).toBe('✦ outstanding')
   })
   it('shows unknown values as-is and null as a dash', () => {
-    expect(qualityLabel(7)).toBe('7')
-    expect(qualityLabel(null)).toBe(DASH)
-    expect(qualityLabel(undefined)).toBe(DASH)
+    expect(qualityLabel(7, en)).toBe('7')
+    expect(qualityLabel(null, en)).toBe(DASH)
+    expect(qualityLabel(undefined, de)).toBe(DASH)
   })
 })
 
@@ -72,7 +79,10 @@ describe('yearOf', () => {
 })
 
 describe('formatCount', () => {
-  it('uses German digit grouping', () => {
-    expect(formatCount(16261)).toBe('16.261')
+  it('uses the digit grouping of the locale', () => {
+    expect(formatCount(16261, 'de-DE')).toBe('16.261')
+    expect(formatCount(2769, 'de-DE')).toBe('2.769')
+    expect(formatCount(2769, 'en-US')).toBe('2,769')
+    expect(formatCount(42, 'en-US')).toBe('42')
   })
 })
