@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Area search placeholder in the *Gebiete & Gipfel* view now reads *Gebiet…* / *Area…* to match its area-name-only search behavior (#15).
 - Route details now return and display the Saxon *ohne Unterstützung* (`o.U.`, `GRAD_OU_TEXT`) and *Rotpunkt* (`RP`, `GRAD_RP_TEXT`) grades from `/api/wege/{id}`, and fix the misleading "Onsight" label to *Ohne Unterstützung (o.U.)* / *Without support (o.U.)* (#17).
 - Route quality (`WEGE.QW`) now uses TB6's distinct monotonic `Q` scale (`--`, `-`, `~`, `★`, `★★`, `★★★`) instead of showing three stars for both `0` and `1` (#16).
 
