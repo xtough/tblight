@@ -5,9 +5,12 @@ TB6.sqlite.previous
 tb_strings.txt
 TB Sicherung*
 *.fbk
-*.txt
-!requirements.txt
-!requirements-dev.txt
+/debug*.txt
+/gbak_*.txt
+/migrate_*.txt
+/probe.txt
+/startup_*.txt
+/tables_out.txt
 validation_reports/
 .claude
 .vscode
