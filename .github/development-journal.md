@@ -32,6 +32,7 @@
 - **UI localization with typed catalogs, no i18n library** (add-ui-i18n): `de.ts` is the source catalog, `en.ts` is typed `Record<MessageKey, string>`, so `tsc` fails on missing or extra keys. Both are bundled (a few kB). i18next, react-intl and Lingui were rejected as more runtime or tooling than two languages need; the dotted keys keep a later migration mechanical.
 - **Only UI text is translated.** Database table/column names and contents (names, tags, grades, styles, roles such as *Vorstieg*) and backend error details stay as stored. URLs, including German route paths like `/wege`, stay language-independent.
 - **Language = browser preference, not URL state**: remembered choice in `localStorage` (`tb.lang`), else first supported `navigator.languages` entry, else German (the original TB6 audience). Shared links show the recipient's language.
+- **`.gitignore` names the local dumps explicitly** (issue #18): root-anchored patterns for the ad-hoc `.txt` redirects (`debug*`, `gbak_*`, `migrate_*`, `startup_*`, `probe`, `tables_out`, `tb_strings`) instead of a blanket `*.txt` with `!` exceptions, so new tracked text files aren't silently ignored. A new kind of dump needs its own pattern.
 - **Language switch is `DE | EN` text, not flags**: Windows doesn't render flag emoji, and flags denote countries, not languages. It's a React Aria `ToggleButtonGroup` (exposed as a radio group) in the header; modal detail panels intentionally have none.
 
 ## Localization
@@ -72,7 +73,3 @@ Legacy quirks kept on purpose (1:1 port), now tracked as issues:
 - [#15](https://github.com/xtough/tblight/issues/15): the area search placeholder says "Gebiet oder Gipfel…" but only area names are searched. Fix either the label or the search.
 - [#16](https://github.com/xtough/tblight/issues/16): route quality `0` (*mittel*) and `1` (*gut*) both show three stars. Needs TB6's real `QW` scale first.
 - [#17](https://github.com/xtough/tblight/issues/17): the route detail never shows onsight/redpoint grades, because `/api/wege/{id}` doesn't join the grade texts `GRAD_OU_TEXT` / `GRAD_RP_TEXT` (the list endpoint does). Backend-only fix.
-
-Other follow-ups:
-
-- [#18](https://github.com/xtough/tblight/issues/18): `.gitignore` ignores all `*.txt` with exceptions for the requirements files, so new text files are silently ignored. Replace it with explicit patterns.
