@@ -42,13 +42,18 @@ the UI SHALL use German.
 - **THEN** the UI is shown in English
 
 ### Requirement: Language can be switched at runtime
-The UI SHALL offer a language switch in the header, visible in every view, with one text
-button per language. Selecting a language SHALL change all UI text immediately without a
-page reload and without changing the URL, filters, pagination, or open detail panel.
+The UI SHALL offer a language switch in the header of the main screen, visible in every
+view, with one text button per language. Selecting a language SHALL change all UI text
+immediately without a page reload and without changing the URL, filters, or pagination.
+The language then applies to all further navigation. Modal dialogs do not offer a switch.
 
-#### Scenario: Switch while a detail panel is open
-- **WHEN** a user on a filtered route list with an open route detail panel selects English in the language switch
-- **THEN** the UI text changes to English, the URL is unchanged, and the same filters, page, and detail panel remain shown
+#### Scenario: Switch on a filtered, paginated list
+- **WHEN** a user on page 3 of a route list filtered by area selects English in the language switch
+- **THEN** the UI text changes to English, the URL is unchanged, and the same filters and page remain shown
+
+#### Scenario: Language applies to further navigation
+- **WHEN** a user selects English and then navigates to another view and opens a detail dialog
+- **THEN** the other view and the dialog are shown in English
 
 #### Scenario: Active language is indicated
 - **WHEN** the UI is shown in German

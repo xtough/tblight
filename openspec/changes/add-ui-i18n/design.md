@@ -104,9 +104,11 @@ only changes through the switch. This avoids the UI changing language under the 
 ### D5: Language switch as text buttons, not flags
 
 A `ToggleButtonGroup` with `selectionMode="single"` and `disallowEmptySelection` in the
-header, containing `DE` and `EN` toggle buttons. Each button carries `lang` and an
+header, containing `DE` and `EN` toggle buttons. React Aria exposes it as a radio group,
+so the active language is announced as checked. Each button carries `lang` and an
 accessible name in its own language ("Deutsch", "English"); the group has a translated
-accessible name.
+accessible name. Detail panels are modal, so the switch is only reachable on the main
+screen; this is intended.
 
 Flags were rejected: Windows does not render flag emoji (shows letter pairs instead),
 SVG flags would need bundling, and flags denote countries, not languages (German is spoken
