@@ -41,7 +41,9 @@ describe('Gebiete & Gipfel view', () => {
     await user.click(await screen.findByRole('option', { name: 'Sächsische Schweiz' }))
     await waitFor(() => expect(cardNames()).toEqual(['Schrammsteine', 'Rathen']))
 
-    await user.type(screen.getByRole('searchbox', { name: 'Suche' }), 'rat')
+    const search = screen.getByRole('searchbox', { name: 'Suche' })
+    expect(search).toHaveAttribute('placeholder', 'Gebiet…')
+    await user.type(search, 'rat')
     await waitFor(() => expect(cardNames()).toEqual(['Rathen']))
     expect(currentUrl(history)).toBe('/gebiete?region=1&q=rat')
   })
@@ -106,7 +108,7 @@ describe('Gebiete & Gipfel view', () => {
     renderApp('/gebiete', { lang: 'en' })
     const card = (await screen.findByText('Schrammsteine')).closest('button')!
     expect(card).toHaveTextContent('Sächsische Schweiz · 80 summits · 1,500 routes')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Area or summit…')
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Area…')
     expect(screen.getByRole('button', { name: /Region/ })).toHaveTextContent('All regions')
 
     await user.click(card)
