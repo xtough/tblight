@@ -1,5 +1,7 @@
 import { Link, Outlet } from '@tanstack/react-router'
+import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import type { MessageKey } from '../i18n/de.ts'
+import { isLang, type Lang } from '../i18n/lang.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './Layout.module.css'
 
@@ -9,6 +11,35 @@ const TABS: readonly { to: '/gebiete' | '/wege' | '/begehungen' | '/statistik'; 
   { to: '/begehungen', label: 'nav.begehungen' },
   { to: '/statistik', label: 'nav.statistik' },
 ]
+
+// Language names are endonyms, so they are the same in every UI language.
+const LANGUAGES: readonly { id: Lang; short: string; name: string }[] = [
+  { id: 'de', short: 'DE', name: 'Deutsch' },
+  { id: 'en', short: 'EN', name: 'English' },
+]
+
+export function LanguageSwitch() {
+  const { lang, setLang, t } = useI18n()
+  return (
+    <ToggleButtonGroup
+      className={styles.langSwitch}
+      aria-label={t('lang.label')}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[lang]}
+      onSelectionChange={(keys) => {
+        const [next] = keys
+        if (isLang(next)) setLang(next)
+      }}
+    >
+      {LANGUAGES.map((l) => (
+        <ToggleButton key={l.id} id={l.id} lang={l.id} aria-label={l.name} className={styles.langButton}>
+          {l.short}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  )
+}
 
 export function NavTabs() {
   const { t } = useI18n()
@@ -32,6 +63,7 @@ export function Layout() {
           Tourenbuch 6 <span>{t('app.subtitle')}</span>
         </h1>
         <NavTabs />
+        <LanguageSwitch />
       </header>
       <main className={styles.main}>
         <Outlet />

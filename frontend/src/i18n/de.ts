@@ -1,6 +1,7 @@
 /** German UI messages: the source catalog. Every other language must provide the same keys. */
 export const de = {
   'app.subtitle': 'Klettertagebuch',
+  'lang.label': 'Sprache',
   'nav.label': 'Hauptnavigation',
   'nav.gebiete': 'Gebiete & Gipfel',
   'nav.wege': 'Wege',
