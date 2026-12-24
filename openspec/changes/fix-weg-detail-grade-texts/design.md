@@ -2,11 +2,13 @@
 
 ## Context
 
-See `proposal.md` for motivation and issue #17 context.
+See `proposal.md` for motivation (issues #17, #16, and the hierarchical `Wege` browsing extension).
 
-### Tourenbuch VI grading model (verified against `TB6.sqlite`)
+### Tourenbuch VI domain facts (verified against `TB6.sqlite`)
 
-Each row in `WEGE` stores up to three difficulty indices in the **Saxon climbing scale**, all referencing `GRADE(GRDX, GRD, GRDR)`:
+#### 1. Saxon three-grade model + original grade (`WEGE` / `GRADE` / `SKALEN`)
+
+Each `WEGE` row stores up to three difficulty indices in the **Saxon climbing scale**, referencing `GRADE(GRDX, GRD, GRDR)`:
 
 | Column | Style (`BEGSTIL`) | Meaning | `TB6.sqlite` non-zero rows |
 |---|---|---|---|
@@ -16,84 +18,116 @@ Each row in `WEGE` stores up to three difficulty indices in the **Saxon climbing
 
 Example in Saxon guidebook notation (`WEGE.GRAD`): `IXa (IXb) RP IXc` → `GRDX = IXa` (*a.f.*), `GRDXOU = IXb` (*o.U.*), `GRDXRP = IXc` (*RP*).
 
-Additionally, routes outside (or converted to) the Saxon scale carry an **original grade** text column:
+Routes in non-Saxon (or converted) areas also carry an **original grade**:
+- `WEGE.GRDO` (`TEXT`, non-empty on 1,554 rows): grade as published in the area's scale (e.g. `'5+'`, `'6b+'`, `'5.10a'`).
+- `GEBIETE.SKALA` (`INTEGER`, nullable, no FK in Firebird/TB6) → `SKALEN(ID, SKALA, AKZ)`.
+- Edge cases in `TB6.sqlite`:
+  - `GRADE` contains row `(0, NULL, NULL)`; unset `GRDXOU`/`GRDXRP` appear as both `NULL` and `0`.
+  - 107 routes with non-empty `GRDO` have `GEBIETE.SKALA IS NULL`; 39 belong to `SKALEN.ID = 11` (`SKALA = NULL, AKZ = NULL`).
+  - `SKALEN.ID = 13` (`'norwegisch'`) has `AKZ = NULL`.
 
-- `WEGE.GRDO` (`TEXT`, non-empty on 1,554 rows): the grade as published in the area's local scale (e.g. `'5+'`, `'6b+'`, `'5.10a'`, `'VIIa (IXa)'`).
-- `GEBIETE.SKALA` (`INTEGER`, nullable, no FK in Firebird/TB6) → `SKALEN(ID, SKALA, AKZ)` (e.g. `(3, 'französisch', 'franz.')`, `(4, 'UIAA', 'UIAA')`, `(5, 'US (Yosemite Decimal System)', 'US (YDS)')`, `(13, 'norwegisch', NULL)`).
+#### 2. Route quality (`WEGE.QW` / table `Q`)
 
-Real-data edge cases observed in `TB6.sqlite`:
-1. **`0` as an unset sentinel**: `GRADE` contains row `(0, NULL, NULL)`. Thousands of `WEGE` rows store `GRDXOU = 0` or `GRDXRP = 0` instead of `NULL`.
-2. **Missing or unnamed scales**: 107 routes with non-empty `GRDO` belong to areas where `GEBIETE.SKALA IS NULL`, and 39 belong to `SKALEN.ID = 11` where both `SKALEN.SKALA` and `SKALEN.AKZ` are `NULL`.
-3. **Missing `AKZ`**: `SKALEN.ID = 13` (`'norwegisch'`) has `AKZ = NULL`.
+Table `Q` in `TB6.sqlite` defines TB6's canonical quality scale (`ID`, `Q`, `TT_TEXT`, `W_HINT`):
+
+| `QW` | `Q.Q` | UI symbol | `Q.TT_TEXT` (DE) | EN | `WEGE` count |
+|---:|---|---|---|---|---:|
+| `-2` | `--` | `--` | `sehr schlecht` | `very poor` | 7 |
+| `-1` | `-` | `-` | `schlecht` | `poor` | 82 |
+| `0` | `~` | `~` | `normal` | `average` | 23 |
+| `1` | `*` | `★` | `gut` | `good` | 1,075 |
+| `2` | `**` | `★★` | `sehr gut` | `very good` | 478 |
+| `3` | `***` | `★★★` | `herausragend` | `outstanding` | 240 |
+| `NULL` | — | `–` | — | — | 14,356 |
+
+#### 3. Geographic hierarchy (`ER_diagram.md` & `TB6.sqlite`)
+
+`LAND` (191 rows total; **13** have regions) → `REGIONEN` (45; max 11/country; 0 `LAND_ID IS NULL`) → `GEBIETE` (231; max 18/region; 0 `REGION_ID IS NULL`) → optional `GIPFELGRUPPEN` (75 groups across 21 areas covering 438 of 4,710 summits; ~91% of summits have `GRUPPE_ID IS NULL`, and areas like Rathen have both 14 groups / 100 grouped summits AND 48 ungrouped summits) → `GIPFEL` (4,710; max 261/area, max 35/group) → `WEGE` (16,261; max 103/summit).
 
 ### Constraints
 
-- `TB6.sqlite` remains the sole contract between migration and application; no schema or migration changes.
-- Per the project's localization decision (`.github/development-journal.md`), only UI chrome/labels are translated; database contents — including `SKALEN.SKALA` / `SKALEN.AKZ` and `WEGE.GRDO` — are displayed as stored.
+- `TB6.sqlite` remains the sole contract between migration and app; no schema or migration changes.
+- Only UI labels/chrome are translated; database values (`LAND`, `REGION`, `GEBIET`, `GRUPPE`, `GIPFEL`, `SKALA`, `GRDO`) stay as stored.
+- Use existing libraries (`react-aria-components` 1.23.0 `Tree` / `ToggleButtonGroup`, TanStack Query, TanStack Router) instead of building custom accessibility widgets.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Return `GRAD_OU_TEXT`, `GRAD_RP_TEXT`, `SKALA`, and `SKALA_AKZ` (alongside existing `w.*` including `GRDO`) from `_fetch_weg_detail()` in `app.py`.
-- Display the three Saxon grades and optional original grade accurately in `WegDetailPanel` with semantically correct DE and EN labels.
-- Keep backend and frontend tests isolated from `TB6.sqlite` while mirroring the real `SKALEN` / `GEBIETE.SKALA` / `WEGE.GRDO` schema in `test_app_api.py`.
+- Resolve `GRAD_OU_TEXT`, `GRAD_RP_TEXT`, `SKALA`, and `SKALA_AKZ` in `_fetch_weg_detail()`.
+- Fix the mislabeled `o.U.` grade and render `GRDO` + scale in `WegDetailPanel`.
+- Fix the `QW` scale to match TB6's `Q` table (`--`, `-`, `~`, `★`, `★★`, `★★★`) and show quality in `Wege` list, `Wege` tree route rows, and `WegDetailPanel`.
+- Provide a lazy collapsible `Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Wege` tree in `/wege` alongside the paginated flat list (with a `Tree | List` toggle) and cascading `Land` / `Region` / `Gebiet` filters.
 
 **Non-Goals:**
-- Adding `GRDO` to `WegPayload` (`POST /api/wege`, `PUT /api/wege/{id}`) — `write-api` payload expansion is out of scope for this bug fix.
-- Displaying `WEGE.GRDSP` (jump grades, e.g. `2 / V`) or `WEGE.GRAD` preformatted string — separate concern.
-- Changing how `WegeView` or `GipfelDetailPanel` tables render the grade column (they continue showing the base grade).
-- Translating `SKALEN.SKALA` database values into English.
+- Adding `GRDO` to `WegPayload` (`POST`/`PUT /api/wege`) — write API payload expansion is out of scope.
+- Adding a `Gipfelgruppe` filter dropdown (user opted for optional grouping only in the tree).
+- Modifying `GebieteView` / `GipfelListView` (`/gebiete`) — scoped strictly to `Wege` and `WegDetailPanel`.
+- Displaying `WEGE.GRDSP` (jump grades) or translating `SKALEN.SKALA` database values.
 
 ## Decisions
 
-### 1. Resolve grade texts and area scale via `LEFT JOIN` in `_fetch_weg_detail()`
+### 1. Backend `_fetch_weg_detail()` joins
 
-Extend `_fetch_weg_detail()` in `app.py`:
+Add three `LEFT JOIN`s in `_fetch_weg_detail()`:
+- `LEFT JOIN SKALEN sk ON sk.ID = ge.SKALA` → `sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ`
+- `LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU` → `gou.GRDR as GRAD_OU_TEXT`
+- `LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP` → `grp.GRDR as GRAD_RP_TEXT`
 
-```sql
-SELECT w.*, g.GRDR as GRAD_TEXT,
-       gou.GRDR as GRAD_OU_TEXT,
-       grp.GRDR as GRAD_RP_TEXT,
-       gp.GIPFEL, gp.GPS_B, gp.GPS_L,
-       ge.GEBIET, ge.ID as GEBIET_ID,
-       sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ,
-       r.REGION
-FROM WEGE w
-JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-LEFT JOIN SKALEN sk ON sk.ID = ge.SKALA
-LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
-LEFT JOIN GRADE g ON g.GRDX = w.GRDX
-LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
-LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
-WHERE w.ID = ?
-```
+Because `GRADE(0)` has `GRDR = NULL`, both `NULL` and `0` indices resolve to `None` automatically. Selecting `w.*` already exposes `GRDO`. We do not read TB6's cached `WEGE.GRAD` string so writes via `POST`/`PUT /api/wege` always reflect live grade columns.
 
-- **Rationale**: Mirrors `GET /api/wege` for `gou`/`grp` and `app.py`'s lookup-column naming (`r.REGION`, `gs.GESTEIN`, `ge.GEBIET`). `WEGE` has no `SKALA` column, so `SKALA` does not collide with `w.*`. Because `GRADE(0)` has `GRDR = NULL`, `LEFT JOIN GRADE` naturally returns `None` for both `NULL` and `0` indices without extra `CASE` logic.
-- **Alternative considered**: Reading `WEGE.GRAD` (TB6's cached composite string) instead of joining `GRADE`. Rejected — consistent with the project's decision not to rely on TB6's trigger/UI-maintained denormalized caches, because `POST /api/wege` and `PUT /api/wege/{id}` write `GRDX`/`GRDXOU`/`GRDXRP` without computing `WEGE.GRAD`.
+### 2. Shared route filter helper + lookup endpoints + `GET /api/wege/tree`
 
-### 2. Separate rows and descriptive labels in `WegDetailPanel`
+- **`GET /api/laender`**: returns countries that have at least one `REGIONEN` row (`ID`, `LAND`, `NKZ`), ordered by `l.LAND` (13 rows instead of 191 UN entries).
+- **`GET /api/regionen`**: adds `r.LAND_ID` to the projection and optional `land_id: Optional[int] = None` filter.
+- **`GET /api/gebiete`**: adds `r.LAND_ID, l.LAND` to the projection (`LEFT JOIN LAND l ON l.ID = r.LAND_ID`) and optional `land_id: Optional[int] = None` filter.
+- **Shared `_weg_filter_sql(...)` helper**: builds the `FROM` joins (`WEGE w JOIN GIPFEL gp ... LEFT JOIN GEBIETE ge ... LEFT JOIN REGIONEN r ... LEFT JOIN LAND l ... LEFT JOIN GIPFELGRUPPEN gg ...`) and `WHERE` conditions for `land_id`, `region_id`, `gebiet_id`, `gruppe_id`, `gipfel_id`, `grdx_min`, `grdx_max`, and `search` (matching `w.WEG`, `w.NAME2`, `gp.GIPFEL`, `gg.GRUPPE`). Both `GET /api/wege` and `GET /api/wege/tree` reuse this helper so counts and filtering are guaranteed identical.
+- **`GET /api/wege`**: adds `land_id`, `region_id`, `gruppe_id` query params, returns `LAND_ID`, `LAND`, `REGION_ID`, `REGION`, `GRUPPE_ID`, `GRUPPE`, and orders by `l.LAND, r.REGION, ge.GEBIET, CASE WHEN gg.GRUPPE IS NULL THEN 1 ELSE 0 END, gg.GRUPPE, gp.GIPFEL, w.GRDX, w.WEG`.
+- **`GET /api/wege/tree`**: accepts all route filter params plus `level` and optional `parent_id: Optional[int] = None`:
+  - `level=land` (default): `{"level": "land", "items": [{"ID", "LAND", "N_WEGE"}, ...]}` (only `N_WEGE > 0`, ordered by `l.LAND`).
+  - `level=region` (requires `parent_id` = `land_id`): `{"level": "region", "items": [{"ID", "REGION", "N_WEGE"}, ...]}` (ordered by `r.REGION`).
+  - `level=gebiet` (requires `parent_id` = `region_id`): `{"level": "gebiet", "items": [{"ID", "GEBIET", "N_WEGE"}, ...]}` (ordered by `ge.GEBIET`).
+  - `level=gebiet_children` (requires `parent_id` = `gebiet_id`): `{"level": "gebiet_children", "gruppen": [{"ID", "GRUPPE", "N_GIPFEL", "N_WEGE"}, ...], "gipfel": [{"ID", "GIPFEL", "NAME2", "N_WEGE"}, ...]}` where `gipfel` contains only **ungrouped** summits (`gp.GRUPPE_ID IS NULL`) matching the filters, so areas with mixed grouped/ungrouped summits (e.g. Rathen) render cleanly without a fake "Ungrouped" bucket.
+  - `level=gruppe_gipfel` (requires `parent_id` = `gruppe_id`): `{"level": "gruppe_gipfel", "items": [{"ID", "GIPFEL", "NAME2", "N_WEGE"}, ...]}` (ordered by `gp.GIPFEL`).
+  - `level=wege` (requires `parent_id` = `gipfel_id`): `{"level": "wege", "items": [...]}` (matching routes of that summit with `ID, WEG, NAME2, GRDX, GRAD_TEXT, QW, CHARAKTER, SICHERUNG, N_BEGEHUNGEN`, ordered by `w.GRDX, w.WEG`).
+  - Invalid `level` or missing required `parent_id` returns HTTP `422`.
+  - **Rationale**: Every expand executes one small query (max 13 countries, 11 regions, 18 areas, 261 summits, 103 routes), keeping latency sub-10ms without transferring 16,261 rows.
+  - **Alternative considered**: Loading the full hierarchy skeleton in one giant JSON blob. Rejected — with 4,710 summits it would bloat initial load and still require re-fetching on every grade/search filter change.
 
-Keep separate key-value rows inside the `Bewertung` / `Rating` section of `WegDetailPanel.tsx`, omitting optional rows when absent:
+### 3. Frontend URL state, cascading filters, and `Tree | List` toggle
 
-| Field | i18n key | German | English | Shown when |
-|---|---|---|---|---|
-| `GRAD_TEXT` | `col.grad` | `Grad` | `Grade` | Always (`–` if unset) |
-| `GRAD_OU_TEXT` | `weg.withoutSupport` | `Ohne Unterstützung (o.U.)` | `Without support (o.U.)` | `weg.GRAD_OU_TEXT` is non-empty |
-| `GRAD_RP_TEXT` | `weg.redpoint` | `Rotpunkt` | `Redpoint` | `weg.GRAD_RP_TEXT` is non-empty |
-| `GRDO` + `SKALA` | `weg.originalGrade` | `Originalgrad` | `Original grade` | `weg.GRDO?.trim()` is non-empty |
+- Extend `WegeSearch` in `frontend/src/domain/search.ts`:
+  - Add `land?: number`, `region?: number`, `view?: 'tree' | 'list'`.
+  - `view` defaults to `'tree'` (omitted from URL when `'tree'`, encoded as `view=list` when flat list is chosen).
+  - **Backward compatibility for deep links**: `effectiveView = search.view ?? (search.page !== undefined ? 'list' : 'tree')`, so existing links like `/wege?gebiet=12&page=3` still open page 3 of the flat list. Switching to `'tree'` clears `page`.
+- **Cascading filters in `WegeFilters`**:
+  - `Land` (all countries from `/api/laender`), `Region` (filtered by selected `land` when set), `Gebiet` (filtered by selected `region`, or by `land` when only `land` is set).
+  - Changing `Land` clears `region` and `gebiet` if they don't belong to the new country; changing `Region` clears `gebiet` if it doesn't belong to the new region.
+  - View toggle uses React Aria's `ToggleButtonGroup` (same accessible radio-group pattern as the `DE | EN` language switcher in `Layout.tsx`), switching between `Baum` / `Tree` and `Liste` / `List`.
 
-- **Rationale**: Renaming `'weg.onsight'` → `'weg.withoutSupport'` eliminates the misleading key name from both catalogs (and `tsc` guarantees `de.ts` and `en.ts` stay in lockstep). Keeping the base label as plain `Grad` / `Grade` avoids clutter for routes without `o.U.`/`RP` variants (~78% of routes) while clearly distinguishing `o.U.` and `RP` when present.
-- **Alternative considered**: Rendering a single combined Saxon guidebook line like `VI (VIIIa) RP IXa`. Rejected by user preference — separate rows are easier to scan in a key-value detail panel, especially when paired with `Originalgrad`.
+### 4. Lazy collapsible tree with `react-aria-components` `Tree` + TanStack Query `useQueries`
 
-### 3. Formatting `GRDO` with area scale
+- Build `frontend/src/views/WegeTree.tsx` using `react-aria-components`'s built-in `Tree`, `TreeItem`, `TreeItemContent`, and `Button slot="chevron"` (keyboard navigation with arrow keys, ARIA `treegrid` semantics, `hasChildItems` for unloaded lazy branches).
+- **Node keys**: typed string keys `land:<id>`, `region:<id>`, `gebiet:<id>`, `gruppe:<id>`, `gipfel:<id>`, `weg:<id>`.
+- **Query placement**: Manage `expandedKeys: Set<Key>` in `WegeTree` and fetch children for all currently expanded keys via TanStack Query's `useQueries()` at the `WegeTree` component level (keyed by `['wege', 'tree', filters, level, parentId]`), then render the pure `<Tree>` / `<TreeItem>` tree from the query map.
+  - **Rationale**: React Aria's `CollectionBuilder` traverses `<TreeItem>` children statically and forbids custom hook-running wrapper components inside `<TreeItem>`. Lifting `useQueries()` above `<Tree>` avoids collection-builder issues, satisfies React Compiler rules, and caches every expanded branch in TanStack Query.
+- **Auto-expansion on geographic filter**: When `land`, `region`, or `gebiet` is set in the active filters, seed `expandedKeys` with the matching ancestor keys (`land:<id>`, `region:<id>`, `gebiet:<id>`) derived from the loaded lookup data so users immediately see the filtered branch contents without manual clicks.
+- **Route leaf rows**: Clicking or activating (`onAction`) a `weg:<id>` leaf opens `WegDetailPanel`. Each route leaf displays route name, `<Grade>`, compact quality symbol (`qualitySymbol(w.QW)` with full `qualityLabel` title/tooltip), character/protection tags, and owner ascent count.
 
-When `weg.GRDO?.trim()` is non-empty:
-- Resolve `scale = weg.SKALA?.trim() || weg.SKALA_AKZ?.trim() || null`.
-- Render `<Grade grdx={null} text={grdo} />` followed by ` ({scale})` when `scale` is non-null, or just `<Grade grdx={null} text={grdo} />` when `scale` is null (covering areas with `GEBIETE.SKALA IS NULL` or `SKALEN.ID = 11`).
-- **Rationale**: Reusing `<Grade>` gives visual consistency with the Saxon grade badges. Preferring `SKALA` over `SKALA_AKZ` avoids cryptic abbreviations (`franz.`) and works uniformly for scales without `AKZ` (`norwegisch`). Keeping `GRDO`, `SKALA`, and `SKALA_AKZ` optional on `WegDetail` in `frontend/src/api/types.ts` preserves compatibility with minimal test fixtures.
+### 5. Grade labels, original grade formatting, and TB6 quality scale
+
+- **`WegDetailPanel.tsx` (`ratingItems()`)**:
+  - `col.grad` (`Grad` / `Grade`) → `<Grade grdx={weg.GRDX} text={weg.GRAD_TEXT} />`
+  - `weg.withoutSupport` (`Ohne Unterstützung (o.U.)` / `Without support (o.U.)`, replacing `weg.onsight`) → `<Grade grdx={weg.GRDXOU} text={weg.GRAD_OU_TEXT} />` (when `GRAD_OU_TEXT` truthy)
+  - `weg.redpoint` (`Rotpunkt` / `Redpoint`) → `<Grade grdx={weg.GRDXRP} text={weg.GRAD_RP_TEXT} />` (when `GRAD_RP_TEXT` truthy)
+  - `weg.originalGrade` (`Originalgrad` / `Original grade`) → `<Grade grdx={null} text={grdo} />` plus ` ({scale})` when `scale = weg.SKALA?.trim() || weg.SKALA_AKZ?.trim()` is non-empty (when `GRDO?.trim()` non-empty)
+  - `weg.quality` (`Qualität` / `Quality`) → `qualityLabel(weg.QW, t)`
+- **`format.ts` (`QUALITY`)**:
+  - Map `-2: '--'`, `-1: '-'`, `0: '~'`, `1: '★'`, `2: '★★'`, `3: '★★★'`, updating German `quality.average` from `'mittel'` to `'normal'` (matching `Q.TT_TEXT`).
+  - Export `qualitySymbol(qw)` for compact table/tree cells (`–` when null/undefined, raw `String(qw)` for unknown integers) and `qualityLabel(qw, t)` (`"${symbol} ${t(key)}"`, e.g. `"★★ sehr gut"`, `"~ normal"`).
 
 ## Risks / Trade-offs
 
-- **Unconstrained/custom test DBs missing `SKALEN` table** → `test_app_api.py`'s `CONSTRAINED_SCHEMA` will add `SKALEN`, `GEBIETE.SKALA`, and `WEGE.GRDO` matching real `TB6.sqlite`. Real migrated `TB6.sqlite` databases always contain `SKALEN` (migrated verbatim from Firebird). `legacy_client` tests only query `/api/gipfel`, so adding `LEFT JOIN SKALEN` to `_fetch_weg_detail()` does not break them.
-- **Duplicate-looking grade when `GRDO` equals `GRAD_TEXT`** → Occurs on 35 of 16,261 rows in `TB6.sqlite` (e.g. a Bohemian or unscaled area where `GRDO` happens to match the Roman numeral). Showing `GRDO` unconditionally when non-empty is simpler and faithful to the stored data (e.g. `VIIIa (böhmisch)` still conveys that the Bohemian grade matches the Saxon grade).
+- **Route ordering in FastAPI (`/api/wege/tree` vs `/api/wege/{weg_id}`)** → FastAPI evaluates routes in registration order, and `weg_id: int` would otherwise attempt to parse `"tree"` as an integer if registered first. **Mitigation**: register `@app.get("/api/wege/tree")` *before* `@app.get("/api/wege/{weg_id}")` in `app.py` and test it in `test_app_api.py`.
+- **`test_app_api.py` `CONSTRAINED_SCHEMA` drift** → Currently lacks `SKALEN`, `GIPFELGRUPPEN`, `LAND.NKZ`, `GEBIETE.SKALA`, `GIPFEL.GRUPPE_ID`, and `WEGE.GRDO`. **Mitigation**: update `CONSTRAINED_SCHEMA` and `SEED_SQL` to match real `TB6.sqlite` DDL (keeping `legacy_client` untouched since its tests only hit `/api/gipfel`).
+- **Existing `WegeView.test.tsx` defaults** → Tests rendering `/wege` directly previously expected the flat table immediately. **Mitigation**: update `WegeView.test.tsx` to cover both the default tree view (lazy expand through `Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Weg` + opening route detail) and the flat list view (`/wege?view=list`, pagination, reload restore with `/wege?gebiet=12&grdmin=5&grdmax=9&page=3`, and quality column).
+- **Large areas (e.g. Elbtal: 261 summits)** → Expanding one area renders up to 261 `TreeItem` nodes, which is lightweight in React 19 and avoids pagination complexity inside the tree.
