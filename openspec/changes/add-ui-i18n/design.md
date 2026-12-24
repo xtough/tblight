@@ -76,8 +76,8 @@ LocaleProvider (state: 'de' | 'en')
   back to the browser locale instead of German.
 - Formatting helpers that need a locale take it as a parameter (`formatCount(n, locale)`),
   so `domain/format.ts` stays pure and unit-testable.
-- `BarChart` receives the locale and includes it in its effect dependencies so the chart is
-  rebuilt with the new locale on switch.
+- `BarChart` reads the locale via `useI18n()` and includes it in its effect dependencies,
+  so the chart is rebuilt with the new locale on switch.
 - Value-label maps defined in the UI (e.g. route quality) become catalog keys
   (`'quality.2': 'sehr gut'`); unknown values still fall back to the raw value.
 

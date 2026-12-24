@@ -10,8 +10,10 @@ vi.mock('chart.js', () => {
   class Chart {
     static register() {}
     data: { labels: unknown[]; datasets: { data: unknown[] }[] }
-    constructor(_canvas: unknown, config: { data: Chart['data'] }) {
+    options: { locale?: string }
+    constructor(_canvas: unknown, config: { data: Chart['data']; options: Chart['options'] }) {
       this.data = config.data
+      this.options = config.options
       charts.created++
       charts.configs.push(config)
       charts.live.add(this)
@@ -56,5 +58,19 @@ describe('Statistik view', () => {
     await screen.findByText('Schrammsteine')
     expect(charts.live.size).toBe(0)
     expect(charts.created).toBe(4)
+  })
+
+  it('recreates the charts with the new locale when the language changes', async () => {
+    mockApi({ '/stats': fx.stats })
+    const user = userEvent.setup()
+    renderApp('/statistik')
+    await waitFor(() => expect(charts.live.size).toBe(4))
+    const locales = () => [...charts.live].map((c) => (c as { options: { locale?: string } }).options.locale)
+    expect(locales()).toEqual(['de-DE', 'de-DE', 'de-DE', 'de-DE'])
+
+    await user.click(screen.getByRole('radio', { name: 'English' }))
+
+    await waitFor(() => expect(locales()).toEqual(['en-US', 'en-US', 'en-US', 'en-US']))
+    expect(charts.created).toBe(8)
   })
 })

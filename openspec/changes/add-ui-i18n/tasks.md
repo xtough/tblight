@@ -17,7 +17,7 @@
 
 - [x] 3.1 Move texts of `StateViews.tsx` (loading, empty, error wrapper, retry), `Paginator.tsx`, `DetailPanel.tsx`, `DataTable.tsx` and `Badges.tsx` to the catalogs; verify component tests in English, including that a backend error detail appears unchanged inside the English error message
 - [x] 3.2 Make `formatCount` take a locale and move `QUALITY_LABELS` to catalog keys with raw-value fallback; verify `format.test.ts` covers `2.769` (de) and `2,769` (en) and unknown quality values
-- [ ] 3.3 Pass the active locale to `BarChart` and rebuild the chart when it changes; verify a test that the chart is recreated with the new locale after switching
+- [x] 3.3 Pass the active locale to `BarChart` and rebuild the chart when it changes; verify a test that the chart is recreated with the new locale after switching
 
 ## 4. Views
 
