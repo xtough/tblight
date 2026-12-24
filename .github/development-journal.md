@@ -67,8 +67,12 @@ Intentional deviations:
 - **Browser history**: Back/forward step through tabs, drill-down steps and detail panels; filters are restored from the URL.
 - **Keyboard access**: area cards are buttons, table rows are focusable and open with Enter/Space, detail panels close with Escape.
 
-Legacy quirks kept on purpose (1:1 port, candidates for later fixes):
+Legacy quirks kept on purpose (1:1 port), now tracked as issues:
 
-- The area search placeholder says "Gebiet oder Gipfel…" but only area names are searched.
-- Route quality labels for `0` (*mittel*) and `1` (*gut*) both show three stars.
-- The route detail never shows onsight/redpoint grades: `/api/wege/{id}` does not return `GRAD_OU_TEXT` / `GRAD_RP_TEXT` (only the list endpoint does).
+- [#15](https://github.com/xtough/tblight/issues/15): the area search placeholder says "Gebiet oder Gipfel…" but only area names are searched. Fix either the label or the search.
+- [#16](https://github.com/xtough/tblight/issues/16): route quality `0` (*mittel*) and `1` (*gut*) both show three stars. Needs TB6's real `QW` scale first.
+- [#17](https://github.com/xtough/tblight/issues/17): the route detail never shows onsight/redpoint grades, because `/api/wege/{id}` doesn't join the grade texts `GRAD_OU_TEXT` / `GRAD_RP_TEXT` (the list endpoint does). Backend-only fix.
+
+Other follow-ups:
+
+- [#18](https://github.com/xtough/tblight/issues/18): `.gitignore` ignores all `*.txt` with exceptions for the requirements files, so new text files are silently ignored. Replace it with explicit patterns.
