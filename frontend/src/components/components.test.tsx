@@ -1,9 +1,20 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client.ts'
+import { LocaleProvider } from '../i18n/LocaleProvider.tsx'
+import { mockApi, renderApp } from '../test/render.tsx'
 import { Paginator } from './Paginator.tsx'
 import { Empty, QueryView } from './StateViews.tsx'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function renderEn(ui: ReactNode) {
+  return render(<LocaleProvider initialLang="en">{ui}</LocaleProvider>)
+}
 
 describe('Paginator', () => {
   it('renders nothing for a single page', () => {
@@ -61,5 +72,37 @@ describe('QueryView and state views', () => {
   it('renders an explicit empty state', () => {
     render(<Empty>Keine Gebiete gefunden.</Empty>)
     expect(screen.getByText('Keine Gebiete gefunden.')).toBeInTheDocument()
+  })
+})
+
+describe('shared components in English', () => {
+  const base = { data: undefined, error: null, isPending: false, isError: false, refetch: () => {} }
+
+  it('localizes loading and the retry button, keeping the backend detail verbatim', () => {
+    renderEn(<QueryView query={{ ...base, isError: true, error: new ApiError(500, 'Datenbank gesperrt') }}>{() => 'x'}</QueryView>)
+    expect(screen.getByRole('alert')).toHaveTextContent('Data could not be loaded (Server error 500: Datenbank gesperrt).')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('localizes network errors and loading', () => {
+    const { unmount } = renderEn(<QueryView query={{ ...base, isError: true, error: new TypeError('Failed to fetch') }}>{() => 'x'}</QueryView>)
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection error: Failed to fetch')
+    unmount()
+    renderEn(<QueryView query={{ ...base, isPending: true }}>{() => 'x'}</QueryView>)
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+  })
+
+  it('localizes the paginator', () => {
+    renderEn(<Paginator total={120} page={2} pageSize={50} onPage={() => {}} />)
+    expect(screen.getByRole('navigation', { name: 'Pages' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled()
+    expect(screen.getByText('120 entries')).toBeInTheDocument()
+  })
+
+  it('shows the not-found page in English', async () => {
+    mockApi({})
+    renderApp('/nirgendwo', { lang: 'en' })
+    expect(await screen.findByText('Page not found.')).toBeInTheDocument()
   })
 })

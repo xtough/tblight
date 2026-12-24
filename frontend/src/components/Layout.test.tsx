@@ -102,6 +102,7 @@ describe('Language switch', () => {
     await screen.findByRole('dialog')
     // The modal dialog hides the header from the accessibility tree.
     expect(screen.getByRole('link', { name: 'Routes', hidden: true })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })
 })

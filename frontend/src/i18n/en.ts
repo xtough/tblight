@@ -17,4 +17,10 @@ export const en: Record<MessageKey, string> = {
   'state.unknownError': 'Unknown error',
   'state.retry': 'Try again',
   'state.pageNotFound': 'Page not found.',
+
+  'pager.label': 'Pages',
+  'pager.total': '{count} entries',
+  'pager.prev': 'Previous page',
+  'pager.next': 'Next page',
+  'panel.close': 'Close',
 }

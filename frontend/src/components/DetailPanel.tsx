@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './DetailPanel.module.css'
 
 declare module '@tanstack/history' {
@@ -52,6 +53,7 @@ interface DetailPanelProps {
 }
 
 export function DetailPanel({ isOpen, onClose, title, subtitle, children }: DetailPanelProps) {
+  const { t } = useI18n()
   return (
     <ModalOverlay
       className={styles.overlay}
@@ -63,7 +65,7 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, children }: Deta
     >
       <Modal className={styles.panel}>
         <Dialog className={styles.dialog}>
-          <Button className={styles.close} onPress={onClose} aria-label="Schließen">
+          <Button className={styles.close} onPress={onClose} aria-label={t('panel.close')}>
             ✕
           </Button>
           <Heading slot="title" className={styles.title}>

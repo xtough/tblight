@@ -16,6 +16,7 @@ import {
   parseGebietSearch,
   parseWegeSearch,
 } from './domain/search.ts'
+import { useI18n } from './i18n/LocaleProvider.tsx'
 import { BegehungenView } from './views/BegehungenView.tsx'
 import { GebieteView } from './views/GebieteView.tsx'
 import { GipfelListView } from './views/GipfelListView.tsx'
@@ -25,9 +26,14 @@ export interface RouterContext {
   queryClient: QueryClient
 }
 
+function NotFound() {
+  const { t } = useI18n()
+  return <Empty>{t('state.pageNotFound')}</Empty>
+}
+
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Layout,
-  notFoundComponent: () => <Empty>Seite nicht gefunden.</Empty>,
+  notFoundComponent: NotFound,
 })
 
 const indexRoute = createRoute({

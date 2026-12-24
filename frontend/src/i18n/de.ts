@@ -15,6 +15,12 @@ export const de = {
   'state.unknownError': 'Unbekannter Fehler',
   'state.retry': 'Erneut versuchen',
   'state.pageNotFound': 'Seite nicht gefunden.',
+
+  'pager.label': 'Seiten',
+  'pager.total': '{count} Einträge',
+  'pager.prev': 'Vorherige Seite',
+  'pager.next': 'Nächste Seite',
+  'panel.close': 'Schließen',
 } as const
 
 export type MessageKey = keyof typeof de
