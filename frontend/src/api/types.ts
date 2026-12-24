@@ -13,10 +13,17 @@ export interface PageParams {
   page_size?: number
 }
 
+export interface Land {
+  ID: number
+  LAND: string
+  NKZ: string | null
+}
+
 export interface Region {
   ID: number
   REGION: string
   NAME2: string | null
+  LAND_ID?: number | null
   LAND: string | null
 }
 
@@ -26,6 +33,8 @@ export interface Gebiet {
   NAME2: string | null
   REGION_ID: number | null
   REGION: string | null
+  LAND_ID?: number | null
+  LAND?: string | null
   GESTEIN: string | null
   NOTIZ: string | null
   N_GIPFEL: number
@@ -91,21 +100,96 @@ export interface WegListItem {
   WEG: string | null
   GRDX: number | null
   GRAD_TEXT: string | null
+  QW?: number | null
   GIPFEL: string | null
   GIPFEL_ID: number
+  GRUPPE_ID?: number | null
+  GRUPPE?: string | null
   GEBIET: string | null
   GEBIET_ID: number | null
+  REGION_ID?: number | null
+  REGION?: string | null
+  LAND_ID?: number | null
+  LAND?: string | null
   N_BEGEHUNGEN: number
   CHARAKTER: string | null
   SICHERUNG: string | null
 }
 
-export interface WegeParams extends PageParams {
+export interface WegeFilterParams {
+  land_id?: number
+  region_id?: number
   gebiet_id?: number
+  gruppe_id?: number
   grdx_min?: number
   grdx_max?: number
   search?: string
 }
+
+export interface WegeParams extends PageParams, WegeFilterParams {}
+
+export type WegeTreeLevel = 'land' | 'region' | 'gebiet' | 'gebiet_children' | 'gruppe_gipfel' | 'wege'
+
+export interface WegeTreeParams extends WegeFilterParams {
+  level: WegeTreeLevel
+  parent_id?: number
+}
+
+export interface WegeTreeLandItem {
+  ID: number
+  LAND: string
+  N_WEGE: number
+}
+
+export interface WegeTreeRegionItem {
+  ID: number
+  REGION: string
+  N_WEGE: number
+}
+
+export interface WegeTreeGebietItem {
+  ID: number
+  GEBIET: string
+  N_WEGE: number
+}
+
+export interface WegeTreeGruppeItem {
+  ID: number
+  GRUPPE: string
+  N_GIPFEL: number
+  N_WEGE: number
+}
+
+export interface WegeTreeGipfelItem {
+  ID: number
+  GIPFEL: string
+  NAME2: string | null
+  N_WEGE: number
+}
+
+export interface WegeTreeWegItem {
+  ID: number
+  WEG: string | null
+  NAME2: string | null
+  GRDX: number | null
+  GRAD_TEXT: string | null
+  GRDXOU?: number | null
+  GRAD_OU_TEXT?: string | null
+  GRDXRP?: number | null
+  GRAD_RP_TEXT?: string | null
+  QW: number | null
+  N_BEGEHUNGEN: number
+  CHARAKTER: string | null
+  SICHERUNG: string | null
+}
+
+export type WegeTreeResponse =
+  | { level: 'land'; items: WegeTreeLandItem[] }
+  | { level: 'region'; items: WegeTreeRegionItem[] }
+  | { level: 'gebiet'; items: WegeTreeGebietItem[] }
+  | { level: 'gebiet_children'; gruppen: WegeTreeGruppeItem[]; gipfel: WegeTreeGipfelItem[] }
+  | { level: 'gruppe_gipfel'; items: WegeTreeGipfelItem[] }
+  | { level: 'wege'; items: WegeTreeWegItem[] }
 
 export interface WegBegehung {
   ID: number
@@ -128,6 +212,9 @@ export interface WegDetail {
   GRAD_OU_TEXT?: string | null
   GRDXRP: number | null
   GRAD_RP_TEXT?: string | null
+  GRDO?: string | null
+  SKALA?: string | null
+  SKALA_AKZ?: string | null
   QW: number | null
   BESCHREIBUNG: string | null
   CRUX: string | null

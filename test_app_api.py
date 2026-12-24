@@ -12,7 +12,7 @@ import app as backend
 
 
 CONSTRAINED_SCHEMA = """
-CREATE TABLE "LAND" ("ID" INTEGER PRIMARY KEY, "LAND" TEXT);
+CREATE TABLE "LAND" ("ID" INTEGER PRIMARY KEY, "NKZ" TEXT, "LAND" TEXT);
 CREATE TABLE "REGIONEN" (
     "ID" INTEGER PRIMARY KEY,
     "LAND_ID" INTEGER,
@@ -21,17 +21,25 @@ CREATE TABLE "REGIONEN" (
     FOREIGN KEY ("LAND_ID") REFERENCES "LAND" ("ID") ON DELETE RESTRICT
 );
 CREATE TABLE "GESTEINE" ("ID" INTEGER PRIMARY KEY, "GESTEIN" TEXT);
+CREATE TABLE "SKALEN" ("ID" INTEGER PRIMARY KEY, "SKALA" TEXT, "AKZ" TEXT);
 CREATE TABLE "GEBIETE" (
     "ID" INTEGER PRIMARY KEY,
     "REGION_ID" INTEGER NOT NULL,
     "GEBIET" TEXT NOT NULL,
     "NAME2" TEXT,
+    "SKALA" INTEGER,
     "GESTEIN" INTEGER,
     "NOTIZ" TEXT,
     "X" TEXT NOT NULL DEFAULT 'F',
     "B" TEXT NOT NULL DEFAULT 'F',
     FOREIGN KEY ("REGION_ID") REFERENCES "REGIONEN" ("ID") ON DELETE RESTRICT,
     FOREIGN KEY ("GESTEIN") REFERENCES "GESTEINE" ("ID") ON DELETE RESTRICT
+);
+CREATE TABLE "GIPFELGRUPPEN" (
+    "ID" INTEGER PRIMARY KEY,
+    "GEBIET_ID" INTEGER NOT NULL,
+    "GRUPPE" TEXT NOT NULL,
+    FOREIGN KEY ("GEBIET_ID") REFERENCES "GEBIETE" ("ID") ON DELETE RESTRICT
 );
 CREATE TABLE "GIPFELTYPEN" ("ID" INTEGER PRIMARY KEY, "TYP" TEXT, "INFO" TEXT, "SYMBOL" BLOB, "GIF" TEXT);
 CREATE TABLE "WEGETYPEN" ("ID" INTEGER PRIMARY KEY, "WEGTYP" TEXT);
@@ -56,6 +64,7 @@ CREATE TABLE "GIPFEL" (
     "ID" INTEGER PRIMARY KEY,
     "GIP_GUID" TEXT,
     "GEBIET_ID" INTEGER NOT NULL,
+    "GRUPPE_ID" INTEGER,
     "GIPFEL" TEXT NOT NULL,
     "NAME2" TEXT,
     "QG" INTEGER,
@@ -70,6 +79,7 @@ CREATE TABLE "GIPFEL" (
     "INDATE" TEXT,
     "LASTUPDATE" TEXT,
     FOREIGN KEY ("GEBIET_ID") REFERENCES "GEBIETE" ("ID") ON DELETE RESTRICT,
+    FOREIGN KEY ("GRUPPE_ID") REFERENCES "GIPFELGRUPPEN" ("ID") ON DELETE RESTRICT,
     FOREIGN KEY ("TYP") REFERENCES "GIPFELTYPEN" ("ID") ON DELETE RESTRICT
 );
 
@@ -83,6 +93,7 @@ CREATE TABLE "WEGE" (
     "GRDX" INTEGER,
     "GRDXOU" INTEGER,
     "GRDXRP" INTEGER,
+    "GRDO" TEXT,
     "NOTIZ" TEXT,
     "CRUX" TEXT,
     "TIPP" TEXT,
@@ -167,13 +178,14 @@ CREATE TABLE "VN" (
 """
 
 SEED_SQL = """
-INSERT INTO "LAND" (ID, LAND) VALUES (1, 'Deutschland');
+INSERT INTO "LAND" (ID, NKZ, LAND) VALUES (1, 'D', 'Deutschland');
 INSERT INTO "REGIONEN" (ID, LAND_ID, REGION, NAME2) VALUES (1, 1, 'Sachsen', NULL);
 INSERT INTO "GESTEINE" (ID, GESTEIN) VALUES (1, 'Sandstein');
-INSERT INTO "GEBIETE" (ID, REGION_ID, GEBIET, GESTEIN) VALUES (10, 1, 'Elbsandstein', 1);
+INSERT INTO "SKALEN" (ID, SKALA, AKZ) VALUES (1, 'sächsisch', 'sächs.'), (4, 'UIAA', 'UIAA'), (11, NULL, NULL);
+INSERT INTO "GEBIETE" (ID, REGION_ID, GEBIET, SKALA, GESTEIN) VALUES (10, 1, 'Elbsandstein', 1, 1);
 INSERT INTO "GIPFELTYPEN" (ID, TYP, INFO, SYMBOL, GIF) VALUES (1, 'Gipfel', 'Klettergipfel', X'89504E47', 'g.gif');
 INSERT INTO "WEGETYPEN" (ID, WEGTYP) VALUES (1, 'Kletterweg'), (2, 'Boulder');
-INSERT INTO "GRADE" (GRDX, GRD, GRDR) VALUES (5, 'V', 'V'), (7, 'VIIa', 'VIIa'), (8, 'VIIb', 'VIIb');
+INSERT INTO "GRADE" (GRDX, GRD, GRDR) VALUES (0, NULL, NULL), (5, 'V', 'V'), (7, 'VIIa', 'VIIa'), (8, 'VIIb', 'VIIb');
 INSERT INTO "PERSONEN" (ID, NAME, VORNAME, SPITZNAME) VALUES (1, 'Mustermann', 'Max', 'Maxi'), (2, 'Musterfrau', 'Erika', NULL);
 INSERT INTO "BEGART" (ID, ART, TEXT, V) VALUES (1, 'V', 'Vorstieg', 'T'), (2, 'N', 'Nachstieg', 'F');
 INSERT INTO "BEGSTIL" (ID, STIL, TEXT, BEWERTUNG, ORIGINAL) VALUES (1, 'RP', 'Rotpunkt', 10, 'T'), (2, 'OS', 'Onsight', 12, 'T');
@@ -879,3 +891,216 @@ def test_preflight_exits_nonzero_without_build_unless_api_only(tmp_path, monkeyp
 
     assert backend.main(["--api-only"]) == 0
     assert len(started) == 1
+
+
+# ── Route detail grade texts, original scale, hierarchy & lazy tree ──────────
+
+
+def test_weg_detail_resolves_saxon_grades_and_original_scale(client):
+    # Existing route without GRDXOU / GRDXRP returns None for both texts
+    base = client.get("/api/wege/1000").json()
+    assert base["GRAD_TEXT"] == "V"
+    assert base["GRAD_OU_TEXT"] is None
+    assert base["GRAD_RP_TEXT"] is None
+    assert base["SKALA"] == "sächsisch"
+    assert base["SKALA_AKZ"] == "sächs."
+
+    # POST and PUT with GRDXOU and GRDXRP return resolved grade texts
+    created = client.post(
+        "/api/wege",
+        json={"WEG": "Südwand", "GIPFEL_ID": 100, "GRDX": 5, "GRDXOU": 7, "GRDXRP": 8, "TYP": 1},
+    )
+    assert created.status_code == 201
+    c_body = created.json()
+    assert c_body["GRAD_TEXT"] == "V"
+    assert c_body["GRAD_OU_TEXT"] == "VIIa"
+    assert c_body["GRAD_RP_TEXT"] == "VIIb"
+
+    fetched = client.get(f"/api/wege/{c_body['ID']}").json()
+    assert fetched["GRAD_OU_TEXT"] == "VIIa"
+    assert fetched["GRAD_RP_TEXT"] == "VIIb"
+
+    # Update setting GRDXOU=0, GRDXRP=0 (TB6's unset sentinel -> GRADE(0, NULL, NULL))
+    updated = client.put(
+        f"/api/wege/{c_body['ID']}",
+        json={"WEG": "Südwand", "GIPFEL_ID": 100, "GRDX": 7, "GRDXOU": 0, "GRDXRP": 0, "TYP": 1},
+    )
+    assert updated.status_code == 200
+    u_body = updated.json()
+    assert u_body["GRAD_TEXT"] == "VIIa"
+    assert u_body["GRAD_OU_TEXT"] is None
+    assert u_body["GRAD_RP_TEXT"] is None
+
+    # Routes with GRDO in a UIAA area vs unnamed/missing scale areas
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.executescript(
+            """
+            INSERT INTO "GEBIETE" (ID, REGION_ID, GEBIET, SKALA, GESTEIN) VALUES
+                (11, 1, 'Frankenjura', 4, 1),
+                (12, 1, 'Ohne Skala', NULL, 1),
+                (13, 1, 'Unbenannte Skala', 11, 1);
+            INSERT INTO "GIPFEL" (ID, GEBIET_ID, GIPFEL, TYP) VALUES
+                (110, 11, 'Walberla', 1),
+                (120, 12, 'Fels A', 1),
+                (130, 13, 'Fels B', 1);
+            INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, GRDO, TYP) VALUES
+                (1100, 110, 'Riss', 7, '6-', 1),
+                (1200, 120, 'Kante', 5, '4+', 1),
+                (1300, 130, 'Wand', 8, '6+', 1);
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    uiaa = client.get("/api/wege/1100").json()
+    assert uiaa["GRDO"] == "6-"
+    assert uiaa["SKALA"] == "UIAA"
+    assert uiaa["SKALA_AKZ"] == "UIAA"
+
+    no_scale = client.get("/api/wege/1200").json()
+    assert no_scale["GRDO"] == "4+"
+    assert no_scale["SKALA"] is None
+    assert no_scale["SKALA_AKZ"] is None
+
+    unnamed_scale = client.get("/api/wege/1300").json()
+    assert unnamed_scale["GRDO"] == "6+"
+    assert unnamed_scale["SKALA"] is None
+    assert unnamed_scale["SKALA_AKZ"] is None
+
+
+def _seed_hierarchy_db():
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.executescript(
+            """
+            INSERT INTO "LAND" (ID, NKZ, LAND) VALUES
+                (2, 'CZ', 'Tschechische Republik'),
+                (3, 'AFG', 'Afghanistan');
+            INSERT INTO "REGIONEN" (ID, LAND_ID, REGION) VALUES
+                (2, 1, 'Franken'),
+                (3, 2, 'Adersbach');
+            INSERT INTO "GEBIETE" (ID, REGION_ID, GEBIET, SKALA, GESTEIN) VALUES
+                (20, 2, 'Nördlicher Frankenjura', 4, 1),
+                (30, 3, 'Felsenstadt', 11, 1);
+            INSERT INTO "GIPFELGRUPPEN" (ID, GEBIET_ID, GRUPPE) VALUES
+                (50, 10, 'Hirschgrund');
+            INSERT INTO "GIPFEL" (ID, GEBIET_ID, GRUPPE_ID, GIPFEL, TYP) VALUES
+                (101, 10, 50, 'Honigstein', 1),
+                (200, 20, NULL, 'Walberla', 1),
+                (300, 30, NULL, 'Bürgermeister', 1);
+            INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, QW, TYP) VALUES
+                (1001, 101, 'Südkante', 8, 2, 1),
+                (2000, 200, 'Frankenriss', 7, 1, 1),
+                (3000, 300, 'Talseite', 5, -1, 1);
+            INSERT INTO "VC" (ID, WEG_ID, C) VALUES (1, 1001, 1);
+            INSERT INTO "VS" (ID, WEG_ID, S) VALUES (1, 1001, 1);
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def test_hierarchy_lookups_and_wege_filters(client):
+    _seed_hierarchy_db()
+
+    # /api/laender excludes countries without regions (Afghanistan)
+    laender = client.get("/api/laender").json()
+    assert [(l["ID"], l["LAND"], l["NKZ"]) for l in laender] == [
+        (1, "Deutschland", "D"),
+        (2, "Tschechische Republik", "CZ"),
+    ]
+
+    # /api/regionen returns LAND_ID and supports land_id filter
+    all_reg = client.get("/api/regionen").json()
+    assert all("LAND_ID" in r for r in all_reg)
+    de_reg = client.get("/api/regionen", params={"land_id": 1}).json()
+    assert [r["ID"] for r in de_reg] == [2, 1]  # Franken, Sachsen
+
+    # /api/gebiete returns LAND_ID/LAND and supports land_id + region_id filters
+    cz_geb = client.get("/api/gebiete", params={"land_id": 2}).json()
+    assert [(g["ID"], g["LAND_ID"], g["LAND"]) for g in cz_geb] == [(30, 2, "Tschechische Republik")]
+
+    # /api/wege filters by land_id, region_id, gruppe_id and orders by hierarchy
+    all_wege = client.get("/api/wege").json()
+    assert [w["ID"] for w in all_wege["items"]] == [2000, 1001, 1000, 3000]
+    assert all_wege["items"][1]["GRUPPE"] == "Hirschgrund"
+    assert all_wege["items"][2]["GRUPPE"] is None
+
+    by_land = client.get("/api/wege", params={"land_id": 2}).json()
+    assert [w["ID"] for w in by_land["items"]] == [3000]
+
+    by_region = client.get("/api/wege", params={"region_id": 2}).json()
+    assert [w["ID"] for w in by_region["items"]] == [2000]
+
+    by_group = client.get("/api/wege", params={"gruppe_id": 50}).json()
+    assert [w["ID"] for w in by_group["items"]] == [1001]
+
+
+def test_wege_tree_lazy_levels_and_pruning(client):
+    _seed_hierarchy_db()
+
+    # Root level=land returns matching countries with N_WEGE
+    root = client.get("/api/wege/tree").json()
+    assert root == {
+        "level": "land",
+        "items": [
+            {"ID": 1, "LAND": "Deutschland", "N_WEGE": 3},
+            {"ID": 2, "LAND": "Tschechische Republik", "N_WEGE": 1},
+        ],
+    }
+
+    # Grade filter prunes non-matching countries (Tschechische Republik only has GRDX=5)
+    pruned = client.get("/api/wege/tree", params={"level": "land", "grdx_min": 7}).json()
+    assert pruned == {"level": "land", "items": [{"ID": 1, "LAND": "Deutschland", "N_WEGE": 2}]}
+
+    # level=region under Deutschland
+    regs = client.get("/api/wege/tree", params={"level": "region", "parent_id": 1}).json()
+    assert regs == {
+        "level": "region",
+        "items": [
+            {"ID": 2, "REGION": "Franken", "N_WEGE": 1},
+            {"ID": 1, "REGION": "Sachsen", "N_WEGE": 2},
+        ],
+    }
+
+    # level=gebiet under Sachsen
+    gebs = client.get("/api/wege/tree", params={"level": "gebiet", "parent_id": 1}).json()
+    assert gebs == {
+        "level": "gebiet",
+        "items": [{"ID": 10, "GEBIET": "Elbsandstein", "N_WEGE": 2}],
+    }
+
+    # level=gebiet_children separates Gipfelgruppen and ungrouped summits
+    children = client.get("/api/wege/tree", params={"level": "gebiet_children", "parent_id": 10}).json()
+    assert children == {
+        "level": "gebiet_children",
+        "gruppen": [{"ID": 50, "GRUPPE": "Hirschgrund", "N_GIPFEL": 1, "N_WEGE": 1}],
+        "gipfel": [{"ID": 100, "GIPFEL": "Falkenstein", "NAME2": None, "N_WEGE": 1}],
+    }
+
+    # level=gruppe_gipfel returns grouped summits
+    grp_summits = client.get("/api/wege/tree", params={"level": "gruppe_gipfel", "parent_id": 50}).json()
+    assert grp_summits == {
+        "level": "gruppe_gipfel",
+        "items": [{"ID": 101, "GIPFEL": "Honigstein", "NAME2": None, "N_WEGE": 1}],
+    }
+
+    # level=wege returns routes with grade, quality, tags, and owner ascent count
+    wege = client.get("/api/wege/tree", params={"level": "wege", "parent_id": 101}).json()
+    assert wege["level"] == "wege"
+    assert len(wege["items"]) == 1
+    w = wege["items"][0]
+    assert (w["ID"], w["WEG"], w["GRAD_TEXT"], w["QW"], w["CHARAKTER"], w["SICHERUNG"], w["N_BEGEHUNGEN"]) == (
+        1001, "Südkante", "VIIb", 2, "Riss", "Ring", 0,
+    )
+
+    # Search filter matches Gipfelgruppe name too
+    by_grp_search = client.get("/api/wege/tree", params={"level": "land", "search": "Hirsch"}).json()
+    assert by_grp_search == {"level": "land", "items": [{"ID": 1, "LAND": "Deutschland", "N_WEGE": 1}]}
+
+    # Validation errors -> 422
+    assert client.get("/api/wege/tree", params={"level": "bogus"}).status_code == 422
+    assert client.get("/api/wege/tree", params={"level": "region"}).status_code == 422

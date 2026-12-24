@@ -455,33 +455,53 @@ def get_owner():
         return {"owner": resolve_owner(con)}
 
 
-@app.get("/api/regionen")
-def get_regionen():
+@app.get("/api/laender")
+def get_laender():
     with db() as con:
         return rows(con, """
-            SELECT r.ID, r.REGION, r.NAME2, l.LAND
-            FROM REGIONEN r LEFT JOIN LAND l ON l.ID = r.LAND_ID
-            ORDER BY r.REGION
+            SELECT DISTINCT l.ID, l.LAND, l.NKZ
+            FROM LAND l
+            JOIN REGIONEN r ON r.LAND_ID = l.ID
+            ORDER BY l.LAND
         """)
 
 
+@app.get("/api/regionen")
+def get_regionen(land_id: Optional[int] = None):
+    with db() as con:
+        sql = """
+            SELECT r.ID, r.REGION, r.NAME2, r.LAND_ID, l.LAND
+            FROM REGIONEN r LEFT JOIN LAND l ON l.ID = r.LAND_ID
+        """
+        if land_id:
+            return rows(con, sql + " WHERE r.LAND_ID = ? ORDER BY r.REGION", (land_id,))
+        return rows(con, sql + " ORDER BY r.REGION")
+
+
 @app.get("/api/gebiete")
-def get_gebiete(region_id: Optional[int] = None):
+def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
     with db() as con:
         sql = """
             SELECT g.ID, g.GEBIET, g.NAME2, g.REGION_ID, g.NOTIZ,
-                   r.REGION, gs.GESTEIN,
+                   r.REGION, r.LAND_ID, l.LAND, gs.GESTEIN,
                    (SELECT COUNT(*) FROM GIPFEL gp WHERE gp.GEBIET_ID = g.ID) as N_GIPFEL,
                    (SELECT COUNT(*) FROM GIPFEL gp
                     JOIN WEGE w ON w.GIPFEL_ID = gp.ID
                     WHERE gp.GEBIET_ID = g.ID) as N_WEGE
             FROM GEBIETE g
             LEFT JOIN REGIONEN r ON r.ID = g.REGION_ID
+            LEFT JOIN LAND l ON l.ID = r.LAND_ID
             LEFT JOIN GESTEINE gs ON gs.ID = g.GESTEIN
         """
+        conditions, params = [], []
         if region_id:
-            return rows(con, sql + " WHERE g.REGION_ID = ? ORDER BY g.GEBIET", (region_id,))
-        return rows(con, sql + " ORDER BY g.GEBIET")
+            conditions.append("g.REGION_ID = ?")
+            params.append(region_id)
+        if land_id:
+            conditions.append("r.LAND_ID = ?")
+            params.append(land_id)
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        return rows(con, sql + where + " ORDER BY g.GEBIET", params)
 
 
 @app.get("/api/grade_lookup")
@@ -711,10 +731,66 @@ def delete_gipfel(gipfel_id: int, force: bool = Query(False)):
 
 # ── Wege ─────────────────────────────────────────────────────────────────────
 
+_WEG_HIERARCHY_JOINS = """
+    FROM WEGE w
+    JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+    LEFT JOIN GIPFELGRUPPEN gg ON gg.ID = gp.GRUPPE_ID
+    LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+    LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
+    LEFT JOIN LAND l ON l.ID = r.LAND_ID
+"""
+
+_WEG_TREE_LEVELS = {"land", "region", "gebiet", "gebiet_children", "gruppe_gipfel", "wege"}
+
+
+def _weg_filter_sql(
+    *,
+    land_id: Optional[int] = None,
+    region_id: Optional[int] = None,
+    gebiet_id: Optional[int] = None,
+    gruppe_id: Optional[int] = None,
+    gipfel_id: Optional[int] = None,
+    grdx_min: Optional[int] = None,
+    grdx_max: Optional[int] = None,
+    search: Optional[str] = None,
+) -> tuple[list[str], list]:
+    conditions: list[str] = []
+    params: list = []
+    if land_id:
+        conditions.append("r.LAND_ID = ?")
+        params.append(land_id)
+    if region_id:
+        conditions.append("ge.REGION_ID = ?")
+        params.append(region_id)
+    if gebiet_id:
+        conditions.append("gp.GEBIET_ID = ?")
+        params.append(gebiet_id)
+    if gruppe_id:
+        conditions.append("gp.GRUPPE_ID = ?")
+        params.append(gruppe_id)
+    if gipfel_id:
+        conditions.append("w.GIPFEL_ID = ?")
+        params.append(gipfel_id)
+    if grdx_min is not None:
+        conditions.append("w.GRDX >= ?")
+        params.append(grdx_min)
+    if grdx_max is not None:
+        conditions.append("w.GRDX <= ?")
+        params.append(grdx_max)
+    if search:
+        conditions.append("(w.WEG LIKE ? OR w.NAME2 LIKE ? OR gp.GIPFEL LIKE ? OR gg.GRUPPE LIKE ?)")
+        like = f"%{search}%"
+        params += [like, like, like, like]
+    return conditions, params
+
+
 @app.get("/api/wege")
 def get_wege(
-    gipfel_id: Optional[int] = None,
+    land_id: Optional[int] = None,
+    region_id: Optional[int] = None,
     gebiet_id: Optional[int] = None,
+    gruppe_id: Optional[int] = None,
+    gipfel_id: Optional[int] = None,
     grdx_min: Optional[int] = None,
     grdx_max: Optional[int] = None,
     search: Optional[str] = None,
@@ -723,29 +799,18 @@ def get_wege(
 ):
     with db() as con:
         own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
-        conditions, params = [], []
-        if gipfel_id:
-            conditions.append("w.GIPFEL_ID = ?")
-            params.append(gipfel_id)
-        if gebiet_id:
-            conditions.append("gp.GEBIET_ID = ?")
-            params.append(gebiet_id)
-        if grdx_min is not None:
-            conditions.append("w.GRDX >= ?")
-            params.append(grdx_min)
-        if grdx_max is not None:
-            conditions.append("w.GRDX <= ?")
-            params.append(grdx_max)
-        if search:
-            conditions.append("(w.WEG LIKE ? OR w.NAME2 LIKE ? OR gp.GIPFEL LIKE ?)")
-            params += [f"%{search}%", f"%{search}%", f"%{search}%"]
-
+        conditions, params = _weg_filter_sql(
+            land_id=land_id,
+            region_id=region_id,
+            gebiet_id=gebiet_id,
+            gruppe_id=gruppe_id,
+            gipfel_id=gipfel_id,
+            grdx_min=grdx_min,
+            grdx_max=grdx_max,
+            search=search,
+        )
         where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
-        count_sql = f"""
-            SELECT COUNT(*) FROM WEGE w
-            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            {where}
-        """
+        count_sql = f"SELECT COUNT(*) {_WEG_HIERARCHY_JOINS} {where}"
         total = con.execute(count_sql, params).fetchone()[0]
 
         sql = f"""
@@ -754,7 +819,10 @@ def get_wege(
                    w.GRDXRP, grp.GRDR as GRAD_RP_TEXT,
                    w.QW, w.BESCHREIBUNG, w.CRUX, w.TIPP,
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
+                   gg.ID as GRUPPE_ID, gg.GRUPPE,
                    ge.GEBIET, ge.ID as GEBIET_ID,
+                   r.ID as REGION_ID, r.REGION,
+                   l.ID as LAND_ID, l.LAND,
                    (SELECT COUNT(*) FROM BEGEHUNGEN b
                     WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN,
                    (SELECT GROUP_CONCAT(c.CHARAKTER, ', ')
@@ -763,30 +831,148 @@ def get_wege(
                    (SELECT GROUP_CONCAT(s.SIART, ', ')
                     FROM VS vs JOIN S s ON s.ID = vs.S
                     WHERE vs.WEG_ID = w.ID) as SICHERUNG
-            FROM WEGE w
-            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            {_WEG_HIERARCHY_JOINS}
             LEFT JOIN GRADE g ON g.GRDX = w.GRDX
             LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
             LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
             {where}
-            ORDER BY ge.GEBIET, gp.GIPFEL, w.GRDX, w.WEG
+            ORDER BY l.LAND, r.REGION, ge.GEBIET,
+                     CASE WHEN gg.GRUPPE IS NULL THEN 1 ELSE 0 END, gg.GRUPPE,
+                     gp.GIPFEL, w.GRDX, w.WEG
             LIMIT ? OFFSET ?
         """
-        params = own_params + params + [page_size, (page - 1) * page_size]
-        return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
+        query_params = own_params + params + [page_size, (page - 1) * page_size]
+        return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, query_params)}
+
+
+@app.get("/api/wege/tree")
+def get_wege_tree(
+    level: str = "land",
+    parent_id: Optional[int] = None,
+    land_id: Optional[int] = None,
+    region_id: Optional[int] = None,
+    gebiet_id: Optional[int] = None,
+    grdx_min: Optional[int] = None,
+    grdx_max: Optional[int] = None,
+    search: Optional[str] = None,
+):
+    if level not in _WEG_TREE_LEVELS:
+        raise HTTPException(status_code=422, detail=f"Invalid tree level: {level}")
+    if level != "land" and parent_id is None:
+        raise HTTPException(status_code=422, detail=f"parent_id is required for level '{level}'")
+
+    conditions, params = _weg_filter_sql(
+        land_id=land_id,
+        region_id=region_id,
+        gebiet_id=gebiet_id,
+        grdx_min=grdx_min,
+        grdx_max=grdx_max,
+        search=search,
+    )
+    and_where = (" AND " + " AND ".join(conditions)) if conditions else ""
+
+    with db() as con:
+        if level == "land":
+            items = rows(con, f"""
+                SELECT l.ID, l.LAND, COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE l.ID IS NOT NULL {and_where}
+                GROUP BY l.ID, l.LAND
+                ORDER BY l.LAND
+            """, params)
+            return {"level": "land", "items": items}
+
+        if level == "region":
+            items = rows(con, f"""
+                SELECT r.ID, r.REGION, COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE r.LAND_ID = ? {and_where}
+                GROUP BY r.ID, r.REGION
+                ORDER BY r.REGION
+            """, [parent_id] + params)
+            return {"level": "region", "items": items}
+
+        if level == "gebiet":
+            items = rows(con, f"""
+                SELECT ge.ID, ge.GEBIET, COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE ge.REGION_ID = ? {and_where}
+                GROUP BY ge.ID, ge.GEBIET
+                ORDER BY ge.GEBIET
+            """, [parent_id] + params)
+            return {"level": "gebiet", "items": items}
+
+        if level == "gebiet_children":
+            gruppen = rows(con, f"""
+                SELECT gg.ID, gg.GRUPPE,
+                       COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                       COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE gp.GEBIET_ID = ? AND gp.GRUPPE_ID IS NOT NULL {and_where}
+                GROUP BY gg.ID, gg.GRUPPE
+                ORDER BY gg.GRUPPE
+            """, [parent_id] + params)
+            gipfel = rows(con, f"""
+                SELECT gp.ID, gp.GIPFEL, gp.NAME2, COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE gp.GEBIET_ID = ? AND gp.GRUPPE_ID IS NULL {and_where}
+                GROUP BY gp.ID, gp.GIPFEL, gp.NAME2
+                ORDER BY gp.GIPFEL
+            """, [parent_id] + params)
+            return {"level": "gebiet_children", "gruppen": gruppen, "gipfel": gipfel}
+
+        if level == "gruppe_gipfel":
+            items = rows(con, f"""
+                SELECT gp.ID, gp.GIPFEL, gp.NAME2, COUNT(*) as N_WEGE
+                {_WEG_HIERARCHY_JOINS}
+                WHERE gp.GRUPPE_ID = ? {and_where}
+                GROUP BY gp.ID, gp.GIPFEL, gp.NAME2
+                ORDER BY gp.GIPFEL
+            """, [parent_id] + params)
+            return {"level": "gruppe_gipfel", "items": items}
+
+        # level == "wege"
+        own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
+        items = rows(con, f"""
+            SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT,
+                   w.GRDXOU, gou.GRDR as GRAD_OU_TEXT,
+                   w.GRDXRP, grp.GRDR as GRAD_RP_TEXT,
+                   w.QW,
+                   (SELECT COUNT(*) FROM BEGEHUNGEN b
+                    WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN,
+                   (SELECT GROUP_CONCAT(c.CHARAKTER, ', ')
+                    FROM VC vc JOIN "C" c ON c.ID = vc.C
+                    WHERE vc.WEG_ID = w.ID) as CHARAKTER,
+                   (SELECT GROUP_CONCAT(s.SIART, ', ')
+                    FROM VS vs JOIN S s ON s.ID = vs.S
+                    WHERE vs.WEG_ID = w.ID) as SICHERUNG
+            {_WEG_HIERARCHY_JOINS}
+            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+            LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
+            LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
+            WHERE w.GIPFEL_ID = ? {and_where}
+            ORDER BY w.GRDX, w.WEG
+        """, own_params + [parent_id] + params)
+        return {"level": "wege", "items": items}
 
 
 def _fetch_weg_detail(con, weg_id: int):
     weg = one(con, """
         SELECT w.*, g.GRDR as GRAD_TEXT,
+               gou.GRDR as GRAD_OU_TEXT,
+               grp.GRDR as GRAD_RP_TEXT,
                gp.GIPFEL, gp.GPS_B, gp.GPS_L,
-               ge.GEBIET, ge.ID as GEBIET_ID, r.REGION
+               ge.GEBIET, ge.ID as GEBIET_ID,
+               sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ,
+               r.REGION
         FROM WEGE w
         JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
         LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+        LEFT JOIN SKALEN sk ON sk.ID = ge.SKALA
         LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
+        LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
         WHERE w.ID = ?
     """, (weg_id,))
     if not weg:

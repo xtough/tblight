@@ -6,24 +6,31 @@ import type {
   GipfelDetail,
   GipfelListItem,
   Grade,
+  Land,
   Owner,
   Page,
   Person,
   Region,
   Stats,
   WegDetail,
+  WegeTreeResponse,
   WegListItem,
 } from '../api/types.ts'
 
+export const laender: Land[] = [
+  { ID: 34, LAND: 'Deutschland', NKZ: 'D' },
+  { ID: 33, LAND: 'Tschechische Republik', NKZ: 'CZ' },
+]
+
 export const regionen: Region[] = [
-  { ID: 1, REGION: 'Sächsische Schweiz', NAME2: null, LAND: 'Deutschland' },
-  { ID: 2, REGION: 'Pfalz', NAME2: null, LAND: 'Deutschland' },
+  { ID: 1, REGION: 'Sächsische Schweiz', NAME2: null, LAND_ID: 34, LAND: 'Deutschland' },
+  { ID: 2, REGION: 'Pfalz', NAME2: null, LAND_ID: 34, LAND: 'Deutschland' },
 ]
 
 export const gebiete: Gebiet[] = [
-  { ID: 12, GEBIET: 'Schrammsteine', NAME2: null, REGION_ID: 1, REGION: 'Sächsische Schweiz', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 80, N_WEGE: 1500 },
-  { ID: 13, GEBIET: 'Rathen', NAME2: null, REGION_ID: 1, REGION: 'Sächsische Schweiz', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 140, N_WEGE: 2000 },
-  { ID: 20, GEBIET: 'Dahner Felsenland', NAME2: null, REGION_ID: 2, REGION: 'Pfalz', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 60, N_WEGE: 900 },
+  { ID: 12, GEBIET: 'Schrammsteine', NAME2: null, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 80, N_WEGE: 1500 },
+  { ID: 13, GEBIET: 'Rathen', NAME2: null, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 140, N_WEGE: 2000 },
+  { ID: 20, GEBIET: 'Dahner Felsenland', NAME2: null, REGION_ID: 2, REGION: 'Pfalz', LAND_ID: 34, LAND: 'Deutschland', GESTEIN: 'Sandstein', NOTIZ: null, N_GIPFEL: 60, N_WEGE: 900 },
 ]
 
 export const grades: Grade[] = [
@@ -61,9 +68,51 @@ export const gipfelDetail: GipfelDetail = {
 }
 
 export const wegList: WegListItem[] = [
-  { ID: 7, WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
-  { ID: 8, WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
+  { ID: 7, WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', QW: 2, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
+  { ID: 8, WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', QW: 0, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
 ]
+
+export function wegTree(url: URL): WegeTreeResponse {
+  const level = url.searchParams.get('level') ?? 'land'
+  const parentId = Number(url.searchParams.get('parent_id') ?? 0)
+  switch (level) {
+    case 'land':
+      return { level: 'land', items: [{ ID: 34, LAND: 'Deutschland', N_WEGE: 2 }] }
+    case 'region':
+      return { level: 'region', items: [{ ID: 1, REGION: 'Sächsische Schweiz', N_WEGE: 2 }] }
+    case 'gebiet':
+      return { level: 'gebiet', items: [{ ID: 12, GEBIET: 'Schrammsteine', N_WEGE: 2 }] }
+    case 'gebiet_children':
+      return {
+        level: 'gebiet_children',
+        gruppen: [{ ID: 40, GRUPPE: 'Gruppe am Falkenstein', N_GIPFEL: 1, N_WEGE: 1 }],
+        gipfel: [{ ID: 88, GIPFEL: 'Schrammtorwächter', NAME2: null, N_WEGE: 2 }],
+      }
+    case 'gruppe_gipfel':
+      return {
+        level: 'gruppe_gipfel',
+        items: [{ ID: 89, GIPFEL: 'Falkenstein', NAME2: null, N_WEGE: 1 }],
+      }
+    case 'wege':
+      if (parentId === 89) {
+        return {
+          level: 'wege',
+          items: [
+            { ID: 9, WEG: 'Turnerweg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', QW: 3, N_BEGEHUNGEN: 1, CHARAKTER: 'Kamin', SICHERUNG: null },
+          ],
+        }
+      }
+      return {
+        level: 'wege',
+        items: [
+          { ID: 7, WEG: 'Alter Weg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', QW: 2, N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
+          { ID: 8, WEG: 'Westkante', NAME2: null, GRDX: 9, GRAD_TEXT: 'VIIb', QW: 0, N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
+        ],
+      }
+    default:
+      return { level: 'land', items: [] }
+  }
+}
 
 export const wegDetail: WegDetail = {
   ID: 7,
@@ -73,9 +122,13 @@ export const wegDetail: WegDetail = {
   REGION: 'Sächsische Schweiz',
   GRDX: 5,
   GRAD_TEXT: 'IV',
-  GRDXOU: null,
+  GRDXOU: 6,
+  GRAD_OU_TEXT: 'V',
   GRDXRP: 7,
   GRAD_RP_TEXT: 'VI',
+  GRDO: '5+',
+  SKALA: 'UIAA',
+  SKALA_AKZ: 'UIAA',
   QW: 2,
   BESCHREIBUNG: 'Durch den Kamin zum Gipfel.',
   CRUX: 'Ausstieg',

@@ -1,10 +1,12 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import * as api from './endpoints.ts'
-import type { BegehungenParams, GipfelParams, WegeParams } from './types.ts'
+import type { BegehungenParams, GipfelParams, WegeParams, WegeTreeParams } from './types.ts'
 
 const STATIC_LOOKUP = { staleTime: 5 * 60_000 }
 
 export const queries = {
+  laender: () =>
+    queryOptions({ queryKey: ['laender'], queryFn: ({ signal }) => api.fetchLaender(signal), ...STATIC_LOOKUP }),
   regionen: () =>
     queryOptions({ queryKey: ['regionen'], queryFn: ({ signal }) => api.fetchRegionen(signal), ...STATIC_LOOKUP }),
   gebiete: () =>
@@ -23,6 +25,11 @@ export const queries = {
       queryFn: ({ signal }) => api.fetchWege(params, signal),
       placeholderData: keepPreviousData,
     }),
+  wegeTree: (params: WegeTreeParams) =>
+    queryOptions({
+      queryKey: ['wege', 'tree', params],
+      queryFn: ({ signal }) => api.fetchWegeTree(params, signal),
+    }),
   wegDetail: (id: number) =>
     queryOptions({ queryKey: ['wege', 'detail', id], queryFn: ({ signal }) => api.fetchWegDetail(id, signal) }),
   begehungen: (params: BegehungenParams) =>
@@ -39,6 +46,7 @@ export const queries = {
   stats: () => queryOptions({ queryKey: ['stats'], queryFn: ({ signal }) => api.fetchStats(signal) }),
 }
 
+export const useLaender = () => useQuery(queries.laender())
 export const useRegionen = () => useQuery(queries.regionen())
 export const useGebiete = () => useQuery(queries.gebiete())
 export const useGrades = () => useQuery(queries.grades())

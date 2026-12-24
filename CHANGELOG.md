@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Lazy collapsible geographic hierarchy tree in the *Wege* view (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Wege`) with a *Baum | Liste* (*Tree | List*) toggle, cascading *Land* / *Region* / *Gebiet* filters, and backing `GET /api/laender` and `GET /api/wege/tree` endpoints.
+- Route quality (`QW`) column in the *Wege* list table and route rows in the *Wege* tree.
+- Original grade (`GRDO`) with its area's grading scale (`SKALEN`) in the route detail panel when present.
 - The web UI is available in German and English. It starts in the browser's language (German if the browser prefers neither) and has a *DE | EN* switch in the header that changes the language instantly and is remembered for later visits. Names, tags, grades and other logbook data are shown as stored in either language.
 - The app now knows whose logbook the database is: the person linked to TB6's database user record (`NUTZER`). The new endpoint `/api/owner` returns that person.
 - Route details mark ascents that aren't the owner's (for example historical first ascents) as *fremd*. Clicking any ascent there opens its details.
@@ -38,6 +41,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - SETUP.md canonical command sequence now starts with `fdb_restore.py` (step 0).
   - MIGRATION_FIDELITY.md code fences corrected from `powershell` to `bash`.
   - All command examples use `py` (Windows-canonical) consistently.
+
+### Fixed
+
+- Route details now return and display the Saxon *ohne Unterstützung* (`o.U.`, `GRAD_OU_TEXT`) and *Rotpunkt* (`RP`, `GRAD_RP_TEXT`) grades from `/api/wege/{id}`, and fix the misleading "Onsight" label to *Ohne Unterstützung (o.U.)* / *Without support (o.U.)* (#17).
+- Route quality (`WEGE.QW`) now uses TB6's distinct monotonic `Q` scale (`--`, `-`, `~`, `★`, `★★`, `★★★`) instead of showing three stars for both `0` and `1` (#16).
 
 ### Removed
 

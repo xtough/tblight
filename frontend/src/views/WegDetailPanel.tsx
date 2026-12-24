@@ -11,8 +11,23 @@ import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 
 function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [[t('col.grad'), <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
-  if (weg.GRAD_OU_TEXT) items.push([t('weg.onsight'), <Grade key="ou" grdx={weg.GRDXOU} text={weg.GRAD_OU_TEXT} />])
-  if (weg.GRAD_RP_TEXT) items.push([t('weg.redpoint'), <Grade key="rp" grdx={weg.GRDXRP} text={weg.GRAD_RP_TEXT} />])
+  if (weg.GRAD_OU_TEXT) {
+    items.push([t('weg.withoutSupport'), <Grade key="ou" grdx={weg.GRDXOU} text={weg.GRAD_OU_TEXT} />])
+  }
+  if (weg.GRAD_RP_TEXT) {
+    items.push([t('weg.redpoint'), <Grade key="rp" grdx={weg.GRDXRP} text={weg.GRAD_RP_TEXT} />])
+  }
+  const grdo = weg.GRDO?.trim()
+  if (grdo) {
+    const scale = weg.SKALA?.trim() || weg.SKALA_AKZ?.trim() || null
+    items.push([
+      t('weg.originalGrade'),
+      <span key="grdo">
+        <Grade grdx={null} text={grdo} />
+        {scale ? <span className="text-dim"> ({scale})</span> : null}
+      </span>,
+    ])
+  }
   items.push([t('weg.quality'), qualityLabel(weg.QW, t)])
   return items
 }

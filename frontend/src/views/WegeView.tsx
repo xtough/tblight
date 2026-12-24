@@ -1,37 +1,132 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useGebiete, useGrades, useWege } from '../api/queries.ts'
-import type { WegListItem } from '../api/types.ts'
+import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
+import { useGebiete, useGrades, useLaender, useRegionen, useWege } from '../api/queries.ts'
+import type { Gebiet, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
 import { Grade, TagList } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { usePanelParam } from '../components/DetailPanel.tsx'
 import { FilterBar, PrimaryButton, SearchField, SelectField } from '../components/FilterBar.tsx'
 import { Paginator } from '../components/Paginator.tsx'
 import { QueryView } from '../components/StateViews.tsx'
-import { orDash } from '../domain/format.ts'
-import type { WegeSearch } from '../domain/search.ts'
+import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
+import type { WegeSearch, WegeViewMode } from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { wegeRoute } from '../router.tsx'
 import { WegDetailPanel } from './WegDetailPanel.tsx'
+import { WegeTree } from './WegeTree.tsx'
+import styles from './WegeView.module.css'
 
 const PAGE_SIZE = 50
 
-type WegeFilter = Pick<WegeSearch, 'gebiet' | 'grdmin' | 'grdmax' | 'q'>
+type WegeFilter = Pick<WegeSearch, 'land' | 'region' | 'gebiet' | 'grdmin' | 'grdmax' | 'q'>
 
-function WegeFilters({ initial, onApply }: { initial: WegeFilter; onApply: (filter: WegeFilter) => void }) {
+function computeAutoExpanded(
+  search: WegeFilter,
+  regionen: Region[] | undefined,
+  gebiete: Gebiet[] | undefined,
+): string[] {
+  const keys: string[] = []
+  let landId = search.land
+  let regionId = search.region
+
+  if (search.gebiet !== undefined) {
+    const geb = gebiete?.find((g) => g.ID === search.gebiet)
+    if (geb?.REGION_ID && regionId === undefined) regionId = geb.REGION_ID
+    if (geb?.LAND_ID && landId === undefined) landId = geb.LAND_ID
+  }
+  if (regionId !== undefined && landId === undefined) {
+    const reg = regionen?.find((r) => r.ID === regionId)
+    if (reg?.LAND_ID) landId = reg.LAND_ID
+  }
+
+  if (landId !== undefined) keys.push(`land:${landId}`)
+  if (regionId !== undefined) keys.push(`region:${regionId}`)
+  if (search.gebiet !== undefined) keys.push(`gebiet:${search.gebiet}`)
+  return keys
+}
+
+function WegeFilters({
+  initial,
+  viewMode,
+  onApply,
+  onViewChange,
+}: {
+  initial: WegeFilter
+  viewMode: WegeViewMode
+  onApply: (filter: WegeFilter) => void
+  onViewChange: (mode: WegeViewMode) => void
+}) {
   const { t } = useI18n()
   const [filter, setFilter] = useState(initial)
+  const laender = useLaender()
+  const regionen = useRegionen()
   const gebiete = useGebiete()
   const grades = useGrades()
-  const gradeOptions = (grades.data ?? []).filter((g) => g.GRDX > 0).map((g) => ({ value: g.GRDX, label: g.GRDR ?? String(g.GRDX) }))
+
+  const allRegionen = regionen.data ?? []
+  const allGebiete = gebiete.data ?? []
+
+  const visibleRegionen =
+    filter.land !== undefined ? allRegionen.filter((r) => r.LAND_ID === filter.land) : allRegionen
+  const visibleGebiete =
+    filter.region !== undefined
+      ? allGebiete.filter((g) => g.REGION_ID === filter.region)
+      : filter.land !== undefined
+        ? allGebiete.filter((g) => g.LAND_ID === filter.land)
+        : allGebiete
+
+  const gradeOptions = (grades.data ?? [])
+    .filter((g) => g.GRDX > 0)
+    .map((g) => ({ value: g.GRDX, label: g.GRDR ?? String(g.GRDX) }))
+
   const apply = () => onApply({ ...filter, q: filter.q?.trim() || undefined })
+
+  const onLandChange = (land: number | undefined) => {
+    setFilter((f) => {
+      const keepRegion =
+        land === undefined ||
+        (f.region !== undefined && allRegionen.some((r) => r.ID === f.region && r.LAND_ID === land))
+      const nextRegion = keepRegion ? f.region : undefined
+      const keepGebiet =
+        land === undefined ||
+        (f.gebiet !== undefined &&
+          allGebiete.some(
+            (g) => g.ID === f.gebiet && g.LAND_ID === land && (nextRegion === undefined || g.REGION_ID === nextRegion),
+          ))
+      return { ...f, land, region: nextRegion, gebiet: keepGebiet ? f.gebiet : undefined }
+    })
+  }
+
+  const onRegionChange = (region: number | undefined) => {
+    setFilter((f) => {
+      const keepGebiet =
+        region === undefined ||
+        (f.gebiet !== undefined && allGebiete.some((g) => g.ID === f.gebiet && g.REGION_ID === region))
+      return { ...f, region, gebiet: keepGebiet ? f.gebiet : undefined }
+    })
+  }
 
   return (
     <FilterBar>
       <SelectField
+        label={t('filter.land')}
+        allLabel={t('filter.allLaender')}
+        options={(laender.data ?? []).map((l) => ({ value: l.ID, label: l.LAND }))}
+        value={filter.land}
+        onChange={onLandChange}
+      />
+      <SelectField
+        label={t('filter.region')}
+        allLabel={t('filter.allRegions')}
+        options={visibleRegionen.map((r) => ({ value: r.ID, label: r.REGION }))}
+        value={filter.region}
+        onChange={onRegionChange}
+      />
+      <SelectField
         label={t('filter.gebiet')}
         allLabel={t('filter.allGebiete')}
-        options={(gebiete.data ?? []).map((g) => ({ value: g.ID, label: g.GEBIET }))}
+        options={visibleGebiete.map((g) => ({ value: g.ID, label: g.GEBIET }))}
         value={filter.gebiet}
         onChange={(gebiet) => setFilter((f) => ({ ...f, gebiet }))}
       />
@@ -57,61 +152,152 @@ function WegeFilters({ initial, onApply }: { initial: WegeFilter; onApply: (filt
         onSubmit={apply}
       />
       <PrimaryButton onPress={apply}>{t('filter.apply')}</PrimaryButton>
+      <ToggleButtonGroup
+        className={styles.viewSwitch}
+        aria-label={t('wege.viewMode')}
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[viewMode]}
+        onSelectionChange={(keys) => {
+          const [next] = keys
+          if (next === 'tree' || next === 'list') onViewChange(next)
+        }}
+      >
+        <ToggleButton id="tree" className={styles.viewButton}>
+          {t('wege.viewTree')}
+        </ToggleButton>
+        <ToggleButton id="list" className={styles.viewButton}>
+          {t('wege.viewList')}
+        </ToggleButton>
+      </ToggleButtonGroup>
     </FilterBar>
   )
 }
 
-export function WegeView() {
+function WegeList({
+  filters,
+  page,
+  onPage,
+  onOpenWeg,
+}: {
+  filters: WegeFilterParams
+  page: number
+  onPage: (p: number) => void
+  onOpenWeg: (id: number) => void
+}) {
   const { t } = useI18n()
+  const wege = useWege({ page, page_size: PAGE_SIZE, ...filters })
+
+  return (
+    <QueryView query={wege}>
+      {(data) => (
+        <>
+          <DataTable<WegListItem>
+            label={t('wege.table')}
+            rows={data.items}
+            rowKey={(w) => w.ID}
+            onRowClick={(w) => onOpenWeg(w.ID)}
+            columns={[
+              { header: t('col.land'), cell: (w) => orDash(w.LAND), className: 'text-dim' },
+              { header: t('col.region'), cell: (w) => orDash(w.REGION), className: 'text-dim' },
+              { header: t('col.gebiet'), cell: (w) => orDash(w.GEBIET), className: 'text-dim' },
+              {
+                header: t('col.gipfel'),
+                cell: (w) => (
+                  <>
+                    {orDash(w.GIPFEL)}
+                    {w.GRUPPE ? (
+                      <>
+                        <br />
+                        <small className="text-dim">{w.GRUPPE}</small>
+                      </>
+                    ) : null}
+                  </>
+                ),
+              },
+              { header: t('col.weg'), cell: (w) => <strong>{orDash(w.WEG)}</strong> },
+              { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
+              {
+                header: t('col.quality'),
+                cell: (w) => (
+                  <span className={styles.quality} title={qualityLabel(w.QW, t)}>
+                    {qualitySymbol(w.QW)}
+                  </span>
+                ),
+                className: 'nowrap',
+              },
+              { header: t('col.charakter'), cell: (w) => <TagList list={w.CHARAKTER} /> },
+              { header: t('col.sicherung'), cell: (w) => <TagList list={w.SICHERUNG} /> },
+              { header: t('col.begehungenShort'), cell: (w) => w.N_BEGEHUNGEN },
+            ]}
+          />
+          <Paginator total={data.total} page={data.page} pageSize={data.page_size} onPage={onPage} />
+        </>
+      )}
+    </QueryView>
+  )
+}
+
+export function WegeView() {
   const search = wegeRoute.useSearch()
   const navigate = useNavigate({ from: wegeRoute.fullPath })
   const panel = usePanelParam('weg')
+  const regionen = useRegionen()
+  const gebiete = useGebiete()
+
+  const viewMode: WegeViewMode = search.view ?? (search.page !== undefined ? 'list' : 'tree')
   const page = search.page ?? 1
-  const wege = useWege({
-    page,
-    page_size: PAGE_SIZE,
+  const filter: WegeFilter = {
+    land: search.land,
+    region: search.region,
+    gebiet: search.gebiet,
+    grdmin: search.grdmin,
+    grdmax: search.grdmax,
+    q: search.q,
+  }
+  const filterParams: WegeFilterParams = {
+    land_id: search.land,
+    region_id: search.region,
     gebiet_id: search.gebiet,
     grdx_min: search.grdmin,
     grdx_max: search.grdmax,
     search: search.q,
-  })
-  const filter: WegeFilter = { gebiet: search.gebiet, grdmin: search.grdmin, grdmax: search.grdmax, q: search.q }
+  }
+  const autoExpanded = computeAutoExpanded(filter, regionen.data, gebiete.data)
 
   return (
     <>
       <WegeFilters
         key={JSON.stringify(filter)}
         initial={filter}
-        onApply={(next) => void navigate({ search: { ...next, page: undefined } })}
+        viewMode={viewMode}
+        onApply={(next) => void navigate({ search: (prev) => ({ ...prev, ...next, page: undefined }) })}
+        onViewChange={(mode) =>
+          void navigate({
+            search: (prev) => ({
+              ...prev,
+              view: mode === 'list' ? 'list' : undefined,
+              page: mode === 'tree' ? undefined : prev.page,
+            }),
+          })
+        }
       />
 
-      <QueryView query={wege}>
-        {(data) => (
-          <>
-            <DataTable<WegListItem>
-              label={t('wege.table')}
-              rows={data.items}
-              rowKey={(w) => w.ID}
-              onRowClick={(w) => panel.open(w.ID)}
-              columns={[
-                { header: t('col.gebiet'), cell: (w) => orDash(w.GEBIET), className: 'text-dim' },
-                { header: t('col.gipfel'), cell: (w) => orDash(w.GIPFEL) },
-                { header: t('col.weg'), cell: (w) => <strong>{orDash(w.WEG)}</strong> },
-                { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
-                { header: t('col.charakter'), cell: (w) => <TagList list={w.CHARAKTER} /> },
-                { header: t('col.sicherung'), cell: (w) => <TagList list={w.SICHERUNG} /> },
-                { header: t('col.begehungenShort'), cell: (w) => w.N_BEGEHUNGEN },
-              ]}
-            />
-            <Paginator
-              total={data.total}
-              page={data.page}
-              pageSize={data.page_size}
-              onPage={(p) => void navigate({ search: (prev) => ({ ...prev, page: p === 1 ? undefined : p }) })}
-            />
-          </>
-        )}
-      </QueryView>
+      {viewMode === 'tree' ? (
+        <WegeTree
+          key={JSON.stringify(filterParams)}
+          filters={filterParams}
+          initialExpandedKeys={autoExpanded}
+          onOpenWeg={panel.open}
+        />
+      ) : (
+        <WegeList
+          filters={filterParams}
+          page={page}
+          onPage={(p) => void navigate({ search: (prev) => ({ ...prev, view: 'list', page: p === 1 ? undefined : p }) })}
+          onOpenWeg={panel.open}
+        />
+      )}
 
       {panel.id !== undefined ? <WegDetailPanel id={panel.id} onClose={panel.close} /> : null}
     </>
