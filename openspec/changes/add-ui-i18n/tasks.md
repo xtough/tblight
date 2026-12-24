@@ -9,7 +9,7 @@
 
 ## 2. Header and language switch
 
-- [ ] 2.1 Move `Layout.tsx` texts (brand subtitle, tab labels, navigation `aria-label`) to the catalogs; verify a test renders the app in English and finds the navigation and tabs by English accessible names
+- [x] 2.1 Move `Layout.tsx` texts (brand subtitle, tab labels, navigation `aria-label`) to the catalogs; verify a test renders the app in English and finds the navigation and tabs by English accessible names
 - [ ] 2.2 Add the `DE | EN` `ToggleButtonGroup` to the header with per-button `lang` and accessible names and a translated group name; verify tests that the active language is marked selected and that switching on a route URL with filters and an open detail panel changes the text to English while the URL stays identical
 - [ ] 2.3 Style the switch in `Layout.module.css` consistent with the header tabs; verify visually in `npm run dev` in both languages
 

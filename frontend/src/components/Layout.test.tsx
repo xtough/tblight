@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { currentUrl, mockApi, renderApp } from '../test/render.tsx'
@@ -34,5 +34,19 @@ describe('Layout and NavTabs', () => {
     history.back()
     await waitFor(() => expect(screen.getByRole('link', { name: 'Wege' })).toHaveAttribute('aria-current', 'page'))
     expect(currentUrl(history)).toBe('/wege')
+  })
+
+  it('shows the header and navigation in English', async () => {
+    mockApi({})
+    renderApp('/wege', { lang: 'en' })
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Areas & summits',
+      'Routes',
+      'Ascents',
+      'Statistics',
+    ])
+    expect(within(nav).getByRole('link', { name: 'Routes' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch 6 Climbing logbook')
   })
 })
