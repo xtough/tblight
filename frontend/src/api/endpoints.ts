@@ -8,6 +8,7 @@ import type {
   GipfelListItem,
   GipfelParams,
   Grade,
+  Land,
   Owner,
   Page,
   Person,
@@ -15,10 +16,14 @@ import type {
   Stats,
   WegDetail,
   WegeParams,
+  WegeTreeParams,
+  WegeTreeResponse,
   WegListItem,
 } from './types.ts'
 
 type Signal = AbortSignal | undefined
+
+export const fetchLaender = (signal?: Signal) => getJson<Land[]>('/laender', undefined, signal)
 
 export const fetchRegionen = (signal?: Signal) => getJson<Region[]>('/regionen', undefined, signal)
 
@@ -38,6 +43,9 @@ export const fetchGipfelDetail = (id: number, signal?: Signal) =>
 
 export const fetchWege = (params: WegeParams, signal?: Signal) =>
   getJson<Page<WegListItem>>('/wege', params, signal)
+
+export const fetchWegeTree = (params: WegeTreeParams, signal?: Signal) =>
+  getJson<WegeTreeResponse>('/wege/tree', params, signal)
 
 export const fetchWegDetail = (id: number, signal?: Signal) =>
   getJson<WegDetail>(`/wege/${id}`, undefined, signal)

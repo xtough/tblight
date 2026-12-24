@@ -30,11 +30,21 @@ export interface GebietSearch {
   weg?: number
 }
 
+export type WegeViewMode = 'tree' | 'list'
+
+/** View mode for /wege; 'tree' is the default and is omitted from the URL. */
+export function optWegeView(value: unknown): 'list' | undefined {
+  return value === 'list' ? 'list' : undefined
+}
+
 export interface WegeSearch {
+  land?: number
+  region?: number
   gebiet?: number
   grdmin?: number
   grdmax?: number
   q?: string
+  view?: 'list'
   page?: number
   weg?: number
 }
@@ -55,10 +65,13 @@ export const parseGebietSearch = (s: Raw): GebietSearch => ({ gipfel: optInt(s.g
 
 export const parseWegeSearch = (s: Raw): WegeSearch =>
   ({
+    land: optInt(s.land),
+    region: optInt(s.region),
     gebiet: optInt(s.gebiet),
     grdmin: optInt(s.grdmin, 0),
     grdmax: optInt(s.grdmax, 0),
     q: optText(s.q),
+    view: optWegeView(s.view),
     page: optPage(s.page),
     weg: optInt(s.weg),
   })

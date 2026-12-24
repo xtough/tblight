@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { optInt, optPage, optText, parseBegehungenSearch, parseGebieteSearch, parseWegeSearch } from './search.ts'
+import {
+  optInt,
+  optPage,
+  optText,
+  optWegeView,
+  parseBegehungenSearch,
+  parseGebieteSearch,
+  parseWegeSearch,
+} from './search.ts'
 
 describe('primitive parsers', () => {
   it('optInt accepts positive integers from numbers and strings', () => {
@@ -23,16 +31,40 @@ describe('primitive parsers', () => {
     expect(optPage(3)).toBe(3)
     expect(optPage('x')).toBeUndefined()
   })
+  it('optWegeView keeps list and omits tree/invalid values', () => {
+    expect(optWegeView('list')).toBe('list')
+    expect(optWegeView('tree')).toBeUndefined()
+    expect(optWegeView('other')).toBeUndefined()
+    expect(optWegeView(null)).toBeUndefined()
+  })
 })
 
 describe('view search parsers', () => {
-  it('parses wege search and drops invalid values', () => {
-    expect(parseWegeSearch({ gebiet: '12', grdmin: 0, grdmax: 'x', q: ' Weg ', page: 3, weg: -4 })).toEqual({
+  it('parses wege search with hierarchy filters and view mode, dropping invalid values', () => {
+    expect(
+      parseWegeSearch({
+        land: '34',
+        region: 6,
+        gebiet: '12',
+        grdmin: 0,
+        grdmax: 'x',
+        q: ' Weg ',
+        view: 'list',
+        page: 3,
+        weg: -4,
+      }),
+    ).toEqual({
+      land: 34,
+      region: 6,
       gebiet: 12,
       grdmin: 0,
       q: 'Weg',
+      view: 'list',
       page: 3,
     })
+  })
+  it('omits default tree view mode and invalid hierarchy ids', () => {
+    expect(parseWegeSearch({ land: 0, region: 'bad', view: 'tree' })).toEqual({})
   })
   it('returns an empty object for empty input', () => {
     expect(parseWegeSearch({})).toEqual({})
