@@ -11,10 +11,13 @@ afterEach(() => {
 
 function wegeApi() {
   return mockApi({
+    '/laender': fx.laender,
+    '/regionen': fx.regionen,
     '/gebiete': fx.gebiete,
     '/grade_lookup': fx.grades,
     '/personen': fx.personen,
     '/wege': (url: URL) => fx.page(fx.wegList, Number(url.searchParams.get('page') ?? 1), 160),
+    '/wege/tree': fx.wegTree,
     '/wege/7': fx.wegDetail,
     '/begehungen': fx.page(fx.begehungList),
   })
@@ -98,6 +101,7 @@ describe('Language switch', () => {
     await user.click(await screen.findByRole('radio', { name: 'English' }))
     await user.click(screen.getByRole('link', { name: 'Routes' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/wege'))
+    await user.click(await screen.findByRole('radio', { name: 'List' }))
     await user.click(await screen.findByText('Alter Weg'))
     await screen.findByRole('dialog')
     // The modal dialog hides the header from the accessibility tree.

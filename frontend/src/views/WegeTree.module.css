@@ -1,0 +1,137 @@
+.wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.tree {
+  outline: none;
+}
+
+.item {
+  border-top: 1px solid var(--border);
+  outline: none;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.item:first-child {
+  border-top: none;
+}
+
+.item[data-hovered],
+.item[data-focus-visible] {
+  background: var(--surface);
+}
+
+.item[data-disabled] {
+  cursor: default;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.8rem;
+  padding-left: calc(0.6rem + (var(--tree-item-level, 1) - 1) * 1.35rem);
+  min-height: 2.35rem;
+}
+
+.chevron {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  width: 1.3rem;
+  height: 1.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: transform 0.15s, color 0.15s;
+}
+
+.chevron:hover {
+  color: var(--text);
+}
+
+.item[data-expanded] > .row .chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.branchName {
+  font-weight: 600;
+}
+
+.groupBadge {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0.05rem 0.35rem;
+}
+
+.count {
+  margin-left: auto;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.wegRow {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.wegName {
+  font-weight: 600;
+  min-width: 10rem;
+}
+
+.quality {
+  color: var(--accent2);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  min-width: 2.2rem;
+}
+
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.ascents {
+  margin-left: auto;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.errorRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.retryBtn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+}
+
+.retryBtn:hover {
+  border-color: var(--accent);
+}

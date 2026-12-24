@@ -1,0 +1,361 @@
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { Button, Tree, TreeItem, TreeItemContent, type Key } from 'react-aria-components'
+import { queries } from '../api/queries.ts'
+import type {
+  WegeFilterParams,
+  WegeTreeGipfelItem,
+  WegeTreeLevel,
+  WegeTreeResponse,
+  WegeTreeWegItem,
+} from '../api/types.ts'
+import { Grade, TagList } from '../components/Badges.tsx'
+import { Empty, QueryView } from '../components/StateViews.tsx'
+import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
+import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
+import styles from './WegeTree.module.css'
+
+interface ChildQuerySpec {
+  level: Exclude<WegeTreeLevel, 'land'>
+  parent_id: number
+}
+
+const CHILD_LEVEL_FOR_PREFIX: Record<string, ChildQuerySpec['level']> = {
+  land: 'region',
+  region: 'gebiet',
+  gebiet: 'gebiet_children',
+  gruppe: 'gruppe_gipfel',
+  gipfel: 'wege',
+}
+
+function parseNodeKey(key: string): ChildQuerySpec | null {
+  const sep = key.indexOf(':')
+  if (sep < 0) return null
+  const prefix = key.slice(0, sep)
+  const level = CHILD_LEVEL_FOR_PREFIX[prefix]
+  const id = Number(key.slice(sep + 1))
+  if (!level || !Number.isInteger(id)) return null
+  return { level, parent_id: id }
+}
+
+type ResultMap = Map<string, UseQueryResult<WegeTreeResponse>>
+
+function renderBranchState(
+  nodeKey: string,
+  result: UseQueryResult<WegeTreeResponse> | undefined,
+  t: I18n['t'],
+): ReactNode | null {
+  if (!result || result.isPending) {
+    return (
+      <TreeItem id={`${nodeKey}:loading`} textValue={t('state.loading')} isDisabled className={styles.item}>
+        <TreeItemContent>
+          <div className={styles.row}>
+            <span className="text-dim">{t('state.loading')}</span>
+          </div>
+        </TreeItemContent>
+      </TreeItem>
+    )
+  }
+  if (result.isError) {
+    return (
+      <TreeItem
+        id={`${nodeKey}:error`}
+        textValue={t('state.retry')}
+        onAction={() => void result.refetch()}
+        className={styles.item}
+      >
+        <TreeItemContent>
+          <div className={`${styles.row} ${styles.errorRow}`}>
+            <span>{t('state.loadFailed', { reason: result.error.message })}</span>
+            <Button className={styles.retryBtn} onPress={() => void result.refetch()}>
+              {t('state.retry')}
+            </Button>
+          </div>
+        </TreeItemContent>
+      </TreeItem>
+    )
+  }
+  return null
+}
+
+function renderWegItem(weg: WegeTreeWegItem, onOpenWeg: (id: number) => void, t: I18n['t']): ReactNode {
+  const name = orDash(weg.WEG)
+  const qLabel = qualityLabel(weg.QW, t)
+  return (
+    <TreeItem
+      key={`weg:${weg.ID}`}
+      id={`weg:${weg.ID}`}
+      textValue={name}
+      onAction={() => onOpenWeg(weg.ID)}
+      className={styles.item}
+    >
+      <TreeItemContent>
+        <div className={`${styles.row} ${styles.wegRow}`}>
+          <span className={styles.wegName}>{name}</span>
+          <Grade grdx={weg.GRDX} text={weg.GRAD_TEXT} />
+          <span className={styles.quality} title={qLabel} aria-label={`${t('col.quality')}: ${qLabel}`}>
+            {qualitySymbol(weg.QW)}
+          </span>
+          {weg.CHARAKTER || weg.SICHERUNG ? (
+            <span className={styles.tags}>
+              <TagList list={weg.CHARAKTER} />
+              <TagList list={weg.SICHERUNG} />
+            </span>
+          ) : null}
+          <span className={styles.ascents}>
+            {t('col.begehungenShort')}: {weg.N_BEGEHUNGEN}
+          </span>
+        </div>
+      </TreeItemContent>
+    </TreeItem>
+  )
+}
+
+function renderGipfelItem(
+  gipfel: WegeTreeGipfelItem,
+  expandedKeys: Set<Key>,
+  results: ResultMap,
+  toggleKey: (key: string) => void,
+  onOpenWeg: (id: number) => void,
+  i18n: I18n,
+): ReactNode {
+  const nodeKey = `gipfel:${gipfel.ID}`
+  const isExpanded = expandedKeys.has(nodeKey)
+  const result = isExpanded ? results.get(nodeKey) : undefined
+  const stateNode = isExpanded ? renderBranchState(nodeKey, result, i18n.t) : null
+  const wege = result?.data?.level === 'wege' ? result.data.items : []
+
+  return (
+    <TreeItem
+      key={nodeKey}
+      id={nodeKey}
+      textValue={gipfel.GIPFEL}
+      hasChildItems
+      onAction={() => toggleKey(nodeKey)}
+      className={styles.item}
+    >
+      <TreeItemContent>
+        <div className={styles.row}>
+          <Button slot="chevron" className={styles.chevron}>
+            ▸
+          </Button>
+          <span className={styles.branchName}>{gipfel.GIPFEL}</span>
+          {gipfel.NAME2 ? <small className="text-dim">{gipfel.NAME2}</small> : null}
+          <span className={styles.count}>{i18n.tn('count.wege', gipfel.N_WEGE)}</span>
+        </div>
+      </TreeItemContent>
+      {stateNode}
+      {isExpanded && !stateNode ? wege.map((w) => renderWegItem(w, onOpenWeg, i18n.t)) : null}
+    </TreeItem>
+  )
+}
+
+export function WegeTree({
+  filters,
+  initialExpandedKeys,
+  onOpenWeg,
+}: {
+  filters: WegeFilterParams
+  initialExpandedKeys: string[]
+  onOpenWeg: (id: number) => void
+}) {
+  const i18n = useI18n()
+  const [userExpanded, setUserExpanded] = useState<Set<Key> | null>(null)
+  const expandedKeys: Set<Key> = userExpanded ?? new Set<Key>(initialExpandedKeys)
+
+  const rootQuery = useQuery(queries.wegeTree({ ...filters, level: 'land' }))
+
+  const expandedSpecs = [...expandedKeys]
+    .map((k) => {
+      const key = String(k)
+      const spec = parseNodeKey(key)
+      return spec ? { key, spec } : null
+    })
+    .filter((entry): entry is { key: string; spec: ChildQuerySpec } => entry !== null)
+
+  const childQueries = useQueries({
+    queries: expandedSpecs.map(({ spec }) => queries.wegeTree({ ...filters, ...spec })),
+  })
+
+  const results: ResultMap = new Map()
+  expandedSpecs.forEach(({ key }, idx) => {
+    const res = childQueries[idx]
+    if (res) results.set(key, res)
+  })
+
+  const toggleKey = (key: string) => {
+    const next = new Set(expandedKeys)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setUserExpanded(next)
+  }
+
+  return (
+    <QueryView query={rootQuery}>
+      {(root) => {
+        const laender = root.level === 'land' ? root.items : []
+        if (!laender.length) return <Empty>{i18n.t('wege.empty')}</Empty>
+
+        return (
+          <div className={styles.wrap}>
+            <Tree
+              aria-label={i18n.t('wege.tree')}
+              className={styles.tree}
+              expandedKeys={expandedKeys}
+              onExpandedChange={(next) => setUserExpanded(new Set(next))}
+            >
+              {laender.map((land) => {
+                const landKey = `land:${land.ID}`
+                const landExpanded = expandedKeys.has(landKey)
+                const landRes = landExpanded ? results.get(landKey) : undefined
+                const landState = landExpanded ? renderBranchState(landKey, landRes, i18n.t) : null
+                const regionen = landRes?.data?.level === 'region' ? landRes.data.items : []
+
+                return (
+                  <TreeItem
+                    key={landKey}
+                    id={landKey}
+                    textValue={land.LAND}
+                    hasChildItems
+                    onAction={() => toggleKey(landKey)}
+                    className={styles.item}
+                  >
+                    <TreeItemContent>
+                      <div className={styles.row}>
+                        <Button slot="chevron" className={styles.chevron}>
+                          ▸
+                        </Button>
+                        <span className={styles.branchName}>{land.LAND}</span>
+                        <span className={styles.count}>{i18n.tn('count.wege', land.N_WEGE)}</span>
+                      </div>
+                    </TreeItemContent>
+                    {landState}
+                    {landExpanded && !landState
+                      ? regionen.map((reg) => {
+                          const regKey = `region:${reg.ID}`
+                          const regExpanded = expandedKeys.has(regKey)
+                          const regRes = regExpanded ? results.get(regKey) : undefined
+                          const regState = regExpanded ? renderBranchState(regKey, regRes, i18n.t) : null
+                          const gebiete = regRes?.data?.level === 'gebiet' ? regRes.data.items : []
+
+                          return (
+                            <TreeItem
+                              key={regKey}
+                              id={regKey}
+                              textValue={reg.REGION}
+                              hasChildItems
+                              onAction={() => toggleKey(regKey)}
+                              className={styles.item}
+                            >
+                              <TreeItemContent>
+                                <div className={styles.row}>
+                                  <Button slot="chevron" className={styles.chevron}>
+                                    ▸
+                                  </Button>
+                                  <span className={styles.branchName}>{reg.REGION}</span>
+                                  <span className={styles.count}>{i18n.tn('count.wege', reg.N_WEGE)}</span>
+                                </div>
+                              </TreeItemContent>
+                              {regState}
+                              {regExpanded && !regState
+                                ? gebiete.map((geb) => {
+                                    const gebKey = `gebiet:${geb.ID}`
+                                    const gebExpanded = expandedKeys.has(gebKey)
+                                    const gebRes = gebExpanded ? results.get(gebKey) : undefined
+                                    const gebState = gebExpanded ? renderBranchState(gebKey, gebRes, i18n.t) : null
+                                    const gruppen =
+                                      gebRes?.data?.level === 'gebiet_children' ? gebRes.data.gruppen : []
+                                    const ungrouped =
+                                      gebRes?.data?.level === 'gebiet_children' ? gebRes.data.gipfel : []
+
+                                    return (
+                                      <TreeItem
+                                        key={gebKey}
+                                        id={gebKey}
+                                        textValue={geb.GEBIET}
+                                        hasChildItems
+                                        onAction={() => toggleKey(gebKey)}
+                                        className={styles.item}
+                                      >
+                                        <TreeItemContent>
+                                          <div className={styles.row}>
+                                            <Button slot="chevron" className={styles.chevron}>
+                                              ▸
+                                            </Button>
+                                            <span className={styles.branchName}>{geb.GEBIET}</span>
+                                            <span className={styles.count}>{i18n.tn('count.wege', geb.N_WEGE)}</span>
+                                          </div>
+                                        </TreeItemContent>
+                                        {gebState}
+                                        {gebExpanded && !gebState ? (
+                                          <>
+                                            {gruppen.map((grp) => {
+                                              const grpKey = `gruppe:${grp.ID}`
+                                              const grpExpanded = expandedKeys.has(grpKey)
+                                              const grpRes = grpExpanded ? results.get(grpKey) : undefined
+                                              const grpState = grpExpanded
+                                                ? renderBranchState(grpKey, grpRes, i18n.t)
+                                                : null
+                                              const grpSummits =
+                                                grpRes?.data?.level === 'gruppe_gipfel' ? grpRes.data.items : []
+
+                                              return (
+                                                <TreeItem
+                                                  key={grpKey}
+                                                  id={grpKey}
+                                                  textValue={grp.GRUPPE}
+                                                  hasChildItems
+                                                  onAction={() => toggleKey(grpKey)}
+                                                  className={styles.item}
+                                                >
+                                                  <TreeItemContent>
+                                                    <div className={styles.row}>
+                                                      <Button slot="chevron" className={styles.chevron}>
+                                                        ▸
+                                                      </Button>
+                                                      <span className={styles.branchName}>{grp.GRUPPE}</span>
+                                                      <span className={styles.count}>
+                                                        {i18n.tn('count.gipfel', grp.N_GIPFEL)} ·{' '}
+                                                        {i18n.tn('count.wege', grp.N_WEGE)}
+                                                      </span>
+                                                    </div>
+                                                  </TreeItemContent>
+                                                  {grpState}
+                                                  {grpExpanded && !grpState
+                                                    ? grpSummits.map((gp) =>
+                                                        renderGipfelItem(
+                                                          gp,
+                                                          expandedKeys,
+                                                          results,
+                                                          toggleKey,
+                                                          onOpenWeg,
+                                                          i18n,
+                                                        ),
+                                                      )
+                                                    : null}
+                                                </TreeItem>
+                                              )
+                                            })}
+                                            {ungrouped.map((gp) =>
+                                              renderGipfelItem(gp, expandedKeys, results, toggleKey, onOpenWeg, i18n),
+                                            )}
+                                          </>
+                                        ) : null}
+                                      </TreeItem>
+                                    )
+                                  })
+                                : null}
+                            </TreeItem>
+                          )
+                        })
+                      : null}
+                  </TreeItem>
+                )
+              })}
+            </Tree>
+          </div>
+        )
+      }}
+    </QueryView>
+  )
+}
