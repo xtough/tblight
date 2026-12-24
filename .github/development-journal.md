@@ -11,6 +11,7 @@
 | Routing / data | TanStack Router (code-based routes, validated search params), TanStack Query |
 | UI components | React Aria Components (unstyled, accessible), CSS Modules + design tokens |
 | Charts | Chart.js (bundled, tree-shaken, lazy-loaded with the Statistik view) |
+| i18n | Own typed message catalogs (`frontend/src/i18n/`), React Aria `I18nProvider`, browser `Intl` |
 | Tests | `pytest` (backend), Vitest + Testing Library + jsdom (frontend) |
 | Lint | oxlint (TypeScript, React, react-hooks, jsx-a11y, vitest rules) |
 | CI | GitHub Actions: `test` (pytest) and `frontend` (typecheck, lint, test, build) |
@@ -28,6 +29,23 @@
 - **Logbook owner = `NUTZER` row with the lowest ID** (owner-scoped-views): TB6's own database-user record, linked to `PERSONEN`. TB6 planned multi-user support (a family sharing one database) but never shipped it. No heuristic such as "person with the most ascents". Without a usable `NUTZER` record every view falls back to unscoped behavior.
 - **An owner ascent means the owner is in the `SEILSCHAFT`**; counts and statistics only use successful ones (owner's own `VERSUCH='F'`). That's TB6's rule, as seen in its trigger-maintained `COUNT_GIPFELBEST`. Historical first ascents (rope team without the owner, or none) stay reachable in route detail, marked "fremd".
 - **Derived flags are computed per request, never stored** (`EIGENE`, the ascent list's `VERSUCH`, all `N_BEGEHUNGEN`). Storing them would duplicate `SEILSCHAFT`, break normalization, require migration-time backfills, go stale on rope-team edits, and need rewriting whenever the active user changed. The same is why the migrated caches `COUNT_GIPFELBEST` and `SEILSCHAFT.BEGNR` aren't read: SQLite has no triggers to maintain them.
+- **UI localization with typed catalogs, no i18n library** (add-ui-i18n): `de.ts` is the source catalog, `en.ts` is typed `Record<MessageKey, string>`, so `tsc` fails on missing or extra keys. Both are bundled (a few kB). i18next, react-intl and Lingui were rejected as more runtime or tooling than two languages need; the dotted keys keep a later migration mechanical.
+- **Only UI text is translated.** Database table/column names and contents (names, tags, grades, styles, roles such as *Vorstieg*) and backend error details stay as stored. URLs, including German route paths like `/wege`, stay language-independent.
+- **Language = browser preference, not URL state**: remembered choice in `localStorage` (`tb.lang`), else first supported `navigator.languages` entry, else German (the original TB6 audience). Shared links show the recipient's language.
+- **Language switch is `DE | EN` text, not flags**: Windows doesn't render flag emoji, and flags denote countries, not languages. It's a React Aria `ToggleButtonGroup` (exposed as a radio group) in the header; modal detail panels intentionally have none.
+
+## Localization
+
+Translate the project glossary consistently: Gebiet = area, Gipfel = summit, Weg = route, Begehung = ascent, Seilschaft = rope team, Versuch = attempt, Sicherung = protection. "Erste Begehung" in the statistics is the owner's *earliest* ascent; English avoids "first ascent", which means a route's historical first ascent.
+
+Adding a message:
+
+1. Add the key and German text to `frontend/src/i18n/de.ts`. Keys are dotted (`area.thing`); use `{name}` placeholders for values.
+2. Add the English text under the same key to `frontend/src/i18n/en.ts`.
+3. Use it with `const { t } = useI18n()` and `t('area.thing', { name })`. Counts that need singular/plural get `<key>.one` and `<key>.other` and are rendered with `tn('<key>', count)`, which also formats the number for the locale.
+4. Run `npm run typecheck`: it fails if either catalog is missing the key.
+
+Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter instead of calling the hook. Tests render German by default (`renderApp(url)`); pass `{ lang: 'en' }` for English.
 
 ## Core Features
 
@@ -35,6 +53,7 @@
 - Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
 - Web UI: areas & summits drill-down, route list, ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
 - Owner-scoped views: statistics, ascent list and ascent counts show only the logbook owner's climbing; attempts are listed but not counted.
+- German and English UI: language from the browser (German fallback), switchable at runtime in the header and remembered; numbers and charts follow the language.
 
 ## React UI port: comparison with the legacy UI (react-ui-foundation, task 6.1)
 
@@ -42,7 +61,7 @@ Compared side by side on the same `TB6.sqlite` (231 areas, 16,261 routes, 3,279 
 
 Intentional deviations:
 
-- **Number formatting** is always German (`16.261 Einträge`, chart ticks); the legacy UI used the browser locale.
+- **Number formatting** is always German (`16.261 Einträge`, chart ticks); the legacy UI used the browser locale. *Superseded by add-ui-i18n: numbers now follow the UI language.*
 - **Horizontal charts** (*Top Seilpartner*, *Meistbesuchte Gebiete*) now show their bars. The legacy UI rendered empty axes because its shared scale options conflicted with `indexAxis: 'y'`.
 - **Failed API requests** show an error message with a retry button instead of a blank or stuck view.
 - **Browser history**: Back/forward step through tabs, drill-down steps and detail panels; filters are restored from the URL.
