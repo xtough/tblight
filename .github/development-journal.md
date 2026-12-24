@@ -34,6 +34,9 @@
 - **Language = browser preference, not URL state**: remembered choice in `localStorage` (`tb.lang`), else first supported `navigator.languages` entry, else German (the original TB6 audience). Shared links show the recipient's language.
 - **`.gitignore` names the local dumps explicitly** (issue #18): root-anchored patterns for the ad-hoc `.txt` redirects (`debug*`, `gbak_*`, `migrate_*`, `startup_*`, `probe`, `tables_out`, `tb_strings`) instead of a blanket `*.txt` with `!` exceptions, so new tracked text files aren't silently ignored. A new kind of dump needs its own pattern.
 - **Language switch is `DE | EN` text, not flags**: Windows doesn't render flag emoji, and flags denote countries, not languages. It's a React Aria `ToggleButtonGroup` (exposed as a radio group) in the header; modal detail panels intentionally have none.
+- **TB6 Saxon three-grade model + original grade** (#17): every route (`WEGE`) stores up to three Saxon difficulty indices referencing `GRADE` (`GRDX = 0` maps to `GRDR = NULL` as an unset sentinel): `GRDX` = base *alles frei* (`a.f.`, resting in rings and teammate support), `GRDXOU` = *ohne Unterstützung* (`o.U.`, resting in rings, no teammate support — **not** Onsight), and `GRDXRP` = *Rotpunkt* (`RP`, whole pitch without resting; *onsight* and *flash* share this same grade). Routes in non-Saxon areas also carry an original grade string `WEGE.GRDO` in the area's native scale (`GEBIETE.SKALA` → `SKALEN.SKALA` / `SKALEN.AKZ`, shown as stored).
+- **TB6 quality scale from table `Q`** (#16): `WEGE.QW` maps `-2..3` to `--` (*sehr schlecht*), `-` (*schlecht*), `~` (*normal*), `★` (*gut*), `★★` (*sehr gut*), `★★★` (*herausragend*), matching `Q.Q` and `Q.TT_TEXT`.
+- **Lazy `Wege` hierarchy tree**: `/wege` defaults to a lazy collapsible tree (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Wege`) built on React Aria `Tree` + TanStack Query `useQueries()` backed by `GET /api/wege/tree`, alongside a `Tree | List` toggle to the paginated flat table. `GIPFELGRUPPEN` is optional (~9% of summits across 21 areas); ungrouped summits sit directly under their `Gebiet`.
 
 ## Localization
 
@@ -52,7 +55,7 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 
 - Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.
 - Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
-- Web UI: areas & summits drill-down, route list, ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
+- Web UI: areas & summits drill-down, hierarchical route tree & paginated route list (with cascading country/region/area filters and route quality), ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
 - Owner-scoped views: statistics, ascent list and ascent counts show only the logbook owner's climbing; attempts are listed but not counted.
 - German and English UI: language from the browser (German fallback), switchable at runtime in the header and remembered; numbers and charts follow the language.
 
@@ -71,5 +74,3 @@ Intentional deviations:
 Legacy quirks kept on purpose (1:1 port), now tracked as issues:
 
 - [#15](https://github.com/xtough/tblight/issues/15): the area search placeholder says "Gebiet oder Gipfel…" but only area names are searched. Fix either the label or the search.
-- [#16](https://github.com/xtough/tblight/issues/16): route quality `0` (*mittel*) and `1` (*gut*) both show three stars. Needs TB6's real `QW` scale first.
-- [#17](https://github.com/xtough/tblight/issues/17): the route detail never shows onsight/redpoint grades, because `/api/wege/{id}` doesn't join the grade texts `GRAD_OU_TEXT` / `GRAD_RP_TEXT` (the list endpoint does). Backend-only fix.

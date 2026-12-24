@@ -19,7 +19,7 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Update `.github/development-journal.md` to document the TB6 Saxon grading model (`a.f.` / `o.U.` / `RP` + `GRDO`/`SKALEN`), TB6's `Q` quality scale, and the lazy `Wege` hierarchy tree, and remove the resolved `#16` and `#17` items from "Legacy quirks kept on purpose"; add `### Added` / `### Changed` / `### Fixed` entries to `CHANGELOG.md`. Verify both files read accurately and follow Keep a Changelog format.
+- [x] 4.1 Update `.github/development-journal.md` to document the TB6 Saxon grading model (`a.f.` / `o.U.` / `RP` + `GRDO`/`SKALEN`), TB6's `Q` quality scale, and the lazy `Wege` hierarchy tree, and remove the resolved `#16` and `#17` items from "Legacy quirks kept on purpose"; add `### Added` / `### Changed` / `### Fixed` entries to `CHANGELOG.md`. Verify both files read accurately and follow Keep a Changelog format.
 
 ## Workflow follow-up
 
