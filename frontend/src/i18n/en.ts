@@ -88,4 +88,18 @@ export const en: Record<MessageKey, string> = {
   'weg.ascents': 'Ascents ({count})',
   'weg.ascentsTable': 'Ascents of the route',
   'weg.foreign': 'other',
+
+  'filter.person': 'Person',
+  'filter.allPersonen': 'All people',
+  'filter.jahr': 'Year',
+  'filter.allJahre': 'All years',
+
+  'col.person': 'Person',
+  'col.art': 'Role',
+
+  'begehungen.table': 'Ascents',
+  'begehung.attempt': 'Attempt',
+  'begehung.title': 'Ascent',
+  'begehung.notFound': 'Ascent not found.',
+  'begehung.team': 'Rope team',
 }

@@ -86,6 +86,20 @@ export const de = {
   'weg.ascents': 'Begehungen ({count})',
   'weg.ascentsTable': 'Begehungen des Weges',
   'weg.foreign': 'fremd',
+
+  'filter.person': 'Person',
+  'filter.allPersonen': 'Alle Personen',
+  'filter.jahr': 'Jahr',
+  'filter.allJahre': 'Alle Jahre',
+
+  'col.person': 'Person',
+  'col.art': 'Art',
+
+  'begehungen.table': 'Begehungen',
+  'begehung.attempt': 'Versuch',
+  'begehung.title': 'Begehung',
+  'begehung.notFound': 'Begehung nicht gefunden.',
+  'begehung.team': 'Seilschaft',
 } as const
 
 export type MessageKey = keyof typeof de
