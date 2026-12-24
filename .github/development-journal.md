@@ -70,7 +70,3 @@ Intentional deviations:
 - **Failed API requests** show an error message with a retry button instead of a blank or stuck view.
 - **Browser history**: Back/forward step through tabs, drill-down steps and detail panels; filters are restored from the URL.
 - **Keyboard access**: area cards are buttons, table rows are focusable and open with Enter/Space, detail panels close with Escape.
-
-Legacy quirks kept on purpose (1:1 port), now tracked as issues:
-
-- [#15](https://github.com/xtough/tblight/issues/15): the area search placeholder says "Gebiet oder Gipfel…" but only area names are searched. Fix either the label or the search.

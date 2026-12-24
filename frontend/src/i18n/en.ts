@@ -50,7 +50,7 @@ export const en: Record<MessageKey, string> = {
 
   'detail.note': 'Note',
 
-  'gebiete.searchPlaceholder': 'Area or summit…',
+  'gebiete.searchPlaceholder': 'Area…',
   'gebiete.empty': 'No areas found.',
   'gipfelList.breadcrumb': 'Breadcrumb',
   'gipfelList.root': 'Areas',

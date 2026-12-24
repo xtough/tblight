@@ -48,7 +48,7 @@ export const de = {
 
   'detail.note': 'Notiz',
 
-  'gebiete.searchPlaceholder': 'Gebiet oder Gipfel…',
+  'gebiete.searchPlaceholder': 'Gebiet…',
   'gebiete.empty': 'Keine Gebiete gefunden.',
   'gipfelList.breadcrumb': 'Pfad',
   'gipfelList.root': 'Gebiete',
