@@ -31,7 +31,7 @@
 
 - [x] 5.1 Add an English glossary note and the "add a message" workflow (edit `de.ts`, then `en.ts`, typecheck) to `.github/development-journal.md`, and record D1/D5 as key decisions; verify the journal entries exist
 - [x] 5.2 Add an `Added` entry for German/English UI with browser detection and runtime language switch to `CHANGELOG.md` under `Unreleased`; verify the entry is present
-- [ ] 5.3 Mention the language switch in `README.md` usage section; verify the text matches the implemented header
+- [x] 5.3 Mention the language switch in `README.md` usage section; verify the text matches the implemented header
 - [ ] 5.4 Manual check with `npm run build` and the backend serving the build: browser set to English, French and German; switch, reload, deep link in a new tab; verify behavior matches every scenario in `specs/ui-localization/spec.md`
 
 ## Workflow follow-up
