@@ -15,13 +15,20 @@ export function gradeLabel(grdx: number | null | undefined, text: string | null 
   return null
 }
 
-const QUALITY: Record<string, [stars: string, key: MessageKey]> = {
-  '-2': ['★☆☆☆', 'quality.veryPoor'],
-  '-1': ['★★☆☆', 'quality.poor'],
-  '0': ['★★★☆', 'quality.average'],
-  '1': ['★★★☆', 'quality.good'],
-  '2': ['★★★★', 'quality.veryGood'],
-  '3': ['✦', 'quality.outstanding'],
+const QUALITY: Record<string, [symbol: string, key: MessageKey]> = {
+  '-2': ['--', 'quality.veryPoor'],
+  '-1': ['-', 'quality.poor'],
+  '0': ['~', 'quality.average'],
+  '1': ['★', 'quality.good'],
+  '2': ['★★', 'quality.veryGood'],
+  '3': ['★★★', 'quality.outstanding'],
+}
+
+/** Compact TB6 quality symbol (WEGE.QW, matching table Q), or a dash when unset. */
+export function qualitySymbol(qw: number | null | undefined): string {
+  if (qw === null || qw === undefined) return DASH
+  const known = QUALITY[String(qw)]
+  return known ? known[0] : String(qw)
 }
 
 /** Route quality (WEGE.QW) label in the UI language; unknown values are shown as-is. */

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { MessageKey } from '../i18n/de.ts'
 import { translate } from '../i18n/lang.ts'
-import { DASH, formatCount, gradeLabel, orDash, personName, qualityLabel, splitTags, yearOf } from './format.ts'
+import {
+  DASH,
+  formatCount,
+  gradeLabel,
+  orDash,
+  personName,
+  qualityLabel,
+  qualitySymbol,
+  splitTags,
+  yearOf,
+} from './format.ts'
 
 const de = (key: MessageKey) => translate('de', key)
 const en = (key: MessageKey) => translate('en', key)
@@ -31,13 +41,35 @@ describe('gradeLabel', () => {
   })
 })
 
+describe('qualitySymbol', () => {
+  it.each([
+    [-2, '--'],
+    [-1, '-'],
+    [0, '~'],
+    [1, '★'],
+    [2, '★★'],
+    [3, '★★★'],
+  ])('maps TB6 QW %i to %s', (qw, expected) => {
+    expect(qualitySymbol(qw)).toBe(expected)
+  })
+  it('shows unknown values as-is and null as a dash', () => {
+    expect(qualitySymbol(7)).toBe('7')
+    expect(qualitySymbol(null)).toBe(DASH)
+    expect(qualitySymbol(undefined)).toBe(DASH)
+  })
+})
+
 describe('qualityLabel', () => {
-  it('maps known values in the UI language', () => {
-    expect(qualityLabel(2, de)).toBe('★★★★ sehr gut')
-    expect(qualityLabel(-2, de)).toBe('★☆☆☆ sehr schlecht')
-    expect(qualityLabel(0, de)).toBe('★★★☆ mittel')
-    expect(qualityLabel(2, en)).toBe('★★★★ very good')
-    expect(qualityLabel(3, en)).toBe('✦ outstanding')
+  it.each([
+    [-2, '-- sehr schlecht', '-- very poor'],
+    [-1, '- schlecht', '- poor'],
+    [0, '~ normal', '~ average'],
+    [1, '★ gut', '★ good'],
+    [2, '★★ sehr gut', '★★ very good'],
+    [3, '★★★ herausragend', '★★★ outstanding'],
+  ])('maps QW %i distinctly in DE and EN', (qw, expectedDe, expectedEn) => {
+    expect(qualityLabel(qw, de)).toBe(expectedDe)
+    expect(qualityLabel(qw, en)).toBe(expectedEn)
   })
   it('shows unknown values as-is and null as a dash', () => {
     expect(qualityLabel(7, en)).toBe('7')
