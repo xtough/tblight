@@ -161,11 +161,13 @@ describe('Wege view', () => {
     })
   })
 
-  it('lists routes with grade, quality symbol, tags and ascent count', async () => {
+  it('lists routes with country, region, area, grade, quality symbol, tags and ascent count', async () => {
     api()
     renderApp('/wege?view=list')
     const table = await screen.findByRole('table', { name: 'Wege' })
     const row = within(table).getByText('Alter Weg').closest('tr')!
+    expect(row).toHaveTextContent('Deutschland')
+    expect(row).toHaveTextContent('Sächsische Schweiz')
     expect(row).toHaveTextContent('Schrammsteine')
     expect(within(row).getByText('IV')).toHaveClass('grade')
     expect(within(row).getByText('★★')).toHaveAttribute('title', '★★ sehr gut')
@@ -297,6 +299,8 @@ describe('Wege view', () => {
     renderApp('/wege?view=list', { lang: 'en' })
     const table = await screen.findByRole('table', { name: 'Routes' })
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Country',
+      'Region',
       'Area',
       'Summit',
       'Route',

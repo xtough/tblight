@@ -69,6 +69,8 @@ export const en: Record<MessageKey, string> = {
   'filter.gradeTo': 'Grade to',
   'filter.apply': 'Filter',
 
+  'col.land': 'Country',
+  'col.region': 'Region',
   'col.gebiet': 'Area',
   'col.quality': 'Quality',
   'col.charakter': 'Character',

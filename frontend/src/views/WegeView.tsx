@@ -198,8 +198,23 @@ function WegeList({
             rowKey={(w) => w.ID}
             onRowClick={(w) => onOpenWeg(w.ID)}
             columns={[
+              { header: t('col.land'), cell: (w) => orDash(w.LAND), className: 'text-dim' },
+              { header: t('col.region'), cell: (w) => orDash(w.REGION), className: 'text-dim' },
               { header: t('col.gebiet'), cell: (w) => orDash(w.GEBIET), className: 'text-dim' },
-              { header: t('col.gipfel'), cell: (w) => orDash(w.GIPFEL) },
+              {
+                header: t('col.gipfel'),
+                cell: (w) => (
+                  <>
+                    {orDash(w.GIPFEL)}
+                    {w.GRUPPE ? (
+                      <>
+                        <br />
+                        <small className="text-dim">{w.GRUPPE}</small>
+                      </>
+                    ) : null}
+                  </>
+                ),
+              },
               { header: t('col.weg'), cell: (w) => <strong>{orDash(w.WEG)}</strong> },
               { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
               {

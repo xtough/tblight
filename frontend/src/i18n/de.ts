@@ -67,6 +67,8 @@ export const de = {
   'filter.gradeTo': 'Grad bis',
   'filter.apply': 'Filtern',
 
+  'col.land': 'Land',
+  'col.region': 'Region',
   'col.gebiet': 'Gebiet',
   'col.quality': 'Qualität',
   'col.charakter': 'Charakter',
