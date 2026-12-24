@@ -16,3 +16,4 @@ tb/
 tb_repro/
 frontend/node_modules/
 frontend/dist/
+.playwright-mcp/
