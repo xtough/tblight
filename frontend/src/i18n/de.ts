@@ -100,6 +100,17 @@ export const de = {
   'begehung.title': 'Begehung',
   'begehung.notFound': 'Begehung nicht gefunden.',
   'begehung.team': 'Seilschaft',
+
+  'stats.ascents': 'Begehungen',
+  'stats.routes': 'verschiedene Wege',
+  'stats.summits': 'Gipfel',
+  'stats.areas': 'Gebiete',
+  'stats.earliest': 'Erste Begehung',
+  'stats.latest': 'Letzte Begehung',
+  'stats.perYear': 'Begehungen pro Jahr',
+  'stats.grades': 'Gradverteilung',
+  'stats.partners': 'Top Seilpartner',
+  'stats.areasVisited': 'Meistbesuchte Gebiete',
 } as const
 
 export type MessageKey = keyof typeof de

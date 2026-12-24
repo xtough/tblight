@@ -102,4 +102,15 @@ export const en: Record<MessageKey, string> = {
   'begehung.title': 'Ascent',
   'begehung.notFound': 'Ascent not found.',
   'begehung.team': 'Rope team',
+
+  'stats.ascents': 'Ascents',
+  'stats.routes': 'distinct routes',
+  'stats.summits': 'Summits',
+  'stats.areas': 'Areas',
+  'stats.earliest': 'Earliest ascent',
+  'stats.latest': 'Latest ascent',
+  'stats.perYear': 'Ascents per year',
+  'stats.grades': 'Grade distribution',
+  'stats.partners': 'Top rope partners',
+  'stats.areasVisited': 'Most visited areas',
 }

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
@@ -36,8 +36,8 @@ describe('Statistik view', () => {
   it('Statistics render from current data', async () => {
     mockApi({ '/stats': fx.stats })
     renderApp('/statistik')
-    expect(await screen.findByText('3279')).toBeInTheDocument()
-    expect(screen.getByText('verschiedene Wege').previousSibling).toHaveTextContent('2500')
+    expect(await screen.findByText('3.279')).toBeInTheDocument()
+    expect(screen.getByText('verschiedene Wege').previousSibling).toHaveTextContent('2.500')
     expect(screen.getByText('Erste Begehung').previousSibling).toHaveTextContent('1882')
     expect(screen.getByText('Letzte Begehung').previousSibling).toHaveTextContent('2026')
     for (const name of ['Begehungen pro Jahr', 'Gradverteilung', 'Top Seilpartner', 'Meistbesuchte Gebiete']) {
@@ -72,5 +72,22 @@ describe('Statistik view', () => {
 
     await waitFor(() => expect(locales()).toEqual(['en-US', 'en-US', 'en-US', 'en-US']))
     expect(charts.created).toBe(8)
+  })
+
+  it('shows summary labels, localized counts and chart names in English', async () => {
+    mockApi({ '/stats': fx.stats })
+    renderApp('/statistik', { lang: 'en' })
+    expect(await screen.findByText('3,279')).toBeInTheDocument()
+    const main = within(screen.getByRole('main'))
+    expect(main.getByText('Ascents').previousSibling).toHaveTextContent('3,279')
+    expect(main.getByText('distinct routes').previousSibling).toHaveTextContent('2,500')
+    expect(main.getByText('Summits').previousSibling).toHaveTextContent('1,044')
+    expect(main.getByText('Areas').previousSibling).toHaveTextContent('120')
+    expect(main.getByText('Earliest ascent').previousSibling).toHaveTextContent('1882')
+    expect(main.getByText('Latest ascent').previousSibling).toHaveTextContent('2026')
+    for (const name of ['Ascents per year', 'Grade distribution', 'Top rope partners', 'Most visited areas']) {
+      expect(screen.getByLabelText(name).tagName).toBe('CANVAS')
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument()
+    }
   })
 })
