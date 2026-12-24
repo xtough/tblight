@@ -64,15 +64,18 @@ keeps the offline requirement trivially satisfied.
 
 ```
 LocaleProvider (state: 'de' | 'en')
-   |-- React context: { lang, setLang, t }
+   |-- React context: { lang, locale, setLang, t }   (default: German, no-op setLang)
    |-- <I18nProvider locale={lang === 'de' ? 'de-DE' : 'en-US'}>   (React Aria widgets)
    |-- effect: document.documentElement.lang = lang
    +-- setLang: writes localStorage, updates state
 ```
 
-- Components call `useT()` for text. Formatting helpers that need a locale take it as a
-  parameter (`formatCount(n, locale)`), with the locale read via React Aria's `useLocale()`
-  in the calling component, so `domain/format.ts` stays pure and unit-testable.
+- Components call `useI18n()` for `t` and `locale`. The context default is German, so
+  components rendered without the provider (isolated component tests) behave as before.
+  React Aria's `useLocale()` is not used for this, because without a provider it falls
+  back to the browser locale instead of German.
+- Formatting helpers that need a locale take it as a parameter (`formatCount(n, locale)`),
+  so `domain/format.ts` stays pure and unit-testable.
 - `BarChart` receives the locale and includes it in its effect dependencies so the chart is
   rebuilt with the new locale on switch.
 - Value-label maps defined in the UI (e.g. route quality) become catalog keys
@@ -111,9 +114,9 @@ in DE/AT/CH; English has no single flag).
 
 ### D6: Tests pin German by default
 
-The test render helper (`renderApp`) clears `localStorage` and passes an initial language
-of `de` to the provider (provider prop `initialLang`, used only when given), so existing
-German text queries stay unchanged. New tests render with `en` or exercise the switch.
+The test render helper (`renderApp`) passes an initial language of `de` to the provider
+(`App` prop `lang`, forwarded as `initialLang`), and the test setup clears `localStorage`
+after each test, so existing German text queries stay unchanged. New tests render with `en` or exercise the switch.
 
 ## Risks / Trade-offs
 

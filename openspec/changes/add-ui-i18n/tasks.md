@@ -4,7 +4,7 @@
 
 - [x] 1.1 Add `src/i18n/de.ts` (source catalog, `MessageKey` type) and `src/i18n/en.ts` typed `Record<MessageKey, string>`, starting with the header and state-view messages; verify `npm run typecheck` fails when a key is removed from `en.ts` and passes when restored
 - [x] 1.2 Implement pure `resolveInitialLang(stored, preferred)` and `t` placeholder interpolation; verify unit tests cover stored value, `en-US`, `de-AT`, `fr-FR, it` fallback to German, `fr-FR, en`, invalid stored value, and `{name}` replacement
-- [ ] 1.3 Implement `LocaleProvider` and `useT()` (context, React Aria `I18nProvider` with `de-DE`/`en-US`, `document.documentElement.lang` sync, guarded `localStorage` read/write under `tb.lang`) and replace the fixed `I18nProvider` in `App.tsx`; verify a unit test that switching updates `<html lang>` and persists the choice
+- [x] 1.3 Implement `LocaleProvider` and `useI18n()` (context, React Aria `I18nProvider` with `de-DE`/`en-US`, `document.documentElement.lang` sync, guarded `localStorage` read/write under `tb.lang`) and replace the fixed `I18nProvider` in `App.tsx`; verify a unit test that switching updates `<html lang>` and persists the choice
 - [ ] 1.4 Extend `renderApp` with an optional language (default `de`) and clear `localStorage` between tests; verify the full existing test suite passes unchanged
 
 ## 2. Header and language switch
