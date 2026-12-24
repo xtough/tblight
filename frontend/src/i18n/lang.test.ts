@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, resolveInitialLang, translate } from './lang.ts'
+import { interpolate, resolveInitialLang, translate, translatePlural } from './lang.ts'
 
 describe('resolveInitialLang', () => {
   it('uses a remembered choice over browser preferences', () => {
@@ -42,5 +42,18 @@ describe('translate', () => {
   it('looks up the message of the given language', () => {
     expect(translate('de', 'state.retry')).toBe('Erneut versuchen')
     expect(translate('en', 'state.serverError', { status: 503 })).toBe('Server error 503')
+  })
+})
+
+describe('translatePlural', () => {
+  it('picks the singular for one', () => {
+    expect(translatePlural('de', 'count.wege', 1)).toBe('1 Weg')
+    expect(translatePlural('en', 'count.gipfel', 1)).toBe('1 summit')
+  })
+
+  it('picks the plural for zero and many, with locale digit grouping', () => {
+    expect(translatePlural('de', 'count.wege', 0)).toBe('0 Wege')
+    expect(translatePlural('de', 'count.wege', 3561)).toBe('3.561 Wege')
+    expect(translatePlural('en', 'count.wege', 3561)).toBe('3,561 routes')
   })
 })

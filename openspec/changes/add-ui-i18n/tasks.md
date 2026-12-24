@@ -21,7 +21,7 @@
 
 ## 4. Views
 
-- [ ] 4.1 Extract texts of `GebieteView`, `GipfelListView` and `GipfelDetailPanel`; verify an English test for the area/summit drill-down, and that area and summit names from fixtures are unchanged
+- [x] 4.1 Extract texts of `GebieteView`, `GipfelListView` and `GipfelDetailPanel`; verify an English test for the area/summit drill-down, and that area and summit names from fixtures are unchanged
 - [ ] 4.2 Extract texts of `WegeView` and `WegDetailPanel`; verify an English test for filters, table headers and route detail, and that tags such as `Riss` stay untranslated
 - [ ] 4.3 Extract texts of `BegehungenView` and `BegehungDetailPanel`; verify an English test for filters, the attempt marker and the rope-team table accessible name
 - [ ] 4.4 Extract texts of `StatistikView`, including chart accessible names and summary labels; verify an English test of summary labels and localized counts

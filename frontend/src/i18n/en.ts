@@ -30,4 +30,34 @@ export const en: Record<MessageKey, string> = {
   'quality.good': 'good',
   'quality.veryGood': 'very good',
   'quality.outstanding': 'outstanding',
+
+  'count.gipfel.one': '{count} summit',
+  'count.gipfel.other': '{count} summits',
+  'count.wege.one': '{count} route',
+  'count.wege.other': '{count} routes',
+
+  'filter.search': 'Search',
+  'filter.region': 'Region',
+  'filter.allRegions': 'All regions',
+
+  'col.gipfel': 'Summit',
+  'col.typ': 'Type',
+  'col.routen': 'Routes',
+  'col.begehungen': 'Ascents',
+  'col.weg': 'Route',
+  'col.grad': 'Grade',
+  'col.begehungenShort': 'Asc.',
+
+  'detail.note': 'Note',
+
+  'gebiete.searchPlaceholder': 'Area or summit…',
+  'gebiete.empty': 'No areas found.',
+  'gipfelList.breadcrumb': 'Breadcrumb',
+  'gipfelList.root': 'Areas',
+  'gipfelList.table': 'Summits',
+  'gipfel.title': 'Summit',
+  'gipfel.height': 'Height {height} m',
+  'gipfel.notFound': 'Summit not found.',
+  'gipfel.routes': 'Routes ({count})',
+  'gipfel.routesTable': 'Routes of the summit',
 }

@@ -1,7 +1,17 @@
 import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { I18nProvider } from 'react-aria-components'
 import type { MessageKey } from './de.ts'
-import { FALLBACK_LANG, LOCALES, STORAGE_KEY, resolveInitialLang, translate, type Lang, type MessageVars } from './lang.ts'
+import {
+  FALLBACK_LANG,
+  LOCALES,
+  STORAGE_KEY,
+  resolveInitialLang,
+  translate,
+  translatePlural,
+  type Lang,
+  type MessageVars,
+  type PluralKey,
+} from './lang.ts'
 
 export interface I18n {
   lang: Lang
@@ -9,10 +19,18 @@ export interface I18n {
   locale: string
   setLang: (lang: Lang) => void
   t: (key: MessageKey, vars?: MessageVars) => string
+  /** Plural-aware message: `tn('count.wege', 1)` -> "1 Weg". */
+  tn: (base: PluralKey, count: number, vars?: MessageVars) => string
 }
 
 function i18nFor(lang: Lang, setLang: (lang: Lang) => void): I18n {
-  return { lang, locale: LOCALES[lang], setLang, t: (key, vars) => translate(lang, key, vars) }
+  return {
+    lang,
+    locale: LOCALES[lang],
+    setLang,
+    t: (key, vars) => translate(lang, key, vars),
+    tn: (base, count, vars) => translatePlural(lang, base, count, vars),
+  }
 }
 
 // Components rendered without a provider (e.g. in isolated tests) get German.

@@ -38,3 +38,14 @@ export function interpolate(template: string, vars?: MessageVars): string {
 export function translate(lang: Lang, key: MessageKey, vars?: MessageVars): string {
   return interpolate(CATALOGS[lang][key], vars)
 }
+
+type PluralBase<K> = K extends `${infer Base}.one` ? (`${Base}.other` extends MessageKey ? Base : never) : never
+
+/** Base of message keys that exist as both `<base>.one` and `<base>.other`. */
+export type PluralKey = PluralBase<MessageKey>
+
+/** Picks the plural form for `count` and passes it, locale-formatted, as `{count}`. */
+export function translatePlural(lang: Lang, base: PluralKey, count: number, vars?: MessageVars): string {
+  const form = new Intl.PluralRules(LOCALES[lang]).select(count) === 'one' ? 'one' : 'other'
+  return translate(lang, `${base}.${form}`, { ...vars, count: count.toLocaleString(LOCALES[lang]) })
+}

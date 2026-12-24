@@ -5,6 +5,7 @@ import { DataTable } from '../components/DataTable.tsx'
 import { DetailPanel, DetailSection } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { orDash } from '../domain/format.ts'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
 
 interface Props {
   id: number
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function GipfelDetailPanel({ id, onClose, onOpenWeg }: Props) {
+  const { t } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
 
@@ -20,12 +22,12 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg }: Props) {
     <DetailPanel
       isOpen
       onClose={onClose}
-      title={g?.GIPFEL ?? (query.isPending ? 'Lade…' : 'Gipfel')}
+      title={g?.GIPFEL ?? (query.isPending ? t('state.loading') : t('gipfel.title'))}
       subtitle={
         g?.ID ? (
           <>
             {orDash(g.GEBIET)} · {orDash(g.REGION)}
-            {g.H ? <div>{g.H} m Höhe</div> : null}
+            {g.H ? <div>{t('gipfel.height', { height: g.H })}</div> : null}
           </>
         ) : undefined
       }
@@ -33,24 +35,24 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg }: Props) {
       <QueryView query={query}>
         {(gipfel) =>
           !gipfel.ID ? (
-            <Empty>Gipfel nicht gefunden.</Empty>
+            <Empty>{t('gipfel.notFound')}</Empty>
           ) : (
             <>
-              <DetailSection title={`Routen (${gipfel.wege.length})`}>
+              <DetailSection title={t('gipfel.routes', { count: gipfel.wege.length })}>
                 <DataTable<GipfelWeg>
-                  label="Routen des Gipfels"
+                  label={t('gipfel.routesTable')}
                   rows={gipfel.wege}
                   rowKey={(w) => w.ID}
                   onRowClick={(w) => onOpenWeg(w.ID)}
                   columns={[
-                    { header: 'Weg', cell: (w) => w.WEG },
-                    { header: 'Grad', cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
-                    { header: 'Begeh.', cell: (w) => w.N_BEGEHUNGEN },
+                    { header: t('col.weg'), cell: (w) => w.WEG },
+                    { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
+                    { header: t('col.begehungenShort'), cell: (w) => w.N_BEGEHUNGEN },
                   ]}
                 />
               </DetailSection>
               {gipfel.NOTIZ ? (
-                <DetailSection title="Notiz">
+                <DetailSection title={t('detail.note')}>
                   <p>{gipfel.NOTIZ}</p>
                 </DetailSection>
               ) : null}
