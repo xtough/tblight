@@ -881,6 +881,10 @@ def test_frontend_build_problem_reports_missing_index(tmp_path):
 
 
 def test_preflight_exits_nonzero_without_build_unless_api_only(tmp_path, monkeypatch, capsys):
+    dummy_db = tmp_path / "present.sqlite"
+    dummy_db.write_bytes(b"")
+    monkeypatch.setattr(backend.app.state, "db_path", dummy_db, raising=False)
+    monkeypatch.setattr(backend.app.state, "frontend_dist", None, raising=False)
     monkeypatch.setattr(backend, "DEFAULT_FRONTEND_DIST", tmp_path / "no-dist")
     started = []
     import uvicorn
@@ -1261,3 +1265,80 @@ def test_openapi_title_is_tourenbuch_light(client):
     r = client.get("/openapi.json")
     assert r.status_code == 200
     assert r.json()["info"]["title"] == "Tourenbuch light"
+
+
+def test_app_help_exits_zero_and_documents_db_env(capsys):
+    with pytest.raises(SystemExit) as exc:
+        backend.main(["--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "usage: app.py" in out
+    assert "--api-only" in out
+    assert "TB_DB_PATH" in out
+
+
+def test_missing_db_returns_503_on_read_and_write_without_creating_file(tmp_path: Path):
+    missing_db = tmp_path / "does_not_exist.sqlite"
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = missing_db
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            for url in ("/api/stats", "/api/wege"):
+                r = c.get(url)
+                assert r.status_code == 503
+                assert "init_db.py" in r.json()["detail"]
+                assert str(missing_db) in r.json()["detail"]
+
+            w = c.post("/api/gipfel", json={"GEBIET_ID": 10, "GIPFEL": "Falkenstein"})
+            assert w.status_code == 503
+            assert "init_db.py" in w.json()["detail"]
+            assert str(missing_db) in w.json()["detail"]
+
+        assert not missing_db.exists()
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}
+
+
+def test_read_request_supports_database_path_with_spaces(tmp_path: Path):
+    spaced_dir = tmp_path / "my climbing folder"
+    spaced_dir.mkdir(parents=True)
+    db_path = spaced_dir / "TB6 test db.sqlite"
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(CONSTRAINED_SCHEMA)
+        con.execute('INSERT INTO "GRADE" ("GRDX", "GRD", "GRDR") VALUES (1, \'1\', \'I\')')
+        con.commit()
+    finally:
+        con.close()
+
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = db_path
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            r = c.get("/api/grade_lookup")
+            assert r.status_code == 200
+            assert r.json() == [{"GRDX": 1, "GRD": "1", "GRDR": "I"}]
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}
+
+
+@pytest.mark.parametrize("argv", [[], ["--api-only"]])
+def test_app_main_fails_fast_when_database_missing_without_creating_file(
+    tmp_path: Path, argv: list[str], capsys
+):
+    missing_db = tmp_path / "missing_startup.sqlite"
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = missing_db
+    try:
+        rc = backend.main(argv)
+        assert rc == 1
+        err = capsys.readouterr().err
+        assert "init_db.py" in err
+        assert str(missing_db) in err
+        assert not missing_db.exists()
+    finally:
+        backend.app.state.db_path = prev_db

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Firebird-free SQLite database bootstrap (`init_db.py`) from committed canonical schema (`schema/schema.sql`, 47 runtime tables + 40 secondary indexes) and UTF-8 reference lookup seed (`schema/seed_reference.sql`, 27 static lookup tables), supporting optional initial logbook owner creation, overwrite protection (`--force`), atomic staging, and `--help` (#41).
+- Standalone migrated-database cleanup CLI (`clean_db.py`) to prune 62 non-canonical legacy staging, report, trigger-cache, and TB6 desktop tables down to the 47 canonical runtime tables with `--dry-run`, `--output`, `--in-place` (saving `<db>.previous` before atomic replacement), `VACUUM` + `ANALYZE`, and `--help` (#41).
+- Developer guide (`DEVELOPMENT.md`) documenting non-destructive testing of fresh and cleaned canonical databases via `TB_DB_PATH`, test/lint workflows, and canonical schema maintenance (#41).
 - Non-modal split master-detail layout in the unified geographic hierarchy view (`/wege`) supporting inspection of every level (`Land`, `Region`, `Gebiet`, `Gipfelgruppe`, `Gipfel`, `Weg`) alongside the tree or list on wide viewports (with a slide-over drawer fallback on narrow viewports), backed by new `GET /api/laender/{id}`, `GET /api/regionen/{id}`, `GET /api/gebiete/{id}`, and `GET /api/gipfelgruppen/{id}` detail endpoints (#2).
 - Interactive filter breadcrumb (`All › Land › Region › Gebiet › [Gipfelgruppe] › Gipfel › Weg`) and URL-addressable selection (`?sel=<level>:<id>`, keeping legacy `?weg=<id>` links working) with browser Back/Forward history across hierarchy drill-down steps (#2).
 - *"Only my ascents"* (*Nur meine Begehungen*) filter toggle in `/wege` (`?mine=1`, backend `only_mine=true` on `GET /api/wege` and `GET /api/wege/tree`), scoped to the active `NUTZER` and including both successful ascents and attempts (#2).
@@ -49,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Missing-database safety in `app.py`: read connections now open in read-only URI mode (`?mode=ro`) after checking file existence so a missing `TB6.sqlite` never silently creates a 0-byte file; API requests return HTTP `503` and `py app.py` startup fails fast with actionable instructions pointing to `py init_db.py`, plus enriched `py app.py --help` output documenting `TB_DB_PATH` (#41).
 - Missing SQLite secondary indexes on foreign-key and hot query paths: `migrate_to_sqlite.py` now emits deterministic secondary indexes for all migrated foreign keys plus targeted query-path/covering indexes (`WEGE(GRDX)`, `BEGEHUNGEN(DATUM)`, `SEILSCHAFT(PERSON_ID, VERSUCH, BEGEHUNG_ID)`, and `VC`/`VS`/`VA`/`VN(WEG_ID, <tag>)`) and runs `ANALYZE` after bulk load, eliminating full table scans across core endpoints (#26).
 - Area search placeholder in the *Gebiete & Gipfel* view now reads *Gebiet…* / *Area…* to match its area-name-only search behavior (#15).
 - Route details now return and display the Saxon *ohne Unterstützung* (`o.U.`, `GRAD_OU_TEXT`) and *Rotpunkt* (`RP`, `GRAD_RP_TEXT`) grades from `/api/wege/{id}`, and fix the misleading "Onsight" label to *Ohne Unterstützung (o.U.)* / *Without support (o.U.)* (#17).

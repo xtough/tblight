@@ -56,7 +56,8 @@ Distribution options for the web UI:
 
 ## Canonical Environment Variables
 
-- `TBBACKUP`: path to Firebird input database/backup file
+- `TB_DB_PATH`: path to runtime SQLite database (`TB6.sqlite` in repo root by default); honored by `app.py`, `init_db.py`, and `clean_db.py`
+- `TBBACKUP`: path to Firebird input database/backup file (TB6 migration only)
 - `TB_FIREBIRD_HOST`: Firebird host (`localhost` default)
 - `TB_FIREBIRD_USER`: Firebird user (`SYSDBA` default)
 - `TB_FIREBIRD_PASS`: Firebird password (`masterkey` default)
@@ -66,7 +67,24 @@ All variables are optional; defaults are used when omitted.
 
 ## Canonical Commands
 
-These commands are the same on all supported platforms.
+These commands are the same on all supported platforms. Run any CLI with `--help` for full options and examples.
+
+### Initialize a fresh database (no Firebird required)
+
+```bash
+py init_db.py
+py init_db.py --db ./TB6_fresh.sqlite --owner-first-name "Ada" --owner-last-name "Lovelace"
+py init_db.py --help
+```
+
+### Prune a migrated database to the canonical 47-table schema
+
+```bash
+py clean_db.py --dry-run
+py clean_db.py --db ./TB6.sqlite --output ./TB6_clean.sqlite
+py clean_db.py --db ./TB6.sqlite --in-place
+py clean_db.py --help
+```
 
 ### 0. Restore Firebird backup
 
@@ -102,10 +120,11 @@ py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
 
 ```bash
 py app.py
+py app.py --help
 ```
 
 Serves the API under `/api` and the web UI on <http://localhost:8000>.
-Without a frontend build, the command exits with instructions.
+Exits with actionable instructions if the SQLite database file or frontend build is missing (never silently creates a 0-byte database file).
 
 ### 5. Run the API only (no web UI build required)
 
@@ -170,6 +189,8 @@ Use this checklist to verify equivalent behavior across Windows and at least one
 4. Compare generated `validation_reports/latest.json` summary fields (`status`, `checks_run`, `blocking_failures`).
 
 ## Development
+
+For non-destructive testing of fresh or cleaned canonical SQLite databases alongside your real `TB6.sqlite` via `TB_DB_PATH` and canonical schema maintenance, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ### Frontend Development (hot reload)
 

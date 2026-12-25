@@ -1,0 +1,118 @@
+# Developer Guide
+
+This guide covers local development loops, non-destructive testing of canonical SQLite databases alongside an existing `TB6.sqlite`, and schema maintenance for **Tourenbuch light**.
+
+For initial environment bootstrap (`setup_env.ps1` / `setup_env.sh`), see [SETUP.md](SETUP.md).
+
+## Non-Destructive Testing of Canonical Databases (`TB_DB_PATH`)
+
+You do **not** need to move, rename, or touch your real `TB6.sqlite` to test fresh or cleaned databases. Both `app.py` and the database CLIs honor the `TB_DB_PATH` environment variable (and `init_db.py` / `clean_db.py` also accept `--db <path>` and refuse to overwrite existing files without `--force`).
+
+### Testing a Fresh Empty Database (`init_db.py`)
+
+#### PowerShell
+
+```powershell
+# 1. Initialize a fresh canonical database alongside your real TB6.sqlite
+py init_db.py --db ./TB6_fresh.sqlite --owner-first-name "Ada" --owner-last-name "Lovelace" --owner-nickname "Ada"
+
+# 2. Run the app against the fresh database for this shell session only
+$env:TB_DB_PATH = "./TB6_fresh.sqlite"
+py app.py
+
+# 3. Verify safe missing-database handling (exits non-zero, creates no 0-byte file)
+$env:TB_DB_PATH = "./does_not_exist.sqlite"
+py app.py
+
+# 4. Return to your real TB6.sqlite
+Remove-Item Env:TB_DB_PATH
+py app.py
+```
+
+#### bash / zsh
+
+```bash
+# 1. Initialize a fresh canonical database alongside your real TB6.sqlite
+py init_db.py --db ./TB6_fresh.sqlite --owner-first-name "Ada" --owner-last-name "Lovelace" --owner-nickname "Ada"
+
+# 2. Run the app against the fresh database for this command only
+TB_DB_PATH=./TB6_fresh.sqlite py app.py
+
+# 3. Verify safe missing-database handling (exits non-zero, creates no 0-byte file)
+TB_DB_PATH=./does_not_exist.sqlite py app.py
+```
+
+### Testing Cleanup of a Migrated Database (`clean_db.py`)
+
+Inspect what would be pruned from a migrated database without modifying anything, or write a cleaned copy to a separate file and run `app.py` against it:
+
+```powershell
+# Inspect non-canonical tables and row counts (read-only)
+py clean_db.py --db ./TB6.sqlite --dry-run
+
+# Write a cleaned canonical copy without modifying TB6.sqlite
+py clean_db.py --db ./TB6.sqlite --output ./TB6_clean.sqlite
+
+# Verify the app against the cleaned copy
+$env:TB_DB_PATH = "./TB6_clean.sqlite"
+py app.py
+```
+
+Remember to remove temporary local test files (`TB6_fresh.sqlite`, `TB6_clean.sqlite`) or keep them untracked outside git.
+
+## Exploring CLI Options
+
+All runtime and database CLIs provide self-describing `--help` output without touching any database:
+
+```bash
+py init_db.py --help
+py clean_db.py --help
+py app.py --help
+```
+
+## Running Tests & Checks
+
+### Backend (`pytest`)
+
+Activate the `tb` virtual environment first (`.\\tb\\Scripts\\Activate.ps1` or `source tb/bin/activate`):
+
+```bash
+py -m pytest -v
+```
+
+Targeted test suites:
+
+- `test_app_api.py` — FastAPI read/write API, owner scoping, hierarchy tree/details, SPA serving, missing-DB guard
+- `test_init_db.py` — canonical 47-table schema & 27-table reference seed, `init_db.py`, `clean_db.py`, secondary-index parity
+- `test_migration_delta.py` — Firebird migration delta gate, conflict detection, secondary-index builder
+- `test_fdb_restore.py` — Firebird backup archive restoration
+
+### Frontend (Hot Reload & CI Checks)
+
+Run the API and Vite dev server side by side (Vite proxies `/api` to `http://localhost:8000`):
+
+```bash
+py app.py --api-only
+```
+
+```bash
+cd frontend
+npm run dev
+```
+
+Frontend verification commands (all run in CI):
+
+```bash
+cd frontend
+npm run typecheck   # TypeScript 7 (tsc --noEmit)
+npm run lint        # oxlint
+npm run test        # Vitest + Testing Library
+npm run build       # production build into frontend/dist/
+```
+
+## Canonical Schema Maintenance
+
+- `schema/schema.sql` defines the **47 canonical runtime tables** (with TB6-compatible column definitions, PKs, FKs `ON DELETE RESTRICT`, `NOT NULL`, literal `DEFAULT`s, and the 40 deterministic secondary indexes matching `sqlite-secondary-indexes`).
+- `schema/seed_reference.sql` defines the **27 static reference lookup tables** (~700 pure UTF-8 rows, zero BLOBs, excluding user-created `TAGS` with `ID >= 1000` and their `V_TAGTYP` rows).
+- `clean_db.py` reads the canonical table set directly from `schema/schema.sql` as its single source of truth.
+- `test_init_db.py` verifies secondary-index parity between `schema/schema.sql` and `migrate_to_sqlite.build_secondary_index_sqls()`, foreign-key integrity, and `app.py` read/write interoperability. Always run `py -m pytest test_init_db.py -v` after editing `schema/`.

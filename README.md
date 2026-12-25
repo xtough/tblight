@@ -8,9 +8,43 @@ Reference source page:
 
 ## Project Scope
 
-- Firebird 2.1 to SQLite migration tooling
+- Firebird-free canonical SQLite database bootstrap (`init_db.py`) and migrated-database cleanup (`clean_db.py`)
+- Firebird 2.1 to SQLite migration tooling (`fdb_restore.py`, `migrate_to_sqlite.py`)
 - Read/write API and a web UI (React single-page app) for browsing and analysis
 - Migration fidelity validation and promotion gate
+
+## Starting from Scratch (No Firebird Required)
+
+`init_db.py` creates a fresh canonical `TB6.sqlite` (47 runtime tables, 27 pre-seeded reference lookup tables, secondary indexes, and query-planner statistics) with zero Firebird dependency:
+
+```bash
+# create an empty canonical TB6.sqlite (refuses to overwrite an existing DB without --force)
+py init_db.py
+
+# optionally create the initial logbook owner in the same step
+py init_db.py --owner-first-name "Ada" --owner-last-name "Lovelace" --owner-nickname "Ada"
+
+# inspect all options
+py init_db.py --help
+```
+
+## Pruning a Migrated Database (`clean_db.py`)
+
+`migrate_to_sqlite.py` migrates all 109 Firebird tables so `validate_migration_fidelity.py` can verify 1:1 fidelity. Once migrated, `clean_db.py` can optionally prune the 62 non-canonical legacy staging, report, trigger-cache, and TB6 desktop tables down to the 47 canonical runtime tables:
+
+```bash
+# inspect non-canonical tables and row counts without modifying anything
+py clean_db.py --dry-run
+
+# write a cleaned copy to a separate file
+py clean_db.py --db ./TB6.sqlite --output ./TB6_clean.sqlite
+
+# clean in place (saves a backup at TB6.sqlite.previous before replacing)
+py clean_db.py --db ./TB6.sqlite --in-place
+
+# inspect all options
+py clean_db.py --help
+```
 
 ## Restoring a Firebird Backup
 
@@ -51,8 +85,9 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
   - `TB_FIREBIRD_USER` — Firebird user (default: `SYSDBA`)
   - `TB_FIREBIRD_PASS` — Firebird password (default: `masterkey`)
   - `TB_ISQL_PATH` — explicit path to `isql` executable (default: resolved from PATH)
-- Run `py migrate_to_sqlite.py` to migrate Firebird → SQLite and promote to `TB6.sqlite`
-- Run `py app.py` to start the local server (API and web UI)
+- Run `py init_db.py` to create a fresh `TB6.sqlite` without Firebird, **or** run `py migrate_to_sqlite.py` to migrate Firebird → SQLite and promote to `TB6.sqlite`
+- Optionally set `TB_DB_PATH` to point `app.py` (and `init_db.py` / `clean_db.py`) at a non-default SQLite file
+- Run `py app.py` (see `py app.py --help`) to start the local server (API and web UI); startup exits cleanly with instructions if the database file is missing
 - Open your browser on <http://localhost:8000>
 
 The web UI starts in your browser's language if it is German or English, and in German otherwise. Switch the language with the *DE | EN* buttons at the right of the header; the choice is remembered in this browser.
@@ -73,9 +108,10 @@ If validation fails, `TB6.sqlite` is left untouched and the candidate remains at
 `validate_migration_fidelity.py` can also be run standalone to re-validate an
 already-accepted `TB6.sqlite` without running a new migration.
 
-## Cross-Platform Setup
+## Cross-Platform Setup & Development
 
 For environment variables, compatibility notes, and canonical commands on Windows/macOS/Linux, see [SETUP.md](SETUP.md).
+For developer workflows, non-destructive testing with `TB_DB_PATH`, and schema maintenance, see [DEVELOPMENT.md](DEVELOPMENT.md).
 For the fidelity gate, check classification, and validation report format, see [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md).
 
 ## Important Notice

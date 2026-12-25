@@ -24,6 +24,10 @@ FRONTEND_BUILD_HINT = (
     "Run ./scripts/setup_env.ps1 (PowerShell) or ./scripts/setup_env.sh (bash/zsh), "
     "or build manually with 'npm ci && npm run build' in frontend/."
 )
+DATABASE_MISSING_HINT = (
+    "Run 'py init_db.py' to create an empty database, restore a SQLite backup, "
+    "or migrate a Tourenbuch VI backup with 'py migrate_to_sqlite.py'."
+)
 CORE_WRITABLE_TABLES = ("GIPFEL", "WEGE", "BEGEHUNGEN", "SEILSCHAFT")
 
 
@@ -38,6 +42,13 @@ def frontend_build_problem(dist: Path) -> Optional[str]:
     if index.is_file():
         return None
     return f"Frontend build not found: {index}. {FRONTEND_BUILD_HINT}"
+
+
+def database_missing_problem(db_path: Path) -> Optional[str]:
+    """Return a human-readable problem description if the SQLite database file is missing."""
+    if db_path.is_file():
+        return None
+    return f"Database file not found: {db_path}. {DATABASE_MISSING_HINT}"
 
 
 def get_db_path() -> Path:
@@ -77,7 +88,11 @@ def inspect_schema_integrity(db_path: Path) -> tuple[bool, list[str]]:
 def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
     """Verify (once per DB path) that SQLite PK/FK constraints exist before allowing writes."""
     target = Path(db_path) if db_path is not None else get_db_path()
-    key = str(target.resolve()) if target.exists() else str(target)
+    missing_problem = database_missing_problem(target)
+    if missing_problem:
+        raise HTTPException(status_code=503, detail=missing_problem)
+
+    key = str(target.resolve())
     cache = getattr(app.state, "_integrity_cache", None)
     if cache is None:
         cache = {}
@@ -93,7 +108,8 @@ def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
             status_code=503,
             detail=(
                 f"Database lacks required integrity constraints ({details}). "
-                "Re-run migration (py migrate_to_sqlite.py) to rebuild TB6.sqlite before writing."
+                "Initialize a canonical database with 'py init_db.py' or re-run migration "
+                "('py migrate_to_sqlite.py') to rebuild TB6.sqlite before writing."
             ),
         )
 
@@ -102,7 +118,7 @@ def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
 async def lifespan(_app: FastAPI):
     _app.state._integrity_cache = {}
     target = get_db_path()
-    if target.exists():
+    if target.is_file():
         key = str(target.resolve())
         _app.state._integrity_cache[key] = inspect_schema_integrity(target)
     yield
@@ -113,7 +129,11 @@ app = FastAPI(title="Tourenbuch light", lifespan=lifespan)
 
 @contextmanager
 def db():
-    con = sqlite3.connect(get_db_path())
+    target = get_db_path()
+    problem = database_missing_problem(target)
+    if problem:
+        raise HTTPException(status_code=503, detail=problem)
+    con = sqlite3.connect(f"{target.resolve().as_uri()}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA query_only = ON")
     try:
@@ -1677,17 +1697,39 @@ def frontend(full_path: str):
     return FileResponse(root / "index.html", headers=NO_CACHE)
 
 
-def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Tourenbuch light backend (API + web UI)")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="app.py",
+        description="Tourenbuch light backend server (FastAPI REST API and web UI).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Environment variables:\n"
+            f"  TB_DB_PATH   Path to SQLite database (default: {DEFAULT_DB.name})\n\n"
+            "Examples:\n"
+            "  py app.py\n"
+            "  py app.py --api-only\n"
+            "  TB_DB_PATH=./TB6_fresh.sqlite py app.py"
+        ),
+    )
     parser.add_argument(
         "--api-only",
         action="store_true",
         help="serve only /api without requiring a frontend build (frontend development)",
     )
+    return parser
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
 
+    db_problem = database_missing_problem(get_db_path())
+    if db_problem:
+        print(f"ERROR: {db_problem}", file=sys.stderr)
+        return 1
+
     if not args.api_only:
-        problem = frontend_build_problem(DEFAULT_FRONTEND_DIST)
+        problem = frontend_build_problem(get_frontend_dist())
         if problem:
             print(f"ERROR: {problem}", file=sys.stderr)
             print("Use 'py app.py --api-only' to serve the API without the web UI.", file=sys.stderr)
