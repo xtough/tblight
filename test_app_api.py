@@ -18,6 +18,7 @@ CREATE TABLE "REGIONEN" (
     "LAND_ID" INTEGER,
     "REGION" TEXT,
     "NAME2" TEXT,
+    "NOTIZ" TEXT,
     FOREIGN KEY ("LAND_ID") REFERENCES "LAND" ("ID") ON DELETE RESTRICT
 );
 CREATE TABLE "GESTEINE" ("ID" INTEGER PRIMARY KEY, "GESTEIN" TEXT);
@@ -39,6 +40,7 @@ CREATE TABLE "GIPFELGRUPPEN" (
     "ID" INTEGER PRIMARY KEY,
     "GEBIET_ID" INTEGER NOT NULL,
     "GRUPPE" TEXT NOT NULL,
+    "NOTIZ" TEXT,
     FOREIGN KEY ("GEBIET_ID") REFERENCES "GEBIETE" ("ID") ON DELETE RESTRICT
 );
 CREATE TABLE "GIPFELTYPEN" ("ID" INTEGER PRIMARY KEY, "TYP" TEXT, "INFO" TEXT, "SYMBOL" BLOB, "GIF" TEXT);
@@ -1104,3 +1106,152 @@ def test_wege_tree_lazy_levels_and_pruning(client):
     # Validation errors -> 422
     assert client.get("/api/wege/tree", params={"level": "bogus"}).status_code == 422
     assert client.get("/api/wege/tree", params={"level": "region"}).status_code == 422
+
+
+def test_only_mine_filter_includes_attempts_and_prunes_tree(client):
+    _seed_hierarchy_db()
+    # Seeded state:
+    # - Weg 1000 (Falkenstein, DE/Sachsen/Elbsandstein): has owner successful ascent 5000 (from SEED_SQL)
+    # - Weg 1001 (Honigstein, group 50, DE/Sachsen/Elbsandstein): add owner attempt-only ascent (VERSUCH='T')
+    # - Weg 2000 (Walberla, DE/Franken/Nördlicher Frankenjura): add third-party-only ascent (person 2)
+    # - Weg 3000 (Bürgermeister, CZ/Adersbach/Felsenstadt): no ascents at all
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.executescript(
+            """
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
+                (6001, 1001, '2025-05-01'),
+                (6002, 2000, '1920-07-04');
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V) VALUES
+                (6101, 6001, 1, 1, 1, 'T', 'T'),
+                (6102, 6002, 2, 1, 1, 'F', 'T');
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Flat list: only_mine includes 1000 (successful) and 1001 (attempt-only), excludes 2000 & 3000
+    mine_list = client.get("/api/wege", params={"only_mine": "true"}).json()
+    assert mine_list["total"] == 2
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in mine_list["items"]] == [(1001, 0), (1000, 1)]
+
+    # Tree root: CZ pruned completely, DE has N_WEGE == 2 matching flat list total
+    tree_land = client.get("/api/wege/tree", params={"level": "land", "only_mine": "true"}).json()
+    assert tree_land == {"level": "land", "items": [{"ID": 1, "LAND": "Deutschland", "N_WEGE": 2}]}
+    assert sum(i["N_WEGE"] for i in tree_land["items"]) == mine_list["total"]
+
+    # Tree region: Franken (only third-party ascent) is pruned; Sachsen stays
+    tree_reg = client.get("/api/wege/tree", params={"level": "region", "parent_id": 1, "only_mine": "true"}).json()
+    assert tree_reg == {"level": "region", "items": [{"ID": 1, "REGION": "Sachsen", "N_WEGE": 2}]}
+
+    # Tree gebiet_children & wege: attempt-only route 1001 stays visible with N_BEGEHUNGEN == 0
+    tree_children = client.get(
+        "/api/wege/tree", params={"level": "gebiet_children", "parent_id": 10, "only_mine": "true"}
+    ).json()
+    assert [g["ID"] for g in tree_children["gruppen"]] == [50]
+    assert [g["ID"] for g in tree_children["gipfel"]] == [100]
+
+    tree_wege = client.get(
+        "/api/wege/tree", params={"level": "wege", "parent_id": 101, "only_mine": "true"}
+    ).json()
+    assert [(w["ID"], w["N_BEGEHUNGEN"]) for w in tree_wege["items"]] == [(1001, 0)]
+
+
+def test_only_mine_falls_back_to_unscoped_without_owner(ownerless_client):
+    # Without NUTZER, only_mine=true behaves as unscoped (returns all routes)
+    all_list = ownerless_client.get("/api/wege").json()
+    mine_list = ownerless_client.get("/api/wege", params={"only_mine": "true"}).json()
+    assert mine_list["total"] == all_list["total"]
+    tree_all = ownerless_client.get("/api/wege/tree", params={"level": "land"}).json()
+    tree_mine = ownerless_client.get("/api/wege/tree", params={"level": "land", "only_mine": "true"}).json()
+    assert tree_mine == tree_all
+
+
+def test_hierarchy_detail_endpoints_and_ancestors(client):
+    _seed_hierarchy_db()
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.execute("UPDATE REGIONEN SET NOTIZ = 'Sandsteinregion' WHERE ID = 1")
+        con.execute("UPDATE GIPFELGRUPPEN SET NOTIZ = 'Schattig' WHERE ID = 50")
+        # Add an owner attempt + a third-party ascent on Weg 1001; neither should inflate N_BEGEHUNGEN
+        con.executescript(
+            """
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
+                (6010, 1001, '2025-06-01'),
+                (6011, 1001, '1910-08-01');
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V) VALUES
+                (6110, 6010, 1, 1, 1, 'T', 'T'),
+                (6111, 6011, 2, 1, 1, 'F', 'T');
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Land detail
+    land = client.get("/api/laender/1").json()
+    assert (land["ID"], land["LAND"], land["NKZ"]) == (1, "Deutschland", "D")
+    assert (land["N_REGIONEN"], land["N_GEBIETE"], land["N_GIPFEL"], land["N_WEGE"], land["N_BEGEHUNGEN"]) == (
+        2, 2, 3, 3, 1,
+    )
+    assert [(r["ID"], r["REGION"], r["N_GEBIETE"], r["N_WEGE"]) for r in land["regionen"]] == [
+        (2, "Franken", 1, 1),
+        (1, "Sachsen", 1, 2),
+    ]
+
+    # Region detail
+    reg = client.get("/api/regionen/1").json()
+    assert (reg["ID"], reg["REGION"], reg["NOTIZ"], reg["LAND_ID"], reg["LAND"]) == (
+        1, "Sachsen", "Sandsteinregion", 1, "Deutschland",
+    )
+    assert (reg["N_GEBIETE"], reg["N_GIPFEL"], reg["N_WEGE"], reg["N_BEGEHUNGEN"]) == (1, 2, 2, 1)
+    assert [(g["ID"], g["GEBIET"], g["N_GIPFEL"], g["N_WEGE"]) for g in reg["gebiete"]] == [
+        (10, "Elbsandstein", 2, 2),
+    ]
+
+    # Gebiet detail (separates gruppen and ungrouped gipfel)
+    geb = client.get("/api/gebiete/10").json()
+    assert (geb["ID"], geb["GEBIET"], geb["GESTEIN"], geb["SKALA"], geb["REGION_ID"], geb["LAND_ID"], geb["LAND"]) == (
+        10, "Elbsandstein", "Sandstein", "sächsisch", 1, 1, "Deutschland",
+    )
+    assert (geb["N_GRUPPEN"], geb["N_GIPFEL"], geb["N_WEGE"], geb["N_BEGEHUNGEN"]) == (1, 2, 2, 1)
+    assert [(gr["ID"], gr["GRUPPE"], gr["N_GIPFEL"], gr["N_WEGE"]) for gr in geb["gruppen"]] == [
+        (50, "Hirschgrund", 1, 1),
+    ]
+    assert [(gp["ID"], gp["GIPFEL"], gp["N_WEGE"], gp["N_BEGEHUNGEN"]) for gp in geb["gipfel"]] == [
+        (100, "Falkenstein", 1, 1),
+    ]
+
+    # Gipfelgruppe detail
+    grp = client.get("/api/gipfelgruppen/50").json()
+    assert (
+        grp["ID"], grp["GRUPPE"], grp["NOTIZ"],
+        grp["GEBIET_ID"], grp["GEBIET"], grp["REGION_ID"], grp["REGION"], grp["LAND_ID"], grp["LAND"],
+    ) == (50, "Hirschgrund", "Schattig", 10, "Elbsandstein", 1, "Sachsen", 1, "Deutschland")
+    assert (grp["N_GIPFEL"], grp["N_WEGE"], grp["N_BEGEHUNGEN"]) == (1, 1, 0)
+    assert [(gp["ID"], gp["GIPFEL"], gp["N_WEGE"], gp["N_BEGEHUNGEN"]) for gp in grp["gipfel"]] == [
+        (101, "Honigstein", 1, 0),
+    ]
+
+    # Gipfel & Weg detail include full ancestor metadata for breadcrumb reconstruction
+    g_grouped = client.get("/api/gipfel/101").json()
+    assert (
+        g_grouped["LAND_ID"], g_grouped["LAND"], g_grouped["REGION_ID"], g_grouped["REGION"],
+        g_grouped["GEBIET_ID"], g_grouped["GEBIET"], g_grouped["GRUPPE_ID"], g_grouped["GRUPPE"],
+    ) == (1, "Deutschland", 1, "Sachsen", 10, "Elbsandstein", 50, "Hirschgrund")
+    assert g_grouped["wege"][0]["QW"] == 2
+
+    g_ungrouped = client.get("/api/gipfel/100").json()
+    assert g_ungrouped["GRUPPE_ID"] is None and g_ungrouped["GRUPPE"] is None
+
+    w_grouped = client.get("/api/wege/1001").json()
+    assert (
+        w_grouped["LAND_ID"], w_grouped["LAND"], w_grouped["REGION_ID"], w_grouped["REGION"],
+        w_grouped["GEBIET_ID"], w_grouped["GEBIET"], w_grouped["GRUPPE_ID"], w_grouped["GRUPPE"],
+    ) == (1, "Deutschland", 1, "Sachsen", 10, "Elbsandstein", 50, "Hirschgrund")
+
+    # Missing IDs return {}
+    for url in ("/api/laender/99999", "/api/regionen/99999", "/api/gebiete/99999", "/api/gipfelgruppen/99999"):
+        r = client.get(url)
+        assert r.status_code == 200 and r.json() == {}, url
