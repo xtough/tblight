@@ -23,8 +23,8 @@
 
 ## 5. End-to-End Verification & Documentation
 
-- [ ] 5.1 Run full backend and frontend verification gates (`pytest`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`) and manually verify `/`, `/gebiete`, `/gebiete/<id>`, `/wege` master-detail selection across all 6 levels, breadcrumb clicks, and *"Only my ascents"* toggle against live `py app.py` with `TB6.sqlite`.
-- [ ] 5.2 Update `CHANGELOG.md` and `.github/development-journal.md` (`Core Features` / decisions) to reflect the unified master-detail geographic explorer, filter breadcrumb, and owner-only route filter; verify `git diff` is clean and focused.
+- [x] 5.1 Run full backend and frontend verification gates (`pytest`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`) and manually verify `/`, `/gebiete`, `/gebiete/<id>`, `/wege` master-detail selection across all 6 levels, breadcrumb clicks, and *"Only my ascents"* toggle against live `py app.py` with `TB6.sqlite`.
+- [x] 5.2 Update `CHANGELOG.md` and `.github/development-journal.md` (`Core Features` / decisions) to reflect the unified master-detail geographic explorer, filter breadcrumb, and owner-only route filter; verify `git diff` is clean and focused.
 
 ## Workflow follow-up
 

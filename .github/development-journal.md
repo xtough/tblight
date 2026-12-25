@@ -56,7 +56,7 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 
 - Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.
 - Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
-- Web UI: areas & summits drill-down, hierarchical route tree & paginated route list (with cascading country/region/area filters and route quality), ascent list, statistics — all deep-linkable, with browser history support and offline-capable assets.
+- Web UI: unified master-detail geographic hierarchy explorer (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Weg`) with tree & paginated flat list toggle, interactive filter breadcrumb, cascading country/region/area filters, owner-only route filter, ascent list, and statistics — all deep-linkable, with browser history support and offline-capable assets.
 - Owner-scoped views: statistics, ascent list and ascent counts show only the logbook owner's climbing; attempts are listed but not counted.
 - German and English UI: language from the browser (German fallback), switchable at runtime in the header and remembered; numbers and charts follow the language.
 
