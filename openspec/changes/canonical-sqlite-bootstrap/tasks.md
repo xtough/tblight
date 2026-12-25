@@ -13,7 +13,7 @@
 ## 3. Standalone Canonical Cleanup CLI (`clean_db.py`)
 
 - [x] 3.1 Implement standalone `clean_db.py` (zero Firebird/migration imports) reading the 47 canonical table names from `schema/schema.sql`, supporting `--help`, `--db`, mutually exclusive `--dry-run` / `--output <dst>` / `--in-place`, and `--force`, copying safely via `sqlite3.Connection.backup()` to a temp file, dropping non-canonical tables, verifying `PRAGMA foreign_key_check` and `PRAGMA integrity_check`, running `VACUUM` + `ANALYZE`, saving `<path>.previous` for `--in-place`, and promoting atomically via `os.replace()`; verify `py clean_db.py --help` exits 0 and `--dry-run` reports non-canonical tables without modifying the source DB.
-- [ ] 3.2 Add unit tests for `clean_db.py` in `test_init_db.py` covering `--help`, `--dry-run` (lists non-canonical tables and row counts, leaves source unchanged), `--output` (preserves source, preserves all canonical rows, removes non-canonical tables, passes integrity/FK checks, refuses overwrite without `--force`), and `--in-place` (writes `.previous` backup and atomically replaces source); verify `py -m pytest test_init_db.py -v` passes.
+- [x] 3.2 Add unit tests for `clean_db.py` in `test_init_db.py` covering `--help`, `--dry-run` (lists non-canonical tables and row counts, leaves source unchanged), `--output` (preserves source, preserves all canonical rows, removes non-canonical tables, passes integrity/FK checks, refuses overwrite without `--force`), and `--in-place` (writes `.previous` backup and atomically replaces source); verify `py -m pytest test_init_db.py -v` passes.
 
 ## 4. Safe Missing-Database Handling & CLI Help in `app.py`
 

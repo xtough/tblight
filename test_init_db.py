@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as backend
+import clean_db
 import init_db
 import migrate_to_sqlite
 
@@ -383,3 +384,178 @@ def test_init_db_cleans_up_temp_file_on_schema_error(tmp_path: Path):
     assert not target.exists()
     leftovers = list(tmp_path.glob("*.tmp"))
     assert leftovers == []
+
+
+# ── clean_db.py tests ────────────────────────────────────────────────────────
+
+
+def _create_migrated_like_db(db_path: Path) -> None:
+    """Create a canonical DB with real catalog data plus representative non-canonical tables."""
+    assert init_db.main(["--db", str(db_path)]) == 0
+    con = sqlite3.connect(db_path)
+    try:
+        con.execute("PRAGMA foreign_keys = ON")
+        land_id = con.execute("SELECT ID FROM LAND WHERE NKZ = 'D'").fetchone()[0]
+        con.execute(
+            'INSERT INTO "REGIONEN" ("ID", "REGION", "LAND_ID") VALUES (1, \'Pfalz\', ?)',
+            (land_id,),
+        )
+        con.execute(
+            'INSERT INTO "GEBIETE" ("ID", "REGION_ID", "GEBIET", "SKALA", "GESTEIN") '
+            "VALUES (1, 1, 'Dahner Gebiet', 1, 1)"
+        )
+        con.execute(
+            'INSERT INTO "GIPFEL" ("ID", "GEBIET_ID", "GIPFEL", "PRIVAT") '
+            "VALUES (1, 1, 'Braut und Bräutigam', 'F')"
+        )
+        # Inject representative legacy & TB6-desktop-only tables
+        con.execute('CREATE TABLE "IMPORT_TB5_WEGE" ("REG" TEXT, "WEG" TEXT)')
+        con.execute('INSERT INTO "IMPORT_TB5_WEGE" VALUES (\'PF001\', \'Alter Weg\'), (\'PF002\', \'Südwand\')')
+        con.execute('CREATE TABLE "TMP_REPORT_BEGEHUNGEN" ("LNR" INTEGER)')
+        con.execute('INSERT INTO "TMP_REPORT_BEGEHUNGEN" VALUES (1)')
+        con.execute('CREATE TABLE "COUNT_GIPFELBEST" ("ID" INTEGER PRIMARY KEY, "C_V" INTEGER)')
+        con.execute('INSERT INTO "COUNT_GIPFELBEST" VALUES (1, 3)')
+        con.execute('CREATE TABLE "WEGE_VERSIONEN" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER)')
+        con.execute('INSERT INTO "WEGE_VERSIONEN" VALUES (1, 1), (2, 1), (3, 1)')
+        con.execute('CREATE TABLE "KARTEN" ("ID" INTEGER PRIMARY KEY, "DATEI" TEXT)')
+        con.execute('INSERT INTO "KARTEN" VALUES (1, \'SSZ-GRZ.GIF\')')
+        con.execute('CREATE TABLE "KOORDINATEN" ("ID" INTEGER PRIMARY KEY, "X" INTEGER, "Y" INTEGER)')
+        con.commit()
+    finally:
+        con.close()
+
+
+def test_clean_db_help_exits_zero_without_touching_files(tmp_path: Path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        clean_db.main(["--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "usage: clean_db.py" in out
+    assert "--dry-run" in out
+    assert "--output" in out
+    assert "--in-place" in out
+    assert "--force" in out
+    assert "TB_DB_PATH" in out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_clean_db_dry_run_lists_non_canonical_without_modifying_source(tmp_path: Path, capsys):
+    src = tmp_path / "migrated.sqlite"
+    _create_migrated_like_db(src)
+    before_bytes = src.read_bytes()
+
+    rc = clean_db.main(["--db", str(src), "--dry-run"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "6 non-canonical table(s)" in out
+    assert "8 row(s)" in out
+    assert "IMPORT_TB5_WEGE: 2 row(s)" in out
+    assert "WEGE_VERSIONEN: 3 row(s)" in out
+    assert "KOORDINATEN: 0 row(s)" in out
+    assert src.read_bytes() == before_bytes
+
+
+def test_clean_db_dry_run_on_already_canonical_db(tmp_path: Path, capsys):
+    src = tmp_path / "already_clean.sqlite"
+    assert init_db.main(["--db", str(src)]) == 0
+    capsys.readouterr()
+
+    rc = clean_db.main(["--db", str(src), "--dry-run"])
+    assert rc == 0
+    assert "already canonical" in capsys.readouterr().out
+
+
+def test_clean_db_output_preserves_source_and_canonical_rows(tmp_path: Path):
+    src = tmp_path / "migrated.sqlite"
+    dst = tmp_path / "cleaned.sqlite"
+    _create_migrated_like_db(src)
+    src_before = src.read_bytes()
+
+    rc = clean_db.main(["--db", str(src), "--output", str(dst)])
+    assert rc == 0
+    assert dst.is_file()
+    assert src.read_bytes() == src_before
+
+    con = sqlite3.connect(dst)
+    try:
+        tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        }
+        assert tables == EXPECTED_CANONICAL_TABLES
+        assert con.execute("SELECT GIPFEL FROM GIPFEL WHERE ID = 1").fetchone()[0] == "Braut und Bräutigam"
+        assert con.execute("SELECT COUNT(*) FROM LAND").fetchone()[0] == 191
+        con.execute("PRAGMA foreign_keys = ON")
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert con.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    finally:
+        con.close()
+
+
+def test_clean_db_output_overwrite_guard_and_same_path_rejection(tmp_path: Path, capsys):
+    src = tmp_path / "migrated.sqlite"
+    dst = tmp_path / "existing.sqlite"
+    _create_migrated_like_db(src)
+    dst.write_bytes(b"keep-me")
+
+    # Refuse overwrite without --force
+    rc = clean_db.main(["--db", str(src), "--output", str(dst)])
+    assert rc != 0
+    assert "--force" in capsys.readouterr().err
+    assert dst.read_bytes() == b"keep-me"
+
+    # Reject same path as source
+    rc_same = clean_db.main(["--db", str(src), "--output", str(src), "--force"])
+    assert rc_same != 0
+    assert "--in-place" in capsys.readouterr().err
+
+    # Allow overwrite with --force
+    rc_force = clean_db.main(["--db", str(src), "--output", str(dst), "--force"])
+    assert rc_force == 0
+    con = sqlite3.connect(dst)
+    try:
+        assert con.execute("SELECT GIPFEL FROM GIPFEL WHERE ID = 1").fetchone()[0] == "Braut und Bräutigam"
+    finally:
+        con.close()
+
+
+def test_clean_db_in_place_saves_previous_backup_and_replaces_atomically(tmp_path: Path):
+    src = tmp_path / "TB6.sqlite"
+    _create_migrated_like_db(src)
+    backup = tmp_path / "TB6.sqlite.previous"
+
+    rc = clean_db.main(["--db", str(src), "--in-place"])
+    assert rc == 0
+    assert backup.is_file()
+
+    # Backup still has the pre-clean non-canonical tables
+    bcon = sqlite3.connect(backup)
+    try:
+        btables = {
+            r[0]
+            for r in bcon.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        }
+        assert "WEGE_VERSIONEN" in btables
+        assert "IMPORT_TB5_WEGE" in btables
+    finally:
+        bcon.close()
+
+    # Replaced DB has exact 47 canonical tables and intact user data
+    con = sqlite3.connect(src)
+    try:
+        tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        }
+        assert tables == EXPECTED_CANONICAL_TABLES
+        assert con.execute("SELECT GIPFEL FROM GIPFEL WHERE ID = 1").fetchone()[0] == "Braut und Bräutigam"
+        con.execute("PRAGMA foreign_keys = ON")
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        con.close()
