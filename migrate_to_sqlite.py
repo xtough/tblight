@@ -458,6 +458,28 @@ def build_secondary_index_sqls(
     return sqls
 
 
+def create_secondary_indexes(
+    con,
+    tables_columns,
+    pks_by_table=None,
+    fks_by_table=None,
+    extra_indexes=SQLITE_EXTRA_INDEXES,
+):
+    """Create secondary indexes and run ANALYZE to populate sqlite_stat1; return executed SQLs."""
+    sqls = build_secondary_index_sqls(
+        tables_columns,
+        pks_by_table=pks_by_table,
+        fks_by_table=fks_by_table,
+        extra_indexes=extra_indexes,
+    )
+    for sql in sqls:
+        con.execute(sql)
+    con.commit()
+    con.execute("ANALYZE")
+    con.commit()
+    return sqls
+
+
 def verify_sqlite_foreign_keys(con):
     """Enable SQLite FK checking and run PRAGMA foreign_key_check; return list of violations."""
     con.execute("PRAGMA foreign_keys=ON")
@@ -537,6 +559,8 @@ def migrate(sqlite_db):
     sq.execute("PRAGMA journal_mode=WAL")
     sq.execute("PRAGMA foreign_keys=OFF")
 
+    tables_columns = {}
+
     try:
         for table in tables:
             row_count = get_row_count(table)
@@ -546,6 +570,7 @@ def migrate(sqlite_db):
                 continue
 
             col_names = [n for n, *_ in columns]
+            tables_columns[table] = col_names
             table_defaults = {
                 col: dflt
                 for (tbl, col), dflt in defaults_by_col.items()
@@ -613,6 +638,11 @@ def migrate(sqlite_db):
                 f"Post-load SQLite foreign key check failed with {len(violations)} violation(s): {preview}"
             )
         print("Post-load PRAGMA foreign_key_check: OK (0 violations)")
+
+        index_sqls = create_secondary_indexes(
+            sq, tables_columns, pks_by_table=pks_by_table, fks_by_table=fks_by_table
+        )
+        print(f"Created {len(index_sqls)} secondary indexes and ran ANALYZE")
 
         sq.execute("PRAGMA wal_checkpoint(FULL)")
         sq.execute("PRAGMA journal_mode=DELETE")
