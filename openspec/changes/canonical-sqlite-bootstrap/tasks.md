@@ -17,7 +17,7 @@
 
 ## 4. Safe Missing-Database Handling & CLI Help in `app.py`
 
-- [ ] 4.1 Update `app.py` to add `database_missing_problem(db_path)`, open read connections via read-only URI (`?mode=ro`) after checking existence so missing files return HTTP 503 without creating a 0-byte DB, update `ensure_writable_schema()` missing-DB wording to point to `py init_db.py` (plus restore/migration), add a startup preflight check in `main()` that prints the error to stderr and exits 1 when the DB file is absent, and enrich `main()`'s `--help` output to document `TB_DB_PATH` and options; verify `py app.py --help` exits 0 and `py app.py` against a non-existent `TB_DB_PATH` exits non-zero without creating a file.
+- [x] 4.1 Update `app.py` to add `database_missing_problem(db_path)`, open read connections via read-only URI (`?mode=ro`) after checking existence so missing files return HTTP 503 without creating a 0-byte DB, update `ensure_writable_schema()` missing-DB wording to point to `py init_db.py` (plus restore/migration), add a startup preflight check in `main()` that prints the error to stderr and exits 1 when the DB file is absent, and enrich `main()`'s `--help` output to document `TB_DB_PATH` and options; verify `py app.py --help` exits 0 and `py app.py` against a non-existent `TB_DB_PATH` exits non-zero without creating a file.
 - [ ] 4.2 Add unit tests in `test_app_api.py` covering `app.py --help`, `GET` and `POST` requests against a non-existent DB path (HTTP 503 with `init_db.py` guidance, no file created on disk), read requests against a path containing spaces, and `app.main()` returning non-zero without creating a file when the DB is missing; verify `py -m pytest test_app_api.py -v` passes.
 
 ## 5. Documentation, Journal & Full-Suite Verification
