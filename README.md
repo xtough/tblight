@@ -1,6 +1,6 @@
-# Tourenbuch VI (2012) Reverse Engineering
+# Tourenbuch light
 
-This repository contains an unofficial reverse engineering and data-migration focused reimplementation of the 2012-era Tourenbuch VI application.
+**Tourenbuch light** is a lightweight, SQLite-backed web application and unofficial reverse-engineering / data-migration reimplementation of the 2012-era *Tourenbuch VI* climbing logbook application.
 
 Reference source page:
 

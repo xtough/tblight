@@ -26,12 +26,13 @@ function wegeApi() {
 }
 
 describe('Layout and NavTabs', () => {
-  it('marks the tab of the current route as active', async () => {
+  it('marks the tab of the current route as active and renders the German brand heading', async () => {
     mockApi({})
     renderApp('/wege')
     const tab = await screen.findByRole('link', { name: 'Gebiete & Wege' })
     expect(tab).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Statistik' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch light Klettertagebuch')
   })
 
   it('keeps the unified tab active when redirected from a legacy /gebiete/:id link', async () => {
@@ -64,7 +65,7 @@ describe('Layout and NavTabs', () => {
       'Statistics',
     ])
     expect(within(nav).getByRole('link', { name: 'Areas & routes' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch 6 Climbing logbook')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch light Climbing logbook')
   })
 })
 
