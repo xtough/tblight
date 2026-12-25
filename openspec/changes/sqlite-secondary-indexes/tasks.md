@@ -8,5 +8,5 @@
 
 ## 2. Live Migration Verification & Benchmark
 
-- [ ] 2.1 Run full `pytest` suite (`test_migration_delta.py`, `test_app_api.py`, `test_fdb_restore.py`) and verify all tests pass with zero regressions.
-- [ ] 2.2 Run `migrate_to_sqlite.py` against local `TB6DATENBANK.FDB` into a candidate DB, verify `validate_migration_fidelity.py` passes all blocking checks, verify `compare_sqlite_delta` reports zero row changes against the existing `TB6.sqlite`, and record before/after `EXPLAIN QUERY PLAN` and latency benchmarks across `/api/laender/1`, `/api/wege`, `/api/wege/tree`, `/api/begehungen`, and `/api/stats`.
+- [x] 2.1 Run full `pytest` suite (`test_migration_delta.py`, `test_app_api.py`, `test_fdb_restore.py`) and verify all tests pass with zero regressions.
+- [x] 2.2 Run `migrate_to_sqlite.py` against local `TB6DATENBANK.FDB` into a candidate DB, verify `validate_migration_fidelity.py` passes all blocking checks, verify `compare_sqlite_delta` reports zero row changes against the existing `TB6.sqlite`, and record before/after `EXPLAIN QUERY PLAN` and latency benchmarks across `/api/laender/1`, `/api/wege`, `/api/wege/tree`, `/api/begehungen`, and `/api/stats`.
