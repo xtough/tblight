@@ -881,6 +881,10 @@ def test_frontend_build_problem_reports_missing_index(tmp_path):
 
 
 def test_preflight_exits_nonzero_without_build_unless_api_only(tmp_path, monkeypatch, capsys):
+    dummy_db = tmp_path / "present.sqlite"
+    dummy_db.write_bytes(b"")
+    monkeypatch.setattr(backend.app.state, "db_path", dummy_db, raising=False)
+    monkeypatch.setattr(backend.app.state, "frontend_dist", None, raising=False)
     monkeypatch.setattr(backend, "DEFAULT_FRONTEND_DIST", tmp_path / "no-dist")
     started = []
     import uvicorn
