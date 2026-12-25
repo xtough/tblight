@@ -3,7 +3,7 @@
 ## 1. Canonical 47-Table Runtime SQLite Schema & Reference Seed
 
 - [x] 1.1 Generate and commit `schema/schema.sql` containing the 47 canonical runtime tables (PK, FK `ON DELETE RESTRICT`, `NOT NULL`, literal `DEFAULT`s, excluding all 62 legacy/staging/temp/cache and TB6-desktop-only tables) and all deterministic secondary indexes matching `sqlite-secondary-indexes` (#26); verify loading `schema/schema.sql` into an in-memory SQLite DB with `PRAGMA foreign_keys = ON` succeeds with 0 errors and all 47 tables have PKs and 38 FKs.
-- [ ] 1.2 Generate and commit `schema/seed_reference.sql` in UTF-8 containing the 27 static reference/lookup tables (~700 rows) in FK-safe order (omitting user-created `TAGS` with `ID >= 1000` and their `V_TAGTYP` links, zero BLOBs, zero personal/catalog rows); verify loading `schema/schema.sql` + `schema/seed_reference.sql` into an in-memory SQLite DB passes `PRAGMA foreign_key_check` with 0 violations and preserves German umlauts.
+- [x] 1.2 Generate and commit `schema/seed_reference.sql` in UTF-8 containing the 27 static reference/lookup tables (~700 rows) in FK-safe order (omitting user-created `TAGS` with `ID >= 1000` and their `V_TAGTYP` links, zero BLOBs, zero personal/catalog rows); verify loading `schema/schema.sql` + `schema/seed_reference.sql` into an in-memory SQLite DB passes `PRAGMA foreign_key_check` with 0 violations and preserves German umlauts.
 
 ## 2. Empty-Database Bootstrap CLI (`init_db.py`)
 
