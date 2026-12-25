@@ -21,7 +21,7 @@ The system SHALL provide a standalone CLI (`init_db.py`) that initializes a fres
 A freshly initialized database SHALL contain the 27 static reference lookup tables required by the application and SHALL contain zero personal or climbing catalog records (`REGIONEN`, `GEBIETE`, `GIPFEL`, `WEGE`, `BEGEHUNGEN`, `SEILSCHAFT`, `PERSONEN`, `NUTZER`).
 
 #### Scenario: Lookup endpoints work immediately on a freshly initialized database
-- **WHEN** the backend serves read requests for `/api/grade`, `/api/begart`, `/api/begstil`, `/api/gipfeltypen`, and `/api/wegetypen` against a freshly initialized database
+- **WHEN** the backend serves read requests for `/api/grade_lookup`, `/api/begart`, `/api/begstil`, `/api/gipfeltypen`, and `/api/wegetypen` against a freshly initialized database
 - **THEN** every lookup endpoint SHALL return HTTP 200 with populated reference rows
 
 #### Scenario: Fresh database contains no personal or user-specific rows
