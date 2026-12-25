@@ -14,7 +14,7 @@
 
 ## 4. End-to-End Verification
 
-- [ ] 4.1 Run a case-insensitive repository search for `Tourenbuch` and confirm every remaining `Tourenbuch 6` / `Tourenbuch VI` match is an intentional historical/migration reference (`fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py`, `FIREBIRD_INTERNALS.md`, `openspec/changes/archive/*`, or source attribution), and confirm both `py -m pytest -v` and `cd frontend && npm run typecheck && npm run lint && npm run test && npm run build` pass cleanly.
+- [x] 4.1 Run a case-insensitive repository search for `Tourenbuch` and confirm every remaining `Tourenbuch 6` / `Tourenbuch VI` match is an intentional historical/migration reference (`fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py`, `FIREBIRD_INTERNALS.md`, `openspec/changes/archive/*`, or source attribution), and confirm both `py -m pytest -v` and `cd frontend && npm run typecheck && npm run lint && npm run test && npm run build` pass cleanly.
 
 ## Workflow follow-up
 
