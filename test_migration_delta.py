@@ -52,6 +52,65 @@ def test_build_create_table_sql_composite_pk_and_text_pk():
     assert 'PRIMARY KEY ("ZIEL")' in text_pk
 
 
+def test_build_secondary_index_sqls_auto_fk_covering_dedup_and_pk_skip():
+    tables_columns = {
+        "REGIONEN": ["ID", "LAND_ID"],
+        "GIPFEL": ["ID", "GEBIET_ID", "GRUPPE_ID"],
+        "WEGE": ["ID", "GIPFEL_ID", "GRDX", "VAR_ZU"],
+        "BEGEHUNGEN": ["ID", "WEG_ID", "DATUM"],
+        "SEILSCHAFT": ["ID", "BEGEHUNG_ID", "PERSON_ID", "VERSUCH"],
+        "VC": ["ID", "WEG_ID", "C"],
+        "SELF_PK_FK": ["ID", "NAME"],
+    }
+    pks = {t: ["ID"] for t in tables_columns}
+    fks = {
+        "REGIONEN": [("LAND_ID", "LAND", "ID")],
+        "GIPFEL": [("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID")],
+        "WEGE": [("GIPFEL_ID", "GIPFEL", "ID"), ("VAR_ZU", "WEGE", "ID")],
+        "BEGEHUNGEN": [("WEG_ID", "WEGE", "ID")],
+        "SEILSCHAFT": [("BEGEHUNG_ID", "BEGEHUNGEN", "ID"), ("PERSON_ID", "PERSONEN", "ID")],
+        "VC": [("WEG_ID", "WEGE", "ID"), ("C", "C", "ID")],
+        "SELF_PK_FK": [("ID", "REGIONEN", "ID")],
+    }
+
+    sqls = m.build_secondary_index_sqls(tables_columns, pks_by_table=pks, fks_by_table=fks)
+
+    # Extra query-path & covering indexes are present
+    assert 'CREATE INDEX "idx_WEGE_GRDX" ON "WEGE" ("GRDX")' in sqls
+    assert 'CREATE INDEX "idx_BEGEHUNGEN_DATUM" ON "BEGEHUNGEN" ("DATUM")' in sqls
+    assert 'CREATE INDEX "idx_SEILSCHAFT_PERSON_ID_VERSUCH_BEGEHUNG_ID" ON "SEILSCHAFT" ("PERSON_ID", "VERSUCH", "BEGEHUNG_ID")' in sqls
+    assert 'CREATE INDEX "idx_VC_WEG_ID_C" ON "VC" ("WEG_ID", "C")' in sqls
+
+    # Automatic FK indexes are emitted for non-covered FKs
+    assert 'CREATE INDEX "idx_REGIONEN_LAND_ID" ON "REGIONEN" ("LAND_ID")' in sqls
+    assert 'CREATE INDEX "idx_GIPFEL_GEBIET_ID" ON "GIPFEL" ("GEBIET_ID")' in sqls
+    assert 'CREATE INDEX "idx_GIPFEL_GRUPPE_ID" ON "GIPFEL" ("GRUPPE_ID")' in sqls
+    assert 'CREATE INDEX "idx_WEGE_GIPFEL_ID" ON "WEGE" ("GIPFEL_ID")' in sqls
+    assert 'CREATE INDEX "idx_WEGE_VAR_ZU" ON "WEGE" ("VAR_ZU")' in sqls
+    assert 'CREATE INDEX "idx_BEGEHUNGEN_WEG_ID" ON "BEGEHUNGEN" ("WEG_ID")' in sqls
+    assert 'CREATE INDEX "idx_SEILSCHAFT_BEGEHUNG_ID" ON "SEILSCHAFT" ("BEGEHUNG_ID")' in sqls
+    assert 'CREATE INDEX "idx_VC_C" ON "VC" ("C")' in sqls
+
+    # FKs already covered by a covering index leftmost prefix are NOT duplicated
+    assert 'CREATE INDEX "idx_SEILSCHAFT_PERSON_ID" ON "SEILSCHAFT" ("PERSON_ID")' not in sqls
+    assert 'CREATE INDEX "idx_VC_WEG_ID" ON "VC" ("WEG_ID")' not in sqls
+
+    # Single-column PK FK is skipped
+    assert 'CREATE INDEX "idx_SELF_PK_FK_ID" ON "SELF_PK_FK" ("ID")' not in sqls
+
+    # Missing optional tables (VS, VA, VN) are skipped cleanly without error
+    assert not any('"VS"' in s or '"VA"' in s or '"VN"' in s for s in sqls)
+
+
+def test_build_secondary_index_sqls_skips_missing_column():
+    sqls = m.build_secondary_index_sqls(
+        {"WEGE": ["ID", "GIPFEL_ID"]},
+        pks_by_table={"WEGE": ["ID"]},
+        fks_by_table={"WEGE": [("GIPFEL_ID", "GIPFEL", "ID")]},
+    )
+    assert sqls == ['CREATE INDEX "idx_WEGE_GIPFEL_ID" ON "WEGE" ("GIPFEL_ID")']
+
+
 def test_verify_sqlite_foreign_keys_valid_and_orphan(tmp_path):
     db_path = tmp_path / "fk_test.sqlite"
     con = sqlite3.connect(db_path)
@@ -125,11 +184,22 @@ def test_migrate_emits_constraints_and_fails_on_fk_violation(tmp_path, monkeypat
 
     con = sqlite3.connect(ok_db)
     try:
-        # No extra tracking tables or triggers
-        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        # No extra user tracking tables or triggers; sqlite_stat1 is populated by ANALYZE
+        user_tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
+        all_tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         triggers = con.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
-        assert tables == {"GEBIETE", "GIPFEL"}
+        indexes = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        assert user_tables == {"GEBIETE", "GIPFEL"}
+        assert "sqlite_stat1" in all_tables
         assert triggers == []
+        assert "idx_GIPFEL_GEBIET_ID" in indexes
+        stat_rows = con.execute("SELECT tbl, idx FROM sqlite_stat1").fetchall()
+        assert any(tbl == "GIPFEL" and idx == "idx_GIPFEL_GEBIET_ID" for tbl, idx in stat_rows)
         # PK and FK metadata exist
         assert any(r[5] > 0 for r in con.execute('PRAGMA table_info("GIPFEL")'))
         fks = con.execute('PRAGMA foreign_key_list("GIPFEL")').fetchall()
@@ -143,6 +213,131 @@ def test_migrate_emits_constraints_and_fails_on_fk_violation(tmp_path, monkeypat
     bad_db = tmp_path / "bad.sqlite"
     with pytest.raises(RuntimeError, match="foreign key check failed"):
         m.migrate(bad_db)
+
+
+def test_secondary_indexes_enable_covering_index_plans(tmp_path):
+    db_path = tmp_path / "plans.sqlite"
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            CREATE TABLE "WEGE" ("ID" INTEGER PRIMARY KEY, "GIPFEL_ID" INTEGER NOT NULL, "GRDX" INTEGER);
+            CREATE TABLE "BEGEHUNGEN" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "DATUM" TEXT);
+            CREATE TABLE "SEILSCHAFT" (
+                "ID" INTEGER PRIMARY KEY,
+                "BEGEHUNG_ID" INTEGER NOT NULL,
+                "PERSON_ID" INTEGER NOT NULL,
+                "VERSUCH" TEXT NOT NULL
+            );
+            CREATE TABLE "C" ("ID" INTEGER PRIMARY KEY, "CHARAKTER" TEXT);
+            CREATE TABLE "VC" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "C" INTEGER NOT NULL);
+            CREATE TABLE "S" ("ID" INTEGER PRIMARY KEY, "SIART" TEXT);
+            CREATE TABLE "VS" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "S" INTEGER NOT NULL);
+            CREATE TABLE "A" ("ID" INTEGER PRIMARY KEY, "ANFORDERUNG" TEXT);
+            CREATE TABLE "VA" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "A" INTEGER NOT NULL);
+            CREATE TABLE "N" ("ID" INTEGER PRIMARY KEY, "NEIGUNG" TEXT);
+            CREATE TABLE "VN" ("ID" INTEGER PRIMARY KEY, "WEG_ID" INTEGER NOT NULL, "N" INTEGER NOT NULL);
+            """
+        )
+        # Populate enough rows so SQLite's planner uses indexes rather than tiny-table scans
+        con.executemany(
+            'INSERT INTO "WEGE" VALUES (?, ?, ?)',
+            [(i, (i % 50) + 1, (i % 25) + 1) for i in range(1, 501)],
+        )
+        con.executemany(
+            'INSERT INTO "BEGEHUNGEN" VALUES (?, ?, ?)',
+            [(i, (i % 200) + 1, f"202{(i % 6)}-0{(i % 9) + 1}-15") for i in range(1, 401)],
+        )
+        con.executemany(
+            'INSERT INTO "SEILSCHAFT" VALUES (?, ?, ?, ?)',
+            [(i, (i % 400) + 1, (i % 30) + 1, "T" if i % 10 == 0 else "F") for i in range(1, 801)],
+        )
+        for tbl, val_prefix in (("C", "char"), ("S", "si"), ("A", "anf"), ("N", "neig")):
+            con.executemany(f'INSERT INTO "{tbl}" VALUES (?, ?)', [(i, f"{val_prefix}{i}") for i in range(1, 11)])
+        for jtbl in ("VC", "VS", "VA", "VN"):
+            con.executemany(
+                f'INSERT INTO "{jtbl}" VALUES (?, ?, ?)',
+                [(i, (i % 500) + 1, (i % 10) + 1) for i in range(1, 601)],
+            )
+        con.commit()
+
+        tables_columns = {
+            "WEGE": ["ID", "GIPFEL_ID", "GRDX"],
+            "BEGEHUNGEN": ["ID", "WEG_ID", "DATUM"],
+            "SEILSCHAFT": ["ID", "BEGEHUNG_ID", "PERSON_ID", "VERSUCH"],
+            "C": ["ID", "CHARAKTER"],
+            "VC": ["ID", "WEG_ID", "C"],
+            "S": ["ID", "SIART"],
+            "VS": ["ID", "WEG_ID", "S"],
+            "A": ["ID", "ANFORDERUNG"],
+            "VA": ["ID", "WEG_ID", "A"],
+            "N": ["ID", "NEIGUNG"],
+            "VN": ["ID", "WEG_ID", "N"],
+        }
+        pks = {t: ["ID"] for t in tables_columns}
+        fks = {
+            "WEGE": [("GIPFEL_ID", "GIPFEL", "ID")],
+            "BEGEHUNGEN": [("WEG_ID", "WEGE", "ID")],
+            "SEILSCHAFT": [("BEGEHUNG_ID", "BEGEHUNGEN", "ID"), ("PERSON_ID", "PERSONEN", "ID")],
+            "VC": [("WEG_ID", "WEGE", "ID"), ("C", "C", "ID")],
+            "VS": [("WEG_ID", "WEGE", "ID"), ("S", "S", "ID")],
+            "VA": [("WEG_ID", "WEGE", "ID"), ("A", "A", "ID")],
+            "VN": [("WEG_ID", "WEGE", "ID"), ("N", "N", "ID")],
+        }
+        m.create_secondary_indexes(con, tables_columns, pks_by_table=pks, fks_by_table=fks)
+
+        def _plan(sql, params=()):
+            return " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, params).fetchall())
+
+        assert "COVERING INDEX idx_SEILSCHAFT_PERSON_ID_VERSUCH_BEGEHUNG_ID" in _plan(
+            "SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ? AND VERSUCH = 'F'", (1,)
+        )
+        assert "COVERING INDEX idx_VC_WEG_ID_C" in _plan(
+            'SELECT GROUP_CONCAT(c.CHARAKTER, ", ") FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?', (1,)
+        )
+        assert "COVERING INDEX idx_VS_WEG_ID_S" in _plan(
+            'SELECT GROUP_CONCAT(s.SIART, ", ") FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?', (1,)
+        )
+        assert "COVERING INDEX idx_VA_WEG_ID_A" in _plan(
+            'SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?', (1,)
+        )
+        assert "COVERING INDEX idx_VN_WEG_ID_N" in _plan(
+            'SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?', (1,)
+        )
+        assert "idx_WEGE_GRDX" in _plan("SELECT ID FROM WEGE WHERE GRDX >= ? AND GRDX <= ?", (10, 12))
+        assert "idx_BEGEHUNGEN_DATUM" in _plan("SELECT ID FROM BEGEHUNGEN WHERE DATUM >= ?", ("2025-01-01",))
+    finally:
+        con.close()
+
+
+def test_compare_sqlite_delta_ignores_secondary_indexes_and_sqlite_stat1(tmp_path):
+    rows = [(i, 100 + i, f"2026-01-{(i % 28) + 1:02d}", f"note {i}") for i in range(1, 21)]
+    acc_db = tmp_path / "unindexed_accepted.sqlite"
+    cand_db = tmp_path / "indexed_candidate.sqlite"
+    _make_begehungen_db(acc_db, rows)
+    _make_begehungen_db(cand_db, rows)
+
+    con = sqlite3.connect(cand_db)
+    try:
+        m.create_secondary_indexes(
+            con,
+            {"BEGEHUNGEN": ["ID", "WEG_ID", "DATUM", "NOTIZ"]},
+            pks_by_table={"BEGEHUNGEN": ["ID"]},
+            fks_by_table={"BEGEHUNGEN": [("WEG_ID", "WEGE", "ID")]},
+        )
+        stat_tables = {
+            r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sqlite_stat1'")
+        }
+        assert stat_tables == {"sqlite_stat1"}
+    finally:
+        con.close()
+
+    delta = m.compare_sqlite_delta(cand_db, acc_db)
+    assert delta["new"] == {}
+    assert delta["deleted"] == {}
+    assert delta["modified"] == {}
+    assert delta["date_anomalies"] == []
+    assert m.has_local_write_conflict(delta) is False
 
 
 # ── Task Group 3: Full-Table Delta Diff & Conflict Gate ──────────────────────

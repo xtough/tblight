@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Missing SQLite secondary indexes on foreign-key and hot query paths: `migrate_to_sqlite.py` now emits deterministic secondary indexes for all migrated foreign keys plus targeted query-path/covering indexes (`WEGE(GRDX)`, `BEGEHUNGEN(DATUM)`, `SEILSCHAFT(PERSON_ID, VERSUCH, BEGEHUNG_ID)`, and `VC`/`VS`/`VA`/`VN(WEG_ID, <tag>)`) and runs `ANALYZE` after bulk load, eliminating full table scans across core endpoints (#26).
 - Area search placeholder in the *Gebiete & Gipfel* view now reads *Gebiet…* / *Area…* to match its area-name-only search behavior (#15).
 - Route details now return and display the Saxon *ohne Unterstützung* (`o.U.`, `GRAD_OU_TEXT`) and *Rotpunkt* (`RP`, `GRAD_RP_TEXT`) grades from `/api/wege/{id}`, and fix the misleading "Onsight" label to *Ohne Unterstützung (o.U.)* / *Without support (o.U.)* (#17).
 - Route quality (`WEGE.QW`) now uses TB6's distinct monotonic `Q` scale (`--`, `-`, `~`, `★`, `★★`, `★★★`) instead of showing three stars for both `0` and `1` (#16).

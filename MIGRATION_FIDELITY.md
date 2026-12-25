@@ -4,7 +4,7 @@
 
 The Firebird-to-SQLite migration for **Tourenbuch light** produces a candidate SQLite database first and only promotes it to the accepted database path after passing sequential integrity and gating checks:
 
-1. **SQLite schema integrity** — `migrate_to_sqlite.py` emits Firebird `PRIMARY KEY` (`INTEGER PRIMARY KEY` for single-column integer keys), `FOREIGN KEY ... ON DELETE RESTRICT`, `NOT NULL`, and literal `DEFAULT` constraints into SQLite DDL, and verifies `PRAGMA foreign_key_check` returns zero violations after bulk load. No extra tracking tables or triggers are added to `TB6.sqlite`, keeping the database a pure relational contract decoupled from the backend.
+1. **SQLite schema integrity & secondary indexes** — `migrate_to_sqlite.py` emits Firebird `PRIMARY KEY` (`INTEGER PRIMARY KEY` for single-column integer keys), `FOREIGN KEY ... ON DELETE RESTRICT`, `NOT NULL`, and literal `DEFAULT` constraints into SQLite DDL, verifies `PRAGMA foreign_key_check` returns zero violations after bulk load, then creates deterministic secondary indexes (automatic foreign-key indexes plus targeted query-path and covering indexes) and runs `ANALYZE` (`sqlite_stat1`). No extra user tracking tables or triggers are added to `TB6.sqlite`, keeping the database a pure relational contract decoupled from the backend.
 2. **Fidelity validation** — confirms the candidate faithfully represents the Firebird source. This gate is independent of any previously accepted SQLite file.
 3. **Delta gate** — compares the candidate against the currently accepted `TB6.sqlite` (when one exists) and requires explicit user acknowledgment before promotion. Skipped automatically on the first migration when no accepted database is present.
 
@@ -85,7 +85,7 @@ py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
 
 **Promotion flow (repeat migration):**
 
-1. Migration writes `TB6.sqlite.candidate` with Firebird `PRIMARY KEY`, `FOREIGN KEY ... ON DELETE RESTRICT`, and `NOT NULL` constraints, then verifies `PRAGMA foreign_key_check` returns zero violations.
+1. Migration writes `TB6.sqlite.candidate` with Firebird `PRIMARY KEY`, `FOREIGN KEY ... ON DELETE RESTRICT`, and `NOT NULL` constraints, verifies `PRAGMA foreign_key_check` returns zero violations, creates secondary indexes on all migrated foreign keys and hot query paths, and runs `ANALYZE` (`sqlite_stat1`).
 2. Fidelity validation runs against Firebird. Fails fast if blocking checks fail — `TB6.sqlite` is unchanged.
 3. Delta gate compares `TB6.sqlite.candidate` against `TB6.sqlite` across all user tables (including full-table SQLite-native modified-row comparison with no 500-row cap, catching local edits and concurrent Firebird+SQLite ID collisions) and prints the report:
    - **Additive-only delta** (no accepted-only `deleted` and no `modified` rows): prompts `Promote candidate to TB6.sqlite? [y/N]:` (default is abort `N`).
