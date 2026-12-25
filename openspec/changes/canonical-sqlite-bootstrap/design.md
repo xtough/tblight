@@ -4,79 +4,95 @@
 
 See `proposal.md` for motivation and scope.
 
-Inspecting a migrated `TB6.sqlite` shows 109 tables total:
-- **40 legacy/staging/temp/cache tables**: `COUNT_GIPFELBEST`, `DB_DATENUPDATELOG`, `DB_INTERNA`, `DB_INTERNA_UPDATELOG`, `DB_URL`, `IMPORT_*` (20 tables), `SPELL_*` (4 tables), `TBO_IMPORTAUSSCHLUSS`, `TMP_*` (7 tables), `TOPGIPFEL_SSZ`, `TTKATALOGGIPFEL`, `V_MINBEG_GIPFEL`.
-- **69 runtime tables** with 57 foreign keys (`ON DELETE RESTRICT`) and zero foreign keys pointing into any of the 40 legacy tables.
-- **31 static reference/lookup tables** totaling ~754 rows (`A`, `AUSRICHTUNG`, `BEGART`, `BEGSTIL`, `C`, `E`, `GESTEINE`, `GIPFELTYPEN`, `GRADE`, `GRADEUIAA`, `GRDSPRUNG`, `INFO`, `LAGE`, `LAND`, `MONATSNAMEN`, `N`, `ORTSTYPEN`, `PHRASEN`, `Q`, `QUELLEN`, `S`, `SI`, `SKALEN`, `STATUS`, `TAGS`, `VERSUCH`, `V_TAGTYP`, `WEGETYPEN`, `WERTUNGHEINI`, `WERTUNGKKF`, `ZIELTYPEN`). All BLOB columns (`SYMBOL`, `G_SYMBOL`, `W_SYMBOL`, `K_SYMBOL`, `SYMBOL_G`, `SYMBOL_W`) across all 31 tables are `NULL` in migrated databases, so the entire reference seed is pure UTF-8 SQL text.
-- In `TAGS`, rows with `ID < 1000` (19 rows) are TB6's built-in system tags, while rows with `ID >= 1000` (e.g., `1003`/`1004` in migrated personal databases) are user-created tags.
+Inspecting a migrated `TB6.sqlite` shows 109 tables total (~70,373 rows in a representative migrated logbook):
+- **47 canonical runtime tables** (38 foreign keys `ON DELETE RESTRICT`, **0** foreign keys pointing outside the 47 tables, every table has a `PRIMARY KEY`):
+  - *Catalog (7)*: `LAND`, `REGIONEN`, `GEBIETE`, `GIPFELGRUPPEN`, `GIPFEL`, `WEGE`, `MSL` (#31)
+  - *Route attribute join tables (7)*: `VA`, `VC`, `VE`, `VI`, `VL`, `VN`, `VS` (`app.py` / #30)
+  - *Personal logbook & owner (5)*: `PERSONEN`, `NUTZER`, `BEGEHUNGEN`, `SEILSCHAFT`, `TAGESNOTIZ`
+  - *Tagging & tick lists (4)*: `TAGS`, `VTAG`, `V_TAGTYP`, `ZIELTYPEN` (#8)
+  - *External source keys (2)*: `QUELLEN`, `FKEY` (#37 / #46 / #47)
+  - *Static reference/lookup tables (22 + `LAND`, `TAGS`, `V_TAGTYP`, `ZIELTYPEN`, `QUELLEN` = 27 seeded tables, ~700 UTF-8 rows, all BLOB `SYMBOL` columns are `NULL`)*: `GRADE`, `GRADEUIAA`, `GRDSPRUNG`, `SKALEN`, `GESTEINE`, `GIPFELTYPEN`, `WEGETYPEN`, `BEGART`, `BEGSTIL`, `Q`, `SI`, `STATUS`, `AUSRICHTUNG`, `WERTUNGHEINI`, `WERTUNGKKF`, `A`, `C`, `E`, `INFO`, `LAGE`, `N`, `S`.
+  - In `TAGS`, rows with `ID < 1000` (19 rows) are TB6's built-in system tags; rows with `ID >= 1000` are user-created tags and are excluded from the reference seed along with their `V_TAGTYP` rows.
+- **62 non-canonical tables** (~26,964 dead rows in a representative migrated logbook):
+  - *40 legacy staging/temp/cache/updater tables*: `IMPORT_*` (20), `TMP_*` (7), `SPELL_*` (4), `DB_INTERNA`, `DB_INTERNA_UPDATELOG`, `DB_DATENUPDATELOG`, `DB_URL`, `TBO_IMPORTAUSSCHLUSS`, `TTKATALOGGIPFEL`, `TOPGIPFEL_SSZ`, `COUNT_GIPFELBEST`, `V_MINBEG_GIPFEL`.
+  - *22 TB6 Windows-desktop-only tables*:
+    - `WEGE_VERSIONEN`: Verified from migrated data (`ANGELEGT` chains directly into `WEGE.LASTUPDATE` with identical column layout) to be a Firebird `BEFORE UPDATE` snapshot trigger audit log (e.g. 21 identical snapshots of one route created during sibling reordering); SQLite has no triggers to maintain it.
+    - `KARTEN` & `KOORDINATEN`: 2006 raster GIF maps (`SSZ-GRZ.GIF`) and `(X, Y)` pixel offsets on those GIFs (not GPS coordinates; real GPS coordinates live on `GIPFEL.GPS_B` / `GIPFEL.GPS_L`).
+    - `REPORTS`, `MONATSNAMEN`, `VERSUCH`, `PHRASEN`: Windows FastReport `.fr3` registry, German month names for FastReport SQL joins (web UI uses `Intl`), PK-less 1-row `('T', 'Versuch')` lookup, and 5 canned German dropdown phrases.
+    - `ZETTELWEGE`, `LESEZEICHEN`, `MARKIERUNGEN`: Three overlapping TB6 desktop bookmark/tick-list tables (all 0 rows), superseded by `TAGS`/`VTAG` (#8).
+    - `BILDER`, `AUTOREN`, `KOMMENTARE`, `PERSONENGRUPPEN`, `VPG`: Local Windows photo paths, imported comments, and person groups (all 0 rows).
+    - `SL`, `SLBEGEHUNGEN`, `VSLA`, `VSLC`, `VSLS`: Pitch-by-pitch logging (all 0 rows; alpine multi-pitch summary `MSL` is retained for #31).
+    - `ALPORTE`, `ORTSTYPEN`: Unlinked alpine parking/hut table (no FK to any catalog or ascent table).
 
 In `app.py`, `db()` currently calls `sqlite3.connect(get_db_path())` without `mode=ro` or an existence check, which causes SQLite to silently create a 0-byte file on disk if `TB6.sqlite` is absent and fail with `sqlite3.OperationalError: no such table`. `main()` checks for a missing frontend build (`frontend_build_problem`) but performs no check for a missing database file.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Provide a Firebird-free, deterministic, single-command bootstrap (`py init_db.py`) producing a `TB6.sqlite` that is 100% schema- and index-compatible with `app.py` and future backup/restore (#43) and catalog import/export (#44) tooling.
-- Keep `schema/schema.sql` and `schema/seed_reference.sql` plain, readable, diffable SQL files in git with zero binary blobs and zero personal/private data.
-- Preserve strict decoupling: `TB6.sqlite` remains the sole contract; neither `app.py` nor `init_db.py` imports `migrate_to_sqlite.py` or requires Firebird 2.1.
-- Eliminate the 0-byte file creation footgun in `app.py` while keeping `app.py` error messages clear for fresh users.
+- Define a lean, FK-closed **47-table canonical schema** (all 47 tables have PKs) that is easy to extend later without carrying 62 dead TB6 tables into every fresh database or area package.
+- Provide `init_db.py` (fresh bootstrap) and `clean_db.py` (prune migrated SQLite DBs to the same 47-table canonical set), both completely Firebird-free, atomic, and self-documenting via `--help`.
+- Preserve strict decoupling and the Firebird fidelity gate: `migrate_to_sqlite.py` and `validate_migration_fidelity.py` remain untouched.
+- Eliminate the 0-byte file creation footgun in `app.py` and document both user workflows (`README.md`, `SETUP.md`) and non-destructive developer testing (`DEVELOPMENT.md`, `.github/development-journal.md`).
 
 **Non-Goals:**
-- Restructuring `README.md`/`SETUP.md` vs. `MIGRATION.md` (tracked in #42).
-- Adding UI or API write endpoints for `LAND`/`REGIONEN`/`GEBIETE`/`GIPFELGRUPPEN` (#23) or UI user management (#34).
-- Adding SQLite backup/restore (#43) or catalog package import/export (#44).
-- Changing `migrate_to_sqlite.py` or `validate_migration_fidelity.py` behavior (Firebird migration fidelity gate remains untouched).
+- Full separation of `README.md`/`SETUP.md` vs. a dedicated `MIGRATION.md` (tracked in #42).
+- Adding UI/API write endpoints for `LAND`/`REGIONEN`/`GEBIETE`/`GIPFELGRUPPEN` (#23) or UI user management (#34).
+- Adding full SQLite backup/restore UI/CLI (#43) or versioned JSON catalog package import/export (#44).
 
 ## Decisions
 
-### 1. Committed plain SQL files (`schema/schema.sql` + `schema/seed_reference.sql`) over Python-embedded DDL or a committed binary `.sqlite` template
+### 1. Lean 47-table canonical schema (`schema/schema.sql`) + 27-table UTF-8 seed (`schema/seed_reference.sql`)
 
 - **Choice**: Commit two deterministic UTF-8 SQL files under `schema/`:
-  - `schema/schema.sql`: `CREATE TABLE` statements for all 69 runtime tables (in topological/dependency-safe order, matching the exact column names, SQLite types, `PRIMARY KEY`, `NOT NULL`, literal `DEFAULT`, and `FOREIGN KEY ... ON DELETE RESTRICT` clauses emitted by `migrate_to_sqlite.py`), followed by the exact secondary `CREATE INDEX` statements matching `sqlite-secondary-indexes` (#26).
-  - `schema/seed_reference.sql`: `INSERT` statements for the 31 static reference/lookup tables in FK-safe order (`ZIELTYPEN` and `TAGS` parent rows before `TAGS` child rows and `V_TAGTYP`), omitting user-created `TAGS` (`ID >= 1000`) and their `V_TAGTYP` links.
-- **Why**: Plain SQL is human-readable, diffable in code review, version-controlled cleanly without binary bloat, and directly executable via `sqlite3.Connection.executescript()` with zero third-party dependencies.
+  - `schema/schema.sql`: `CREATE TABLE` statements for the 47 canonical tables (matching exact TB6 column names, SQLite types, `PRIMARY KEY`, `NOT NULL`, literal `DEFAULT`, and `FOREIGN KEY ... ON DELETE RESTRICT` clauses), followed by all deterministic secondary `CREATE INDEX` statements matching `sqlite-secondary-indexes` (#26).
+  - `schema/seed_reference.sql`: `INSERT` statements for the 27 static reference/lookup tables (~700 rows) in FK-safe order (`ZIELTYPEN` and parent `TAGS` before child `TAGS` and `V_TAGTYP`), omitting user-created `TAGS` (`ID >= 1000`) and their `V_TAGTYP` links.
+- **Why**: Adding a table later is trivial; dropping unused legacy tables after live databases and area packages exist in the wild is painful. Plain SQL is human-readable, diffable, binary-free, and directly executable via stdlib `sqlite3`.
 - **Alternatives considered**:
-  - *Committed empty `TB6.sqlite` binary template*: rejected because binary files are opaque in git diffs, violate the repo's no-generated-binaries discipline, and make schema edits error-prone.
-  - *Generating schema dynamically from Python dicts / ORM models*: unnecessary abstraction (KISS) when the schema is already established by TB6 compatibility.
+  - *69 tables (keeping desktop leftovers like `WEGE_VERSIONEN`, `KARTEN`/`KOORDINATEN`, `REPORTS`, `ZETTELWEGE`, `SL*`)*: rejected because none of those 22 tables are maintained or read by Tourenbuch light, and `WEGE_VERSIONEN` / `KARTEN` / `KOORDINATEN` carry Firebird-trigger and 2006 GIF-map assumptions that do not belong in new SQLite databases.
+  - *Minimal ~20-table subset*: rejected because upcoming backlog features (#6, #8, #30, #31, #37, #38, #44–#47) already rely on `MSL`, `TAGS`/`VTAG`, `FKEY`/`QUELLEN`, and the full `VA..VS` / `SI` / `STATUS` / `GRDSPRUNG` / `AUSRICHTUNG` / `GRADEUIAA` lookup set.
 
-### 2. Include all 69 runtime tables (excluding the 40 legacy/staging/temp/cache tables)
+### 2. Standalone `clean_db.py` over a `--skip-legacy` option in `migrate_to_sqlite.py`
 
-- **Choice**: Include all 69 non-legacy TB6 runtime tables — not just the ~20 tables `app.py` currently queries — while excluding the 40 `IMPORT_*`, `TMP_*`, `SPELL_*`, `DB_INTERNA*`, `DB_DATENUPDATELOG`, `DB_URL`, `TBO_*`, `TTKATALOGGIPFEL`, `TOPGIPFEL_SSZ`, `COUNT_GIPFELBEST`, and `V_MINBEG_GIPFEL` tables.
-- **Why**: Upcoming features already on the backlog use additional TB6 runtime tables (`MSL` / `SL` #31, `FKEY` / `QUELLEN` #37/#46/#47, `TAGS` / `VTAG` #8, `VE`/`VI`/`VL` #30, `KOORDINATEN` #6, `TAGESNOTIZ`, etc.). Including all 69 runtime tables now avoids schema migrations later (respecting the no-migration-code rule during `< 1.0.0` development) while dropping the 40 dead TB5/Firebird-report staging tables.
-- **Alternative considered**: *Minimal 20-table subset matching today's `test_app_api.py` `CONSTRAINED_SCHEMA`*: rejected because it would force repeated schema additions as #6, #8, #30, #31, #38, #44–#47 land, and break parity between migrated and bootstrapped databases.
+- **Choice**: Implement a standalone SQLite-to-SQLite tool (`clean_db.py`) that parses the canonical table names directly from `schema/schema.sql` (single source of truth!) and drops every user table not in that set.
+- **Why**: Preserves the core architectural invariant (`validate_migration_fidelity.py` validates 1:1 Firebird→SQLite fidelity on `migrate_to_sqlite.py` output without special-case exclusions). A standalone `clean_db.py` also works on any already-migrated `TB6.sqlite` without needing Firebird 2.1 installed, lets users inspect what would be dropped via `--dry-run`, and guarantees exact schema parity between freshly initialized and cleaned migrated databases.
+- **Execution flow of `clean_db.py`**:
+  1. Require an explicit mode: `--dry-run`, `--output <dst>`, or `--in-place` (mutually exclusive via `argparse`).
+  2. Read canonical table names from `schema/schema.sql` (`CREATE TABLE "<NAME>"`).
+  3. Inspect source DB read-only (`?mode=ro`); list non-canonical user tables (`name NOT LIKE 'sqlite_%'`) and their row counts.
+  4. In `--dry-run`: print summary and exit 0 without writing.
+  5. Otherwise: check overwrite guard (`--force` required if `--output <dst>` already exists). Copy source DB safely via `sqlite3.Connection.backup()` into a same-directory temporary SQLite file, disable FK enforcement only while dropping non-canonical tables (none of the 47 canonical tables reference them), re-enable `PRAGMA foreign_keys = ON`, verify `PRAGMA foreign_key_check` (0 violations) and `PRAGMA integrity_check` (`ok`), run `VACUUM` + `ANALYZE`, and close.
+  6. Promote atomically:
+     - `--output <dst>`: `os.replace(tmp_path, dst)`.
+     - `--in-place`: back up original `<src>` to `<src>.previous` (via `sqlite3.Connection.backup()` or `shutil.copy2` after closing), then `os.replace(tmp_path, src)`. Clean up `tmp_path` on any failure.
+- **Alternative considered**: *Adding `--canonical-only` to `migrate_to_sqlite.py`*: rejected because it would break or require relaxing `validate_migration_fidelity.py`'s strict table-parity gate and would not help users who already migrated and uninstalled Firebird.
 
-### 3. Secondary index parity via `schema/schema.sql` + automated parity test
-
-- **Choice**: Emit the exact deterministic secondary indexes (`SQLITE_EXTRA_INDEXES` + FK single-column indexes not covered by single-column PKs or composite leftmost prefixes) directly in `schema/schema.sql`, and verify parity in `test_init_db.py` by asserting that `init_db.py`'s output contains every index produced by `build_secondary_index_sqls()` for the runtime tables plus populated `sqlite_stat1` after `ANALYZE`.
-- **Why**: Keeps `init_db.py` completely decoupled from `migrate_to_sqlite.py` at runtime (no cross-module import between bootstrap and migration) while tests catch any index drift automatically.
-
-### 4. Atomic creation and overwrite guard in `init_db.py`
-
-- **Choice**:
-  - CLI interface:
-    - `--db <path>` (default: `TB_DB_PATH` env var if set, else `<repo>/TB6.sqlite`)
-    - `--force` (allow overwriting an existing target file; default is refuse with non-zero exit)
-    - `--owner-first-name`, `--owner-last-name`, `--owner-nickname` (optional; if any owner flag is given, both first and last name must be non-empty after stripping, otherwise exit non-zero before touching disk)
-  - Execution flow:
-    1. Validate arguments and target overwrite guard (`--force`) before creating any files.
-    2. Create a temporary SQLite file in the target's parent directory (same filesystem so `os.replace()` is atomic).
-    3. Execute `schema/schema.sql`, then `schema/seed_reference.sql` inside a transaction with `PRAGMA foreign_keys = ON`.
-    4. If owner flags were supplied, insert `PERSONEN` (`ID = 1`, `PERS_GUID = uuid4()`, `VORNAME`, `NAME`, `SPITZNAME`, `X = 'F'`) and `NUTZER` (`ID = 1`, `PERSON = 1`, `AVATAR = 'F'`).
-    5. Run `PRAGMA foreign_key_check` (fail and clean up temp file on any violation), `ANALYZE`, and close connection.
-    6. Atomically promote via `os.replace(tmp_path, target_path)`. On any error, unlink `tmp_path` so no partial DB is left behind.
-- **Why**: Atomic staging + `os.replace()` prevents partial/corrupted databases on error or interruption and mirrors the safe-promotion pattern used elsewhere in the repository.
-
-### 5. Read-only missing-DB guard and startup preflight in `app.py`
+### 3. Atomic creation, owner seeding, and `--help` across CLIs (`init_db.py`, `clean_db.py`, `app.py`)
 
 - **Choice**:
-  - Add a small helper `database_missing_problem(db_path: Path) -> Optional[str]` mirroring `frontend_build_problem(dist: Path)`: checks `db_path.is_file()` and returns an actionable message naming the missing path and pointing to `py init_db.py` (alongside backup restore and Firebird migration).
-  - In `db()`: check `database_missing_problem(target)` first — if missing, raise `HTTPException(status_code=503, detail=problem)` without opening SQLite. When present, open via URI `f"{target.resolve().as_uri()}?mode=ro"` (`uri=True`) + `PRAGMA query_only = ON`, making it impossible for read requests to create a 0-byte file.
-  - In `ensure_writable_schema()`: update the missing-DB error detail to reference `py init_db.py` as well as restore/migration (instead of telling every user to run `py migrate_to_sqlite.py`).
-  - In `main()`: run `database_missing_problem(get_db_path())` before `uvicorn.run(...)` (for both default and `--api-only` modes); if missing, print the error to `stderr` and return `1`.
-- **Alternative considered**: *Auto-initializing an empty DB on `app.py` startup*: rejected because a typo in `TB_DB_PATH` would silently create a brand-new empty DB and confuse users into thinking their logbook disappeared. Explicit `py init_db.py` is safer and clearer.
+  - `init_db.py`: `--db <path>` (default: `TB_DB_PATH` env var else `<repo>/TB6.sqlite`), `--force`, `--owner-first-name`, `--owner-last-name`, `--owner-nickname`, plus `-h`/`--help` with concise usage examples. Stages into a same-directory temp file, applies `schema/schema.sql` + `schema/seed_reference.sql` (explicit `encoding="utf-8"`), optionally inserts `PERSONEN` (`ID=1`) + `NUTZER` (`ID=1`), verifies `PRAGMA foreign_key_check` (0 violations), runs `ANALYZE`, and atomically promotes with `os.replace()`.
+  - `clean_db.py`: `--db <path>`, `--dry-run` / `--output <dst>` / `--in-place`, `--force`, plus `-h`/`--help` with usage examples.
+  - `app.py`: enrich `argparse` description/epilog in `main()` so `py app.py --help` documents `--api-only`, `TB_DB_PATH`, and startup behavior.
+- **Why**: Consistent, discoverable CLI UX across every entry point using Python stdlib `argparse` (zero new dependencies).
+
+### 4. Read-only missing-DB guard and startup preflight in `app.py`
+
+- **Choice**:
+  - Add `database_missing_problem(db_path: Path) -> Optional[str]` mirroring `frontend_build_problem(dist: Path)`: returns an actionable message naming the missing path and pointing to `py init_db.py` (alongside backup restore and Firebird migration).
+  - In `db()`: check `database_missing_problem(target)` first — raise `HTTPException(status_code=503, detail=problem)` without opening SQLite. When present, open via URI `f"{target.resolve().as_uri()}?mode=ro"` (`uri=True`) + `PRAGMA query_only = ON`, making 0-byte file creation impossible.
+  - In `ensure_writable_schema()`: update missing-DB wording to mention `py init_db.py` alongside restore/migration.
+  - In `main()`: run `database_missing_problem(get_db_path())` before `uvicorn.run(...)` (in both default and `--api-only` modes); if missing, print to `stderr` and return `1`.
+
+### 5. Documentation placement (`README.md`, `SETUP.md`, `DEVELOPMENT.md`, `.github/development-journal.md`)
+
+- **Choice**:
+  - `README.md` & `SETUP.md`: document `py init_db.py`, `py clean_db.py`, `TB_DB_PATH`, and `--help` concisely for end users without pre-empting the full runtime-vs-migration split in #42.
+  - `DEVELOPMENT.md` (new): dedicated developer guide documenting non-destructive testing of fresh/cleaned canonical databases via `TB_DB_PATH` (PowerShell + bash/zsh), backend/frontend test & lint commands, and schema/seed parity verification. Linked from `README.md` and `SETUP.md`.
+  - `.github/development-journal.md`: record the 47-table canonical schema boundary (including verified `WEGE_VERSIONEN` / `KARTEN` / `KOORDINATEN` rationale), standalone `clean_db.py` over modifying `migrate_to_sqlite.py`, and the `TB_DB_PATH` testing convention.
 
 ## Risks / Trade-offs
 
-- **Risk**: Schema drift between `schema/schema.sql` and `migrate_to_sqlite.py` (especially secondary indexes). → **Mitigation**: `test_init_db.py` validates that every runtime table's PK/FK/index structure matches `build_secondary_index_sqls()`, passes `app.inspect_schema_integrity()`, and passes live FastAPI read/write smoke tests.
-- **Risk**: Encoding issues on Windows when loading German umlauts in `schema/seed_reference.sql` (`Sächsische Schweiz`, `Österreich`, `Schrägriss`, etc.). → **Mitigation**: Always read `schema/*.sql` with explicit `encoding="utf-8"` in `init_db.py` and verify non-ASCII seed values in unit tests.
-- **Risk**: Personal/user data accidentally included when extracting `schema/seed_reference.sql` from a migrated `TB6.sqlite`. → **Mitigation**: Explicitly restrict seed extraction to the 31 static lookup tables, filter `TAGS` to built-in rows (`ID < 1000`, filtering `V_TAGTYP` accordingly), and assert in `test_init_db.py` that all personal/catalog tables have 0 rows and no personal names exist.
-- **Risk**: `sqlite3` URI mode (`?mode=ro`) on Windows paths with spaces or special characters (`#`, `?`). → **Mitigation**: `Path.resolve().as_uri()` (already used in `inspect_schema_integrity()` on line 58 of `app.py`) properly percent-encodes spaces and special characters on Windows/macOS/Linux; cover paths with spaces in unit tests.
+- **Risk**: Schema or index drift between `schema/schema.sql` and `migrate_to_sqlite.py`. → **Mitigation**: `test_init_db.py` verifies secondary-index parity against `migrate_to_sqlite.build_secondary_index_sqls()`, `app.inspect_schema_integrity()`, and live FastAPI read/write tests.
+- **Risk**: A user runs `clean_db.py --in-place` and later wants to re-run `validate_migration_fidelity.py` against the cleaned `TB6.sqlite`. → **Mitigation**: `clean_db.py --in-place` always writes `<path>.previous` before replacing, and `README.md`/`clean_db.py --help` note that fidelity validation compares against full uncleaned Firebird migrations (`migrate_to_sqlite.py` runs validation automatically before promotion).
+- **Risk**: Encoding issues on Windows loading German umlauts in `schema/seed_reference.sql`. → **Mitigation**: Explicit `encoding="utf-8"` when reading/writing SQL files and unit tests asserting non-ASCII lookup values.
+- **Risk**: Personal data leaking into `schema/seed_reference.sql`. → **Mitigation**: Only the 27 static lookup tables are seeded, `TAGS` is filtered to built-in rows (`ID < 1000`, filtering `V_TAGTYP` accordingly), and `test_init_db.py` asserts all personal/catalog tables have 0 rows.
+- **Risk**: `sqlite3` URI mode (`?mode=ro`) on Windows paths with spaces or special characters. → **Mitigation**: Use `Path.resolve().as_uri()` (matching `inspect_schema_integrity()`) and cover paths with spaces in unit tests.
