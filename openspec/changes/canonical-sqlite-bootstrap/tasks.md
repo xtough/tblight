@@ -7,7 +7,7 @@
 
 ## 2. Empty-Database Bootstrap CLI (`init_db.py`)
 
-- [ ] 2.1 Implement standalone `init_db.py` (zero Firebird/migration imports) with `--help`, `--db`, `--force`, `--owner-first-name`, `--owner-last-name`, and `--owner-nickname`, writing atomically via a same-directory temp file + `os.replace()`, enforcing `PRAGMA foreign_keys = ON`, verifying `PRAGMA foreign_key_check`, and running `ANALYZE`; verify `py init_db.py --help` exits 0 and `py init_db.py --db <temp>` creates a valid database.
+- [x] 2.1 Implement standalone `init_db.py` (zero Firebird/migration imports) with `--help`, `--db`, `--force`, `--owner-first-name`, `--owner-last-name`, and `--owner-nickname`, writing atomically via a same-directory temp file + `os.replace()`, enforcing `PRAGMA foreign_keys = ON`, verifying `PRAGMA foreign_key_check`, and running `ANALYZE`; verify `py init_db.py --help` exits 0 and `py init_db.py --db <temp>` creates a valid database.
 - [ ] 2.2 Add unit and integration tests for `init_db.py` in `test_init_db.py` covering `--help`, fresh DB creation, exact 47-table canonical set and absence of all 62 non-canonical tables, 27 populated lookup tables (including UTF-8 umlauts), empty personal/catalog tables, secondary-index parity against `migrate_to_sqlite.build_secondary_index_sqls()`, `sqlite_stat1` presence, owner creation + incomplete-owner rejection, overwrite protection vs. `--force`, paths with spaces, and `app.py` read/write interoperability (`GET /api/grade`, `/api/begart`, `/api/begstil`, `/api/gipfeltypen`, `/api/wegetypen`, `/api/owner`, `/api/stats`, `POST /api/gipfel`); verify `py -m pytest test_init_db.py -v` passes.
 
 ## 3. Standalone Canonical Cleanup CLI (`clean_db.py`)
