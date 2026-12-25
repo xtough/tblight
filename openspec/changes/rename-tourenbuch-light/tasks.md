@@ -10,7 +10,7 @@
 
 ## 3. Documentation & Project Context
 
-- [ ] 3.1 Update `README.md` (`#` title and opening description) and review `SETUP.md`, `MIGRATION_FIDELITY.md`, and `openspec/config.yaml` so this application is consistently named **Tourenbuch light** while preserving historical *Tourenbuch VI* attribution for the 2012 Firebird source application and migration scripts; update `CHANGELOG.md` under `[Unreleased]` with a user-facing note for #32.
+- [x] 3.1 Update `README.md` (`#` title and opening description) and review `SETUP.md`, `MIGRATION_FIDELITY.md`, and `openspec/config.yaml` so this application is consistently named **Tourenbuch light** while preserving historical *Tourenbuch VI* attribution for the 2012 Firebird source application and migration scripts; update `CHANGELOG.md` under `[Unreleased]` with a user-facing note for #32.
 
 ## 4. End-to-End Verification
 

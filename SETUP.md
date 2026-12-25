@@ -1,6 +1,6 @@
 # Platform-Independent Setup
 
-This project supports development and migration workflows on:
+**Tourenbuch light** supports development and migration workflows on:
 
 - Windows (PowerShell 5.1+ or PowerShell 7+)
 - macOS (bash/zsh)

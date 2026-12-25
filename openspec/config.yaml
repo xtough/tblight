@@ -1,8 +1,9 @@
 schema: spec-driven
 
 context: |
-  Project: Unofficial reverse-engineering of Tourenbuch VI (2012), a German rock climbing
-  logbook application by Iven Eissner (http://www.gipfelbuch.de/tourenbuch/).
+  Project: Tourenbuch light — an unofficial reverse-engineering and lightweight web successor
+  to Tourenbuch VI (2012), a German rock climbing logbook application by Iven Eissner
+  (http://www.gipfelbuch.de/tourenbuch/).
   Goal: SQLite-backed web application (read and write) migrated from the original Firebird
   database, enabling users to sunset Tourenbuch VI and maintain their climbing logbook
   directly in SQLite.
