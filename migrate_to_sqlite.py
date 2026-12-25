@@ -389,6 +389,75 @@ def build_create_table_sql(
     return f'CREATE TABLE "{table}" ({", ".join(defs)})'
 
 
+SQLITE_EXTRA_INDEXES = (
+    ("WEGE", ("GRDX",)),
+    ("BEGEHUNGEN", ("DATUM",)),
+    ("SEILSCHAFT", ("PERSON_ID", "VERSUCH", "BEGEHUNG_ID")),
+    ("VC", ("WEG_ID", "C")),
+    ("VS", ("WEG_ID", "S")),
+    ("VA", ("WEG_ID", "A")),
+    ("VN", ("WEG_ID", "N")),
+)
+
+
+def build_secondary_index_sqls(
+    tables_columns,
+    pks_by_table=None,
+    fks_by_table=None,
+    extra_indexes=SQLITE_EXTRA_INDEXES,
+):
+    """Build deterministic CREATE INDEX DDL for query-path/covering and FK columns.
+
+    Declarative extra indexes are emitted first (when their table and all columns exist),
+    followed by single-column indexes for every migrated foreign key whose column is not
+    already covered by a single-column primary key or the leftmost column of an emitted index.
+    """
+    pks_by_table = pks_by_table or {}
+    fks_by_table = fks_by_table or {}
+    col_sets = {table: set(cols) for table, cols in tables_columns.items()}
+
+    extra_by_table = {}
+    for table, cols in extra_indexes:
+        cols_tuple = tuple(cols)
+        if not cols_tuple:
+            continue
+        extra_by_table.setdefault(table, []).append(cols_tuple)
+
+    sqls = []
+    for table in sorted(col_sets):
+        valid_cols = col_sets[table]
+        pk_cols = list(pks_by_table.get(table) or ())
+        single_pk_col = pk_cols[0] if len(pk_cols) == 1 else None
+
+        emitted_tuples = set()
+        covered_leading_cols = set()
+        if single_pk_col:
+            covered_leading_cols.add(single_pk_col)
+
+        for cols in extra_by_table.get(table, ()):
+            if not all(c in valid_cols for c in cols):
+                continue
+            if cols in emitted_tuples:
+                continue
+            emitted_tuples.add(cols)
+            covered_leading_cols.add(cols[0])
+            idx_name = f"idx_{table}_{'_'.join(cols)}"
+            quoted_cols = ', '.join(f'"{c}"' for c in cols)
+            sqls.append(f'CREATE INDEX "{idx_name}" ON "{table}" ({quoted_cols})')
+
+        fk_cols = sorted({col for col, _ref_t, _ref_c in fks_by_table.get(table, ())})
+        for col in fk_cols:
+            if col not in valid_cols or col in covered_leading_cols:
+                continue
+            cols = (col,)
+            emitted_tuples.add(cols)
+            covered_leading_cols.add(col)
+            idx_name = f"idx_{table}_{col}"
+            sqls.append(f'CREATE INDEX "{idx_name}" ON "{table}" ("{col}")')
+
+    return sqls
+
+
 def verify_sqlite_foreign_keys(con):
     """Enable SQLite FK checking and run PRAGMA foreign_key_check; return list of violations."""
     con.execute("PRAGMA foreign_keys=ON")

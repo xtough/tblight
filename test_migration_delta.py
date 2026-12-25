@@ -52,6 +52,65 @@ def test_build_create_table_sql_composite_pk_and_text_pk():
     assert 'PRIMARY KEY ("ZIEL")' in text_pk
 
 
+def test_build_secondary_index_sqls_auto_fk_covering_dedup_and_pk_skip():
+    tables_columns = {
+        "REGIONEN": ["ID", "LAND_ID"],
+        "GIPFEL": ["ID", "GEBIET_ID", "GRUPPE_ID"],
+        "WEGE": ["ID", "GIPFEL_ID", "GRDX", "VAR_ZU"],
+        "BEGEHUNGEN": ["ID", "WEG_ID", "DATUM"],
+        "SEILSCHAFT": ["ID", "BEGEHUNG_ID", "PERSON_ID", "VERSUCH"],
+        "VC": ["ID", "WEG_ID", "C"],
+        "SELF_PK_FK": ["ID", "NAME"],
+    }
+    pks = {t: ["ID"] for t in tables_columns}
+    fks = {
+        "REGIONEN": [("LAND_ID", "LAND", "ID")],
+        "GIPFEL": [("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID")],
+        "WEGE": [("GIPFEL_ID", "GIPFEL", "ID"), ("VAR_ZU", "WEGE", "ID")],
+        "BEGEHUNGEN": [("WEG_ID", "WEGE", "ID")],
+        "SEILSCHAFT": [("BEGEHUNG_ID", "BEGEHUNGEN", "ID"), ("PERSON_ID", "PERSONEN", "ID")],
+        "VC": [("WEG_ID", "WEGE", "ID"), ("C", "C", "ID")],
+        "SELF_PK_FK": [("ID", "REGIONEN", "ID")],
+    }
+
+    sqls = m.build_secondary_index_sqls(tables_columns, pks_by_table=pks, fks_by_table=fks)
+
+    # Extra query-path & covering indexes are present
+    assert 'CREATE INDEX "idx_WEGE_GRDX" ON "WEGE" ("GRDX")' in sqls
+    assert 'CREATE INDEX "idx_BEGEHUNGEN_DATUM" ON "BEGEHUNGEN" ("DATUM")' in sqls
+    assert 'CREATE INDEX "idx_SEILSCHAFT_PERSON_ID_VERSUCH_BEGEHUNG_ID" ON "SEILSCHAFT" ("PERSON_ID", "VERSUCH", "BEGEHUNG_ID")' in sqls
+    assert 'CREATE INDEX "idx_VC_WEG_ID_C" ON "VC" ("WEG_ID", "C")' in sqls
+
+    # Automatic FK indexes are emitted for non-covered FKs
+    assert 'CREATE INDEX "idx_REGIONEN_LAND_ID" ON "REGIONEN" ("LAND_ID")' in sqls
+    assert 'CREATE INDEX "idx_GIPFEL_GEBIET_ID" ON "GIPFEL" ("GEBIET_ID")' in sqls
+    assert 'CREATE INDEX "idx_GIPFEL_GRUPPE_ID" ON "GIPFEL" ("GRUPPE_ID")' in sqls
+    assert 'CREATE INDEX "idx_WEGE_GIPFEL_ID" ON "WEGE" ("GIPFEL_ID")' in sqls
+    assert 'CREATE INDEX "idx_WEGE_VAR_ZU" ON "WEGE" ("VAR_ZU")' in sqls
+    assert 'CREATE INDEX "idx_BEGEHUNGEN_WEG_ID" ON "BEGEHUNGEN" ("WEG_ID")' in sqls
+    assert 'CREATE INDEX "idx_SEILSCHAFT_BEGEHUNG_ID" ON "SEILSCHAFT" ("BEGEHUNG_ID")' in sqls
+    assert 'CREATE INDEX "idx_VC_C" ON "VC" ("C")' in sqls
+
+    # FKs already covered by a covering index leftmost prefix are NOT duplicated
+    assert 'CREATE INDEX "idx_SEILSCHAFT_PERSON_ID" ON "SEILSCHAFT" ("PERSON_ID")' not in sqls
+    assert 'CREATE INDEX "idx_VC_WEG_ID" ON "VC" ("WEG_ID")' not in sqls
+
+    # Single-column PK FK is skipped
+    assert 'CREATE INDEX "idx_SELF_PK_FK_ID" ON "SELF_PK_FK" ("ID")' not in sqls
+
+    # Missing optional tables (VS, VA, VN) are skipped cleanly without error
+    assert not any('"VS"' in s or '"VA"' in s or '"VN"' in s for s in sqls)
+
+
+def test_build_secondary_index_sqls_skips_missing_column():
+    sqls = m.build_secondary_index_sqls(
+        {"WEGE": ["ID", "GIPFEL_ID"]},
+        pks_by_table={"WEGE": ["ID"]},
+        fks_by_table={"WEGE": [("GIPFEL_ID", "GIPFEL", "ID")]},
+    )
+    assert sqls == ['CREATE INDEX "idx_WEGE_GIPFEL_ID" ON "WEGE" ("GIPFEL_ID")']
+
+
 def test_verify_sqlite_foreign_keys_valid_and_orphan(tmp_path):
     db_path = tmp_path / "fk_test.sqlite"
     con = sqlite3.connect(db_path)
