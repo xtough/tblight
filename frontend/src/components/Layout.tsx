@@ -59,7 +59,7 @@ export function Layout() {
     <>
       <header className={styles.header}>
         <h1 className={styles.brand}>
-          Tourenbuch 6 <span>{t('app.subtitle')}</span>
+          Tourenbuch light <span>{t('app.subtitle')}</span>
         </h1>
         <NavTabs />
         <LanguageSwitch />

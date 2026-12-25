@@ -2,7 +2,7 @@
 
 ## 1. Frontend Branding
 
-- [ ] 1.1 Update `<title>` in `frontend/index.html` and the header brand heading in `frontend/src/components/Layout.tsx` from `Tourenbuch 6` to `Tourenbuch light`, and update `frontend/src/components/Layout.test.tsx` to verify the header displays `Tourenbuch light Klettertagebuch` in German and `Tourenbuch light Climbing logbook` in English; verify with `cd frontend && npm run typecheck && npm run lint && npm run test && npm run build`.
+- [x] 1.1 Update `<title>` in `frontend/index.html` and the header brand heading in `frontend/src/components/Layout.tsx` from `Tourenbuch 6` to `Tourenbuch light`, and update `frontend/src/components/Layout.test.tsx` to verify the header displays `Tourenbuch light Klettertagebuch` in German and `Tourenbuch light Climbing logbook` in English; verify with `cd frontend && npm run typecheck && npm run lint && npm run test && npm run build`.
 
 ## 2. Backend Metadata
 
