@@ -1,5 +1,5 @@
 """
-Tourenbuch 6 — Web Frontend Backend
+Tourenbuch light — Web Frontend Backend
 FastAPI + SQLite (read & write)
 """
 
@@ -108,7 +108,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Tourenbuch 6", lifespan=lifespan)
+app = FastAPI(title="Tourenbuch light", lifespan=lifespan)
 
 
 @contextmanager
@@ -1678,7 +1678,7 @@ def frontend(full_path: str):
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Tourenbuch 6 backend (API + web UI)")
+    parser = argparse.ArgumentParser(description="Tourenbuch light backend (API + web UI)")
     parser.add_argument(
         "--api-only",
         action="store_true",

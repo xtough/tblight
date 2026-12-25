@@ -1255,3 +1255,9 @@ def test_hierarchy_detail_endpoints_and_ancestors(client):
     for url in ("/api/laender/99999", "/api/regionen/99999", "/api/gebiete/99999", "/api/gipfelgruppen/99999"):
         r = client.get(url)
         assert r.status_code == 200 and r.json() == {}, url
+
+
+def test_openapi_title_is_tourenbuch_light(client):
+    r = client.get("/openapi.json")
+    assert r.status_code == 200
+    assert r.json()["info"]["title"] == "Tourenbuch light"

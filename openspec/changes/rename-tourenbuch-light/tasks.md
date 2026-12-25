@@ -6,7 +6,7 @@
 
 ## 2. Backend Metadata
 
-- [ ] 2.1 Update the module docstring, `FastAPI(title="Tourenbuch light", ...)`, and `argparse` description in `app.py`, and add a test in `test_app_api.py` asserting `GET /openapi.json` returns `info.title == "Tourenbuch light"`; verify with `py -m pytest -v`.
+- [x] 2.1 Update the module docstring, `FastAPI(title="Tourenbuch light", ...)`, and `argparse` description in `app.py`, and add a test in `test_app_api.py` asserting `GET /openapi.json` returns `info.title == "Tourenbuch light"`; verify with `py -m pytest -v`.
 
 ## 3. Documentation & Project Context
 
