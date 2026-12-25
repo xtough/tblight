@@ -1,8 +1,26 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './DetailPanel.module.css'
+
+const WIDE_MEDIA_QUERY = '(min-width: 960px)'
+
+function subscribeWideViewport(onChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
+  const mql = window.matchMedia(WIDE_MEDIA_QUERY)
+  mql.addEventListener('change', onChange)
+  return () => mql.removeEventListener('change', onChange)
+}
+
+function getWideViewportSnapshot(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
+  return window.matchMedia(WIDE_MEDIA_QUERY).matches
+}
+
+export function useIsWideViewport(): boolean {
+  return useSyncExternalStore(subscribeWideViewport, getWideViewportSnapshot, () => true)
+}
 
 declare module '@tanstack/history' {
   interface HistoryState {
@@ -44,16 +62,39 @@ export function usePanelParam(key: string) {
   return { id, open, close }
 }
 
+export type DetailPanelMode = 'modal' | 'inline' | 'responsive'
+
 interface DetailPanelProps {
   isOpen: boolean
   onClose: () => void
   title: ReactNode
   subtitle?: ReactNode
+  mode?: DetailPanelMode
   children: ReactNode
 }
 
-export function DetailPanel({ isOpen, onClose, title, subtitle, children }: DetailPanelProps) {
+export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', children }: DetailPanelProps) {
   const { t } = useI18n()
+  const isWide = useIsWideViewport()
+  const renderInline = mode === 'inline' || (mode === 'responsive' && isWide)
+
+  if (!isOpen) return null
+
+  if (renderInline) {
+    return (
+      <aside className={styles.inlinePanel} aria-label={typeof title === 'string' ? title : undefined}>
+        <div className={styles.dialog}>
+          <Button className={styles.close} onPress={onClose} aria-label={t('panel.close')}>
+            ✕
+          </Button>
+          <h2 className={styles.title}>{title}</h2>
+          {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
+          {children}
+        </div>
+      </aside>
+    )
+  }
+
   return (
     <ModalOverlay
       className={styles.overlay}

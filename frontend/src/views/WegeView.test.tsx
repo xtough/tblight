@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
@@ -10,9 +10,15 @@ afterEach(() => {
 
 function api(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
+    '/owner': fx.owner,
     '/laender': fx.laender,
+    '/laender/34': fx.landDetail,
     '/regionen': fx.regionen,
+    '/regionen/1': fx.regionDetail,
     '/gebiete': fx.gebiete,
+    '/gebiete/12': fx.gebietDetail,
+    '/gipfelgruppen/40': fx.gruppeDetail,
+    '/gipfel/88': fx.gipfelDetail,
     '/grade_lookup': fx.grades,
     '/wege': (url: URL) => {
       const pageNo = Number(url.searchParams.get('page') ?? 1)
@@ -39,8 +45,13 @@ async function choose(user: ReturnType<typeof userEvent.setup>, field: RegExp, o
   await user.click(await screen.findByRole('option', { name: option }))
 }
 
+async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTMLElement, label: string) {
+  const row = within(tree).getByText(label).closest('[role="row"]') as HTMLElement
+  await user.click(within(row).getByRole('button'))
+}
+
 describe('Wege view', () => {
-  it('lazily expands Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Wege and opens route detail', async () => {
+  it('lazily expands via chevrons and selects any level into the inline master-detail pane', async () => {
     const spy = api()
     const user = userEvent.setup()
     const { history } = renderApp('/wege')
@@ -49,37 +60,48 @@ describe('Wege view', () => {
     expect(within(tree).getByText('Deutschland')).toBeInTheDocument()
     expect(within(tree).queryByText('Sächsische Schweiz')).toBeNull()
 
+    // Clicking a branch row selects it into the right detail pane without blocking the tree
     await user.click(within(tree).getByText('Deutschland'))
+    const landPane = await screen.findByRole('complementary', { name: 'Deutschland' })
+    expect(landPane).toHaveTextContent('4.400')
+    expect(currentUrl(history)).toBe('/wege?sel=land%3A34')
+
+    // Expanding via chevron keeps selection and lazily loads child levels
+    await expandTreeRow(user, tree, 'Deutschland')
     await within(tree).findByText('Sächsische Schweiz')
 
-    await user.click(within(tree).getByText('Sächsische Schweiz'))
+    await expandTreeRow(user, tree, 'Sächsische Schweiz')
     await within(tree).findByText('Schrammsteine')
 
-    await user.click(within(tree).getByText('Schrammsteine'))
-    // Area shows both its Gipfelgruppe and its ungrouped summit directly underneath
+    await expandTreeRow(user, tree, 'Schrammsteine')
     await within(tree).findByText('Gruppe am Falkenstein')
     expect(within(tree).getByText('Schrammtorwächter')).toBeInTheDocument()
 
-    // Expand the Gipfelgruppe -> Falkenstein -> Turnerweg
+    // Select a Gipfelgruppe into the detail pane
     await user.click(within(tree).getByText('Gruppe am Falkenstein'))
+    const grpPane = await screen.findByRole('complementary', { name: 'Gruppe am Falkenstein' })
+    expect(grpPane).toHaveTextContent('Markante Gruppe')
+    expect(currentUrl(history)).toBe('/wege?sel=gruppe%3A40')
+
+    // Expand Gipfelgruppe -> Falkenstein -> Turnerweg
+    await expandTreeRow(user, tree, 'Gruppe am Falkenstein')
     await within(tree).findByText('Falkenstein')
-    await user.click(within(tree).getByText('Falkenstein'))
+    await expandTreeRow(user, tree, 'Falkenstein')
     await within(tree).findByText('Turnerweg')
     expect(within(tree).getByText('★★★')).toBeInTheDocument()
 
     // Expand ungrouped summit -> Alter Weg & Westkante with distinct quality symbols
-    await user.click(within(tree).getByText('Schrammtorwächter'))
+    await expandTreeRow(user, tree, 'Schrammtorwächter')
     await within(tree).findByText('Alter Weg')
     expect(within(tree).getByText('★★')).toBeInTheDocument()
     expect(within(tree).getByText('~')).toBeInTheDocument()
 
-    // Clicking a route opens its detail panel
+    // Clicking a route selects it into the inline detail pane
     await user.click(within(tree).getByText('Alter Weg'))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Durch den Kamin zum Gipfel.')
-    expect(currentUrl(history)).toBe('/wege?weg=7')
+    const wegPane = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await within(wegPane).findByText('Durch den Kamin zum Gipfel.')
+    expect(currentUrl(history)).toBe('/wege?sel=weg%3A7')
 
-    // Confirmed lazy queries happened one level at a time
     expect(treeRequests(spy).map((u) => u.searchParams.get('level'))).toContain('gebiet_children')
     expect(treeRequests(spy).map((u) => u.searchParams.get('level'))).toContain('gruppe_gipfel')
   })
@@ -88,9 +110,82 @@ describe('Wege view', () => {
     api()
     renderApp('/wege?gebiet=12')
     const tree = await screen.findByRole('treegrid', { name: 'Wege nach Hierarchie' })
-    // Ancestors Deutschland -> Sächsische Schweiz -> Schrammsteine auto-expand to show area children
     await within(tree).findByText('Gruppe am Falkenstein')
     expect(within(tree).getByText('Schrammtorwächter')).toBeInTheDocument()
+  })
+
+  it('auto-expands selected node ancestors, renders interactive breadcrumb, and supports Back history', async () => {
+    api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?sel=weg%3A7')
+
+    const aside = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await within(aside).findByText('Durch den Kamin zum Gipfel.')
+
+    // Ancestors of Weg 7 auto-expanded in the tree
+    const tree = await screen.findByRole('treegrid', { name: 'Wege nach Hierarchie' })
+    await within(tree).findByText('Alter Weg')
+
+    // Breadcrumb reflects the full path (omitting Gipfelgruppe for ungrouped summit)
+    const nav = screen.getByRole('navigation', { name: 'Hierarchiepfad' })
+    expect(nav).toHaveTextContent('Alle›Deutschland›Sächsische Schweiz›Schrammsteine›Schrammtorwächter›Alter Weg')
+
+    // Clicking an ancestor breadcrumb segment switches selection up to Gebiet
+    await user.click(within(nav).getByRole('button', { name: 'Schrammsteine' }))
+    await screen.findByRole('complementary', { name: 'Schrammsteine' })
+    expect(currentUrl(history)).toBe('/wege?sel=gebiet%3A12')
+
+    // Clicking a child summit inside Gebiet detail drills down, then clicking a route drills down again
+    await user.click(within(screen.getByRole('complementary', { name: 'Schrammsteine' })).getByText('Schrammtorwächter'))
+    const gipfelPane = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    expect(currentUrl(history)).toBe('/wege?sel=gipfel%3A88')
+
+    await user.click(within(gipfelPane).getByText('Alter Weg'))
+    await screen.findByRole('complementary', { name: 'Alter Weg' })
+    expect(currentUrl(history)).toBe('/wege?sel=weg%3A7')
+
+    // Browser Back returns to Gipfel
+    act(() => history.back())
+    await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    expect(currentUrl(history)).toBe('/wege?sel=gipfel%3A88')
+
+    // Clicking root breadcrumb clears geographic scope and selection
+    await user.click(within(nav).getByRole('button', { name: 'Alle' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/wege'))
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('filters by Only my ascents in both tree and list views and hides the toggle without an owner', async () => {
+    const spy = api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege')
+
+    await screen.findByRole('treegrid', { name: 'Wege nach Hierarchie' })
+    const toggle = await screen.findByRole('checkbox', { name: 'Nur meine Begehungen' })
+    expect(toggle).not.toBeChecked()
+
+    await user.click(toggle)
+    await waitFor(() => expect(currentUrl(history)).toBe('/wege?mine=1'))
+    await waitFor(() => {
+      const lastTree = treeRequests(spy).at(-1)!
+      expect(lastTree.searchParams.get('only_mine')).toBe('true')
+    })
+
+    // Switching to list preserves mine=1 and passes only_mine=true to /api/wege
+    const viewSwitch = screen.getByRole('radiogroup', { name: 'Ansicht' })
+    await user.click(within(viewSwitch).getByRole('radio', { name: 'Liste' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/wege?mine=1&view=list'))
+    await waitFor(() => {
+      const lastWege = wegeRequests(spy).at(-1)!
+      expect(lastWege.searchParams.get('only_mine')).toBe('true')
+    })
+  })
+
+  it('hides Only my ascents toggle when no logbook owner is configured', async () => {
+    api({ '/owner': { owner: null } })
+    renderApp('/wege')
+    await screen.findByRole('treegrid', { name: 'Wege nach Hierarchie' })
+    expect(screen.queryByRole('checkbox', { name: 'Nur meine Begehungen' })).toBeNull()
   })
 
   it('toggles between Tree and List while preserving filters and URL', async () => {
@@ -138,14 +233,12 @@ describe('Wege view', () => {
     const { history } = renderApp('/wege?view=list')
     await screen.findByRole('table', { name: 'Wege' })
 
-    // Selecting Deutschland scopes Region options (Adersbach is excluded)
     await choose(user, /Land$/, 'Deutschland')
     await user.click(screen.getByRole('button', { name: /Region$/ }))
     expect(await screen.findByRole('option', { name: 'Sächsische Schweiz' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Adersbach' })).toBeNull()
     await user.click(screen.getByRole('option', { name: 'Sächsische Schweiz' }))
 
-    // Selecting Sächsische Schweiz scopes Gebiet options (Dahner Felsenland is excluded)
     await user.click(screen.getByRole('button', { name: /Gebiet$/ }))
     expect(await screen.findByRole('option', { name: 'Schrammsteine' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Dahner Felsenland' })).toBeNull()
@@ -239,37 +332,37 @@ describe('Wege view', () => {
     const user = userEvent.setup()
     const { history } = renderApp('/wege?view=list')
     await user.click(await screen.findByText('Alter Weg'))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Durch den Kamin zum Gipfel.')
-    expect(currentUrl(history)).toBe('/wege?view=list&weg=7')
-    expect(dialog).toHaveTextContent('Schrammtorwächter · Schrammsteine · Sächsische Schweiz')
-    expect(dialog).toHaveTextContent('Ohne Unterstützung (o.U.)')
-    expect(dialog).toHaveTextContent('V')
-    expect(dialog).not.toHaveTextContent('Onsight')
-    expect(dialog).toHaveTextContent('Rotpunkt')
-    expect(dialog).toHaveTextContent('Originalgrad')
-    expect(dialog).toHaveTextContent('5+ (UIAA)')
-    expect(dialog).toHaveTextContent('Qualität')
-    expect(dialog).toHaveTextContent('★★ sehr gut')
-    for (const tag of ['Kamin', 'Ring', 'Ausdauer', 'senkrecht']) expect(within(dialog).getByText(tag)).toHaveClass('tag')
-    expect(dialog).toHaveTextContent('Crux')
-    expect(dialog).toHaveTextContent('Ausstieg')
-    expect(dialog).not.toHaveTextContent('Tipp')
-    expect(dialog).toHaveTextContent('Begehungen (2)')
-    expect(dialog).toHaveTextContent('2024-05-17')
-    expect(dialog).toHaveTextContent('Erika Berg, Max Muster')
+    const pane = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await within(pane).findByText('Durch den Kamin zum Gipfel.')
+    expect(currentUrl(history)).toBe('/wege?view=list&sel=weg%3A7')
+    expect(pane).toHaveTextContent('Schrammtorwächter · Schrammsteine · Sächsische Schweiz')
+    expect(pane).toHaveTextContent('Ohne Unterstützung (o.U.)')
+    expect(pane).toHaveTextContent('V')
+    expect(pane).not.toHaveTextContent('Onsight')
+    expect(pane).toHaveTextContent('Rotpunkt')
+    expect(pane).toHaveTextContent('Originalgrad')
+    expect(pane).toHaveTextContent('5+ (UIAA)')
+    expect(pane).toHaveTextContent('Qualität')
+    expect(pane).toHaveTextContent('★★ sehr gut')
+    for (const tag of ['Kamin', 'Ring', 'Ausdauer', 'senkrecht']) expect(within(pane).getByText(tag)).toHaveClass('tag')
+    expect(pane).toHaveTextContent('Crux')
+    expect(pane).toHaveTextContent('Ausstieg')
+    expect(pane).not.toHaveTextContent('Tipp')
+    expect(pane).toHaveTextContent('Begehungen (2)')
+    expect(pane).toHaveTextContent('2024-05-17')
+    expect(pane).toHaveTextContent('Erika Berg, Max Muster')
   })
 
-  it('Route detail omits empty scale suffix when GRDO has no SKALA name', async () => {
+  it('supports legacy ?weg=7 deep links and omits empty scale suffix when GRDO has no SKALA name', async () => {
     api({
       '/wege/7': { ...fx.wegDetail, GRDO: '6-', SKALA: null, SKALA_AKZ: null, GRAD_OU_TEXT: null, GRDXOU: null },
     })
     renderApp('/wege?weg=7')
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Originalgrad')
-    expect(dialog).toHaveTextContent('6-')
-    expect(dialog).not.toHaveTextContent('()')
-    expect(dialog).not.toHaveTextContent('Ohne Unterstützung (o.U.)')
+    const pane = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await within(pane).findByText('Originalgrad')
+    expect(pane).toHaveTextContent('6-')
+    expect(pane).not.toHaveTextContent('()')
+    expect(pane).not.toHaveTextContent('Ohne Unterstützung (o.U.)')
   })
 
   it('marks foreign ascents in route detail and keeps them openable', async () => {
@@ -317,12 +410,13 @@ describe('Wege view', () => {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Route or summit name…')
+    expect(screen.getByRole('checkbox', { name: 'Only my ascents' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'View' })).toBeInTheDocument()
 
     await user.click(row)
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Durch den Kamin zum Gipfel.')
+    const pane = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await within(pane).findByText('Durch den Kamin zum Gipfel.')
     for (const text of [
       'Rating',
       'Without support (o.U.)',
@@ -336,12 +430,12 @@ describe('Wege view', () => {
       'Crux',
       'Ascents (2)',
     ]) {
-      expect(dialog).toHaveTextContent(text)
+      expect(pane).toHaveTextContent(text)
     }
-    expect(dialog).not.toHaveTextContent('Onsight')
-    const ascents = within(dialog).getByRole('table', { name: 'Ascents of the route' })
+    expect(pane).not.toHaveTextContent('Onsight')
+    const ascents = within(pane).getByRole('table', { name: 'Ascents of the route' })
     expect(within(ascents).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Date', 'Partners', 'Style'])
-    expect(within(dialog).getByText('Ausdauer')).toHaveClass('tag')
+    expect(within(pane).getByText('Ausdauer')).toHaveClass('tag')
   })
 
   it('marks foreign ascents in English', async () => {

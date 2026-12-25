@@ -12,15 +12,33 @@ async function load(url: string) {
 const validatedSearch = (router: Awaited<ReturnType<typeof load>>) => router.state.matches.at(-1)?.search
 
 describe('route tree', () => {
-  it('redirects / to /gebiete', async () => {
+  it('redirects / to /wege', async () => {
     const router = await load('/')
-    expect(router.state.location.pathname).toBe('/gebiete')
+    expect(router.state.location.pathname).toBe('/wege')
   })
 
-  it('parses and re-serializes typed search params (round trip)', async () => {
-    const router = await load('/wege?gebiet=12&grdmin=3&grdmax=9&q=Alter%20Weg&page=3&weg=7')
+  it('redirects legacy /gebiete and /gebiete/:id routes to /wege', async () => {
+    const overview = await load('/gebiete?region=4&q=Schramm')
+    expect(overview.state.location.pathname).toBe('/wege')
+    expect(validatedSearch(overview)).toEqual({ region: 4, q: 'Schramm' })
+
+    const area = await load('/gebiete/12')
+    expect(area.state.location.pathname).toBe('/wege')
+    expect(validatedSearch(area)).toEqual({ gebiet: 12, sel: 'gebiet:12' })
+
+    const summit = await load('/gebiete/12?gipfel=88')
+    expect(summit.state.location.pathname).toBe('/wege')
+    expect(validatedSearch(summit)).toEqual({ gebiet: 12, sel: 'gipfel:88' })
+
+    const route = await load('/gebiete/12?weg=7')
+    expect(route.state.location.pathname).toBe('/wege')
+    expect(validatedSearch(route)).toEqual({ gebiet: 12, sel: 'weg:7' })
+  })
+
+  it('parses and re-serializes typed search params (round trip, normalizing legacy weg)', async () => {
+    const router = await load('/wege?gebiet=12&grdmin=3&grdmax=9&q=Alter%20Weg&mine=1&page=3&weg=7')
     const search = validatedSearch(router) ?? {}
-    expect(search).toEqual({ gebiet: 12, grdmin: 3, grdmax: 9, q: 'Alter Weg', page: 3, weg: 7 })
+    expect(search).toEqual({ gebiet: 12, grdmin: 3, grdmax: 9, q: 'Alter Weg', mine: 1, page: 3, sel: 'weg:7' })
     const rebuilt = router.buildLocation({ to: '/wege', search })
     const again = await load(rebuilt.href)
     expect(validatedSearch(again)).toEqual(search)
@@ -35,12 +53,5 @@ describe('route tree', () => {
     const router = await load('/wege?page=1')
     expect(validatedSearch(router)).toEqual({})
     expect(router.buildLocation({ to: '/wege', search: {} }).href).toBe('/wege')
-  })
-
-  it('parses the area id path param', async () => {
-    const router = await load('/gebiete/12?gipfel=88')
-    const match = router.state.matches.at(-1)
-    expect(match?.params).toEqual({ gebietId: 12 })
-    expect(validatedSearch(router)).toEqual({ gipfel: 88 })
   })
 })

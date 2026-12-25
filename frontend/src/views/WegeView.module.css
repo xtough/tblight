@@ -27,7 +27,60 @@
   color: var(--text);
 }
 
+.mineToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  user-select: none;
+}
+
+.mineToggle[data-selected] {
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+
+.mineBox {
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  color: var(--bg);
+}
+
+.mineToggle[data-selected] .mineBox {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 .quality {
   color: var(--accent2);
   white-space: nowrap;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.master {
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .workspaceSplit {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+  }
 }

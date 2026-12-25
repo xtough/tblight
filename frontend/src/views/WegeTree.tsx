@@ -1,6 +1,6 @@
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Button, Tree, TreeItem, TreeItemContent, type Key } from 'react-aria-components'
+import { Button, Tree, TreeItem, TreeItemContent, type Key, type Selection } from 'react-aria-components'
 import { queries } from '../api/queries.ts'
 import type {
   WegeFilterParams,
@@ -12,6 +12,7 @@ import type {
 import { Grade, TagList } from '../components/Badges.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
+import { formatNodeKey, parseNodeKey, type HierarchyNodeKey } from '../domain/search.ts'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './WegeTree.module.css'
 
@@ -28,14 +29,12 @@ const CHILD_LEVEL_FOR_PREFIX: Record<string, ChildQuerySpec['level']> = {
   gipfel: 'wege',
 }
 
-function parseNodeKey(key: string): ChildQuerySpec | null {
-  const sep = key.indexOf(':')
-  if (sep < 0) return null
-  const prefix = key.slice(0, sep)
-  const level = CHILD_LEVEL_FOR_PREFIX[prefix]
-  const id = Number(key.slice(sep + 1))
-  if (!level || !Number.isInteger(id)) return null
-  return { level, parent_id: id }
+function toChildQuerySpec(key: string): ChildQuerySpec | null {
+  const parsed = parseNodeKey(key)
+  if (!parsed) return null
+  const level = CHILD_LEVEL_FOR_PREFIX[parsed.level]
+  if (!level) return null
+  return { level, parent_id: parsed.id }
 }
 
 type ResultMap = Map<string, UseQueryResult<WegeTreeResponse>>
@@ -78,17 +77,12 @@ function renderBranchState(
   return null
 }
 
-function renderWegItem(weg: WegeTreeWegItem, onOpenWeg: (id: number) => void, t: I18n['t']): ReactNode {
+function renderWegItem(weg: WegeTreeWegItem, t: I18n['t']): ReactNode {
   const name = orDash(weg.WEG)
   const qLabel = qualityLabel(weg.QW, t)
+  const key = formatNodeKey('weg', weg.ID)
   return (
-    <TreeItem
-      key={`weg:${weg.ID}`}
-      id={`weg:${weg.ID}`}
-      textValue={name}
-      onAction={() => onOpenWeg(weg.ID)}
-      className={styles.item}
-    >
+    <TreeItem key={key} id={key} textValue={name} className={styles.item}>
       <TreeItemContent>
         <div className={`${styles.row} ${styles.wegRow}`}>
           <span className={styles.wegName}>{name}</span>
@@ -116,10 +110,9 @@ function renderGipfelItem(
   expandedKeys: Set<Key>,
   results: ResultMap,
   toggleKey: (key: string) => void,
-  onOpenWeg: (id: number) => void,
   i18n: I18n,
 ): ReactNode {
-  const nodeKey = `gipfel:${gipfel.ID}`
+  const nodeKey = formatNodeKey('gipfel', gipfel.ID)
   const isExpanded = expandedKeys.has(nodeKey)
   const result = isExpanded ? results.get(nodeKey) : undefined
   const stateNode = isExpanded ? renderBranchState(nodeKey, result, i18n.t) : null
@@ -145,30 +138,39 @@ function renderGipfelItem(
         </div>
       </TreeItemContent>
       {stateNode}
-      {isExpanded && !stateNode ? wege.map((w) => renderWegItem(w, onOpenWeg, i18n.t)) : null}
+      {isExpanded && !stateNode ? wege.map((w) => renderWegItem(w, i18n.t)) : null}
     </TreeItem>
   )
 }
 
 export function WegeTree({
   filters,
-  initialExpandedKeys,
-  onOpenWeg,
+  autoExpandedKeys,
+  selectedKey,
+  onSelectNode,
 }: {
   filters: WegeFilterParams
-  initialExpandedKeys: string[]
-  onOpenWeg: (id: number) => void
+  autoExpandedKeys: HierarchyNodeKey[]
+  selectedKey: HierarchyNodeKey | undefined
+  onSelectNode: (key: HierarchyNodeKey) => void
 }) {
   const i18n = useI18n()
-  const [userExpanded, setUserExpanded] = useState<Set<Key> | null>(null)
-  const expandedKeys: Set<Key> = userExpanded ?? new Set<Key>(initialExpandedKeys)
+  const [userOverrides, setUserOverrides] = useState<Map<string, boolean>>(() => new Map())
+
+  const expandedKeys = new Set<Key>()
+  for (const k of autoExpandedKeys) {
+    if (userOverrides.get(k) !== false) expandedKeys.add(k)
+  }
+  for (const [k, isOpen] of userOverrides) {
+    if (isOpen) expandedKeys.add(k)
+  }
 
   const rootQuery = useQuery(queries.wegeTree({ ...filters, level: 'land' }))
 
   const expandedSpecs = [...expandedKeys]
     .map((k) => {
       const key = String(k)
-      const spec = parseNodeKey(key)
+      const spec = toChildQuerySpec(key)
       return spec ? { key, spec } : null
     })
     .filter((entry): entry is { key: string; spec: ChildQuerySpec } => entry !== null)
@@ -183,11 +185,34 @@ export function WegeTree({
     if (res) results.set(key, res)
   })
 
+  const handleExpandedChange = (next: Set<Key>) => {
+    setUserOverrides((prev) => {
+      const updated = new Map(prev)
+      for (const k of next) {
+        const s = String(k)
+        if (!expandedKeys.has(s)) updated.set(s, true)
+      }
+      for (const k of expandedKeys) {
+        const s = String(k)
+        if (!next.has(s)) updated.set(s, false)
+      }
+      return updated
+    })
+  }
+
   const toggleKey = (key: string) => {
     const next = new Set(expandedKeys)
     if (next.has(key)) next.delete(key)
     else next.add(key)
-    setUserExpanded(next)
+    handleExpandedChange(next)
+  }
+
+  const handleSelectionChange = (selection: Selection) => {
+    if (selection === 'all') return
+    const [first] = selection
+    if (first === undefined) return
+    const parsed = parseNodeKey(String(first))
+    if (parsed) onSelectNode(formatNodeKey(parsed.level, parsed.id))
   }
 
   return (
@@ -201,11 +226,15 @@ export function WegeTree({
             <Tree
               aria-label={i18n.t('wege.tree')}
               className={styles.tree}
+              selectionMode="single"
+              selectionBehavior="replace"
+              selectedKeys={selectedKey ? [selectedKey] : []}
+              onSelectionChange={handleSelectionChange}
               expandedKeys={expandedKeys}
-              onExpandedChange={(next) => setUserExpanded(new Set(next))}
+              onExpandedChange={handleExpandedChange}
             >
               {laender.map((land) => {
-                const landKey = `land:${land.ID}`
+                const landKey = formatNodeKey('land', land.ID)
                 const landExpanded = expandedKeys.has(landKey)
                 const landRes = landExpanded ? results.get(landKey) : undefined
                 const landState = landExpanded ? renderBranchState(landKey, landRes, i18n.t) : null
@@ -232,7 +261,7 @@ export function WegeTree({
                     {landState}
                     {landExpanded && !landState
                       ? regionen.map((reg) => {
-                          const regKey = `region:${reg.ID}`
+                          const regKey = formatNodeKey('region', reg.ID)
                           const regExpanded = expandedKeys.has(regKey)
                           const regRes = regExpanded ? results.get(regKey) : undefined
                           const regState = regExpanded ? renderBranchState(regKey, regRes, i18n.t) : null
@@ -259,7 +288,7 @@ export function WegeTree({
                               {regState}
                               {regExpanded && !regState
                                 ? gebiete.map((geb) => {
-                                    const gebKey = `gebiet:${geb.ID}`
+                                    const gebKey = formatNodeKey('gebiet', geb.ID)
                                     const gebExpanded = expandedKeys.has(gebKey)
                                     const gebRes = gebExpanded ? results.get(gebKey) : undefined
                                     const gebState = gebExpanded ? renderBranchState(gebKey, gebRes, i18n.t) : null
@@ -290,7 +319,7 @@ export function WegeTree({
                                         {gebExpanded && !gebState ? (
                                           <>
                                             {gruppen.map((grp) => {
-                                              const grpKey = `gruppe:${grp.ID}`
+                                              const grpKey = formatNodeKey('gruppe', grp.ID)
                                               const grpExpanded = expandedKeys.has(grpKey)
                                               const grpRes = grpExpanded ? results.get(grpKey) : undefined
                                               const grpState = grpExpanded
@@ -323,21 +352,14 @@ export function WegeTree({
                                                   {grpState}
                                                   {grpExpanded && !grpState
                                                     ? grpSummits.map((gp) =>
-                                                        renderGipfelItem(
-                                                          gp,
-                                                          expandedKeys,
-                                                          results,
-                                                          toggleKey,
-                                                          onOpenWeg,
-                                                          i18n,
-                                                        ),
+                                                        renderGipfelItem(gp, expandedKeys, results, toggleKey, i18n),
                                                       )
                                                     : null}
                                                 </TreeItem>
                                               )
                                             })}
                                             {ungrouped.map((gp) =>
-                                              renderGipfelItem(gp, expandedKeys, results, toggleKey, onOpenWeg, i18n),
+                                              renderGipfelItem(gp, expandedKeys, results, toggleKey, i18n),
                                             )}
                                           </>
                                         ) : null}

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Non-modal split master-detail layout in the unified geographic hierarchy view (`/wege`) supporting inspection of every level (`Land`, `Region`, `Gebiet`, `Gipfelgruppe`, `Gipfel`, `Weg`) alongside the tree or list on wide viewports (with a slide-over drawer fallback on narrow viewports), backed by new `GET /api/laender/{id}`, `GET /api/regionen/{id}`, `GET /api/gebiete/{id}`, and `GET /api/gipfelgruppen/{id}` detail endpoints (#2).
+- Interactive filter breadcrumb (`All › Land › Region › Gebiet › [Gipfelgruppe] › Gipfel › Weg`) and URL-addressable selection (`?sel=<level>:<id>`, keeping legacy `?weg=<id>` links working) with browser Back/Forward history across hierarchy drill-down steps (#2).
+- *"Only my ascents"* (*Nur meine Begehungen*) filter toggle in `/wege` (`?mine=1`, backend `only_mine=true` on `GET /api/wege` and `GET /api/wege/tree`), scoped to the active `NUTZER` and including both successful ascents and attempts (#2).
 - Lazy collapsible geographic hierarchy tree in the *Wege* view (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Wege`) with a *Baum | Liste* (*Tree | List*) toggle, cascading *Land* / *Region* / *Gebiet* filters, and backing `GET /api/laender` and `GET /api/wege/tree` endpoints.
 - Route quality (`QW`) column in the *Wege* list table and route rows in the *Wege* tree.
 - Original grade (`GRDO`) with its area's grading scale (`SKALEN`) in the route detail panel when present.
@@ -31,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Unified the separate *Gebiete & Gipfel* (`/gebiete`) and *Wege* (`/wege`) views into a single *Gebiete & Wege* / *Areas & routes* geographic hierarchy explorer (now the default route for `/`), reducing the header to three tabs while keeping `/gebiete` and `/gebiete/{gebietId}` bookmarks working via automatic redirects (#2).
 - Numbers follow the UI language: `3.279` in German, `3,279` in English. The statistics summary now groups digits too, and area cards say *1 Weg* instead of *1 Wege*.
 - Statistics only count the owner's successful ascents, as TB6 does: historical first ascents by other people and the owner's attempts are left out. The first year is no longer 1886, and the owner no longer appears as their own top rope partner.
 - The ascent list only shows the owner's ascents, including attempts. Ascent counts on summits, routes and persons only count the owner's successful ascents. Databases without a `NUTZER` record behave as before.

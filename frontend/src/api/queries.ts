@@ -5,12 +5,22 @@ import type { BegehungenParams, GipfelParams, WegeParams, WegeTreeParams } from 
 const STATIC_LOOKUP = { staleTime: 5 * 60_000 }
 
 export const queries = {
+  owner: () =>
+    queryOptions({ queryKey: ['owner'], queryFn: ({ signal }) => api.fetchOwner(signal), ...STATIC_LOOKUP }),
   laender: () =>
     queryOptions({ queryKey: ['laender'], queryFn: ({ signal }) => api.fetchLaender(signal), ...STATIC_LOOKUP }),
+  landDetail: (id: number) =>
+    queryOptions({ queryKey: ['laender', 'detail', id], queryFn: ({ signal }) => api.fetchLandDetail(id, signal) }),
   regionen: () =>
     queryOptions({ queryKey: ['regionen'], queryFn: ({ signal }) => api.fetchRegionen(signal), ...STATIC_LOOKUP }),
+  regionDetail: (id: number) =>
+    queryOptions({ queryKey: ['regionen', 'detail', id], queryFn: ({ signal }) => api.fetchRegionDetail(id, signal) }),
   gebiete: () =>
     queryOptions({ queryKey: ['gebiete'], queryFn: ({ signal }) => api.fetchGebiete(signal), ...STATIC_LOOKUP }),
+  gebietDetail: (id: number) =>
+    queryOptions({ queryKey: ['gebiete', 'detail', id], queryFn: ({ signal }) => api.fetchGebietDetail(id, signal) }),
+  gruppeDetail: (id: number) =>
+    queryOptions({ queryKey: ['gipfelgruppen', 'detail', id], queryFn: ({ signal }) => api.fetchGruppeDetail(id, signal) }),
   grades: () =>
     queryOptions({ queryKey: ['grades'], queryFn: ({ signal }) => api.fetchGrades(signal), ...STATIC_LOOKUP }),
   personen: () =>
@@ -46,9 +56,14 @@ export const queries = {
   stats: () => queryOptions({ queryKey: ['stats'], queryFn: ({ signal }) => api.fetchStats(signal) }),
 }
 
+export const useOwner = () => useQuery(queries.owner())
 export const useLaender = () => useQuery(queries.laender())
+export const useLandDetail = (id: number) => useQuery(queries.landDetail(id))
 export const useRegionen = () => useQuery(queries.regionen())
+export const useRegionDetail = (id: number) => useQuery(queries.regionDetail(id))
 export const useGebiete = () => useQuery(queries.gebiete())
+export const useGebietDetail = (id: number) => useQuery(queries.gebietDetail(id))
+export const useGruppeDetail = (id: number) => useQuery(queries.gruppeDetail(id))
 export const useGrades = () => useQuery(queries.grades())
 export const usePersonen = () => useQuery(queries.personen())
 export const useGipfel = (params: GipfelParams) => useQuery(queries.gipfel(params))

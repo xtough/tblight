@@ -2,31 +2,35 @@ import { useGipfelDetail } from '../api/queries.ts'
 import type { GipfelWeg } from '../api/types.ts'
 import { Grade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
-import { DetailPanel, DetailSection } from '../components/DetailPanel.tsx'
+import { DetailPanel, DetailSection, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
-import { orDash } from '../domain/format.ts'
+import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 
 interface Props {
   id: number
   onClose: () => void
   onOpenWeg: (wegId: number) => void
+  mode?: DetailPanelMode
 }
 
-export function GipfelDetailPanel({ id, onClose, onOpenWeg }: Props) {
+export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Props) {
   const { t } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
 
+  const locationParts = [g?.GRUPPE, g?.GEBIET, g?.REGION].filter((part): part is string => Boolean(part))
+
   return (
     <DetailPanel
       isOpen
+      mode={mode}
       onClose={onClose}
       title={g?.GIPFEL ?? (query.isPending ? t('state.loading') : t('gipfel.title'))}
       subtitle={
         g?.ID ? (
           <>
-            {orDash(g.GEBIET)} · {orDash(g.REGION)}
+            {locationParts.length ? locationParts.join(' · ') : `${orDash(g.GEBIET)} · ${orDash(g.REGION)}`}
             {g.H ? <div>{t('gipfel.height', { height: g.H })}</div> : null}
           </>
         ) : undefined
@@ -47,6 +51,13 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg }: Props) {
                   columns={[
                     { header: t('col.weg'), cell: (w) => w.WEG },
                     { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
+                    {
+                      header: t('col.quality'),
+                      cell: (w) => (
+                        <span title={qualityLabel(w.QW, t)}>{qualitySymbol(w.QW)}</span>
+                      ),
+                      className: 'nowrap',
+                    },
                     { header: t('col.begehungenShort'), cell: (w) => w.N_BEGEHUNGEN },
                   ]}
                 />

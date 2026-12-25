@@ -1,19 +1,32 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
-import { useGebiete, useGrades, useLaender, useRegionen, useWege } from '../api/queries.ts'
-import type { Gebiet, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
+import { Checkbox, ToggleButton, ToggleButtonGroup } from 'react-aria-components'
+import { useGebiete, useGrades, useLaender, useOwner, useRegionen, useWege } from '../api/queries.ts'
+import type { Gebiet, Land, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
 import { Grade, TagList } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
-import { usePanelParam } from '../components/DetailPanel.tsx'
 import { FilterBar, PrimaryButton, SearchField, SelectField } from '../components/FilterBar.tsx'
+import { HierarchyBreadcrumb } from '../components/HierarchyBreadcrumb.tsx'
 import { Paginator } from '../components/Paginator.tsx'
 import { QueryView } from '../components/StateViews.tsx'
 import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
-import type { WegeSearch, WegeViewMode } from '../domain/search.ts'
+import {
+  ancestorExpandedKeys,
+  buildBreadcrumbSegments,
+  searchForBreadcrumbClick,
+  type HierarchyPathSource,
+} from '../domain/hierarchy.ts'
+import {
+  formatNodeKey,
+  parseNodeKey,
+  type HierarchyLevel,
+  type HierarchyNodeKey,
+  type WegeSearch,
+  type WegeViewMode,
+} from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { wegeRoute } from '../router.tsx'
-import { WegDetailPanel } from './WegDetailPanel.tsx'
+import { HierarchyDetailPane, useSelectedHierarchyPath } from './HierarchyDetailPane.tsx'
 import { WegeTree } from './WegeTree.tsx'
 import styles from './WegeView.module.css'
 
@@ -21,40 +34,52 @@ const PAGE_SIZE = 50
 
 type WegeFilter = Pick<WegeSearch, 'land' | 'region' | 'gebiet' | 'grdmin' | 'grdmax' | 'q'>
 
-function computeAutoExpanded(
-  search: WegeFilter,
+function resolveFilterPath(
+  search: WegeSearch,
+  laender: Land[] | undefined,
   regionen: Region[] | undefined,
   gebiete: Gebiet[] | undefined,
-): string[] {
-  const keys: string[] = []
+): HierarchyPathSource {
   let landId = search.land
   let regionId = search.region
+  const gebietId = search.gebiet
 
-  if (search.gebiet !== undefined) {
-    const geb = gebiete?.find((g) => g.ID === search.gebiet)
-    if (geb?.REGION_ID && regionId === undefined) regionId = geb.REGION_ID
-    if (geb?.LAND_ID && landId === undefined) landId = geb.LAND_ID
-  }
-  if (regionId !== undefined && landId === undefined) {
-    const reg = regionen?.find((r) => r.ID === regionId)
-    if (reg?.LAND_ID) landId = reg.LAND_ID
-  }
+  const geb = gebietId !== undefined ? gebiete?.find((g) => g.ID === gebietId) : undefined
+  if (geb?.REGION_ID && regionId === undefined) regionId = geb.REGION_ID
+  if (geb?.LAND_ID && landId === undefined) landId = geb.LAND_ID
 
-  if (landId !== undefined) keys.push(`land:${landId}`)
-  if (regionId !== undefined) keys.push(`region:${regionId}`)
-  if (search.gebiet !== undefined) keys.push(`gebiet:${search.gebiet}`)
-  return keys
+  const reg = regionId !== undefined ? regionen?.find((r) => r.ID === regionId) : undefined
+  if (reg?.LAND_ID && landId === undefined) landId = reg.LAND_ID
+
+  const land = landId !== undefined ? laender?.find((l) => l.ID === landId) : undefined
+
+  return {
+    landId,
+    landName: land?.LAND ?? reg?.LAND ?? geb?.LAND,
+    regionId,
+    regionName: reg?.REGION ?? geb?.REGION,
+    gebietId,
+    gebietName: geb?.GEBIET,
+    gruppeId: search.gruppe,
+    gipfelId: search.gipfel,
+  }
 }
 
 function WegeFilters({
   initial,
   viewMode,
+  onlyMine,
+  hasOwner,
   onApply,
+  onToggleMine,
   onViewChange,
 }: {
   initial: WegeFilter
   viewMode: WegeViewMode
+  onlyMine: boolean
+  hasOwner: boolean
   onApply: (filter: WegeFilter) => void
+  onToggleMine: (next: boolean) => void
   onViewChange: (mode: WegeViewMode) => void
 }) {
   const { t } = useI18n()
@@ -152,6 +177,14 @@ function WegeFilters({
         onSubmit={apply}
       />
       <PrimaryButton onPress={apply}>{t('filter.apply')}</PrimaryButton>
+      {hasOwner ? (
+        <Checkbox className={styles.mineToggle} isSelected={onlyMine} onChange={onToggleMine}>
+          <span className={styles.mineBox} aria-hidden="true">
+            {onlyMine ? '✓' : null}
+          </span>
+          {t('filter.onlyMine')}
+        </Checkbox>
+      ) : null}
       <ToggleButtonGroup
         className={styles.viewSwitch}
         aria-label={t('wege.viewMode')}
@@ -239,14 +272,20 @@ function WegeList({
 }
 
 export function WegeView() {
+  const { t } = useI18n()
   const search = wegeRoute.useSearch()
   const navigate = useNavigate({ from: wegeRoute.fullPath })
-  const panel = usePanelParam('weg')
+  const owner = useOwner()
+  const laender = useLaender()
   const regionen = useRegionen()
   const gebiete = useGebiete()
 
   const viewMode: WegeViewMode = search.view ?? (search.page !== undefined ? 'list' : 'tree')
   const page = search.page ?? 1
+  const onlyMine = search.mine === 1
+  const hasOwner = Boolean(owner.data?.owner)
+  const selected = parseNodeKey(search.sel)
+
   const filter: WegeFilter = {
     land: search.land,
     region: search.region,
@@ -259,11 +298,37 @@ export function WegeView() {
     land_id: search.land,
     region_id: search.region,
     gebiet_id: search.gebiet,
+    gruppe_id: search.gruppe,
+    gipfel_id: search.gipfel,
     grdx_min: search.grdmin,
     grdx_max: search.grdmax,
     search: search.q,
+    only_mine: onlyMine ? true : undefined,
   }
-  const autoExpanded = computeAutoExpanded(filter, regionen.data, gebiete.data)
+
+  const filterPath = resolveFilterPath(search, laender.data, regionen.data, gebiete.data)
+  const selectedPath = useSelectedHierarchyPath(selected)
+  const activePath = selectedPath ?? filterPath
+  const breadcrumbSegments = buildBreadcrumbSegments(t('hierarchy.root'), activePath)
+
+  const autoExpandedKeys: HierarchyNodeKey[] = [
+    ...new Set([
+      ...ancestorExpandedKeys(filterPath),
+      ...(selectedPath ? ancestorExpandedKeys(selectedPath, selected) : []),
+    ]),
+  ]
+
+  const selectNodeKey = (key: HierarchyNodeKey) => {
+    if (search.sel === key) return
+    void navigate({ search: (prev) => ({ ...prev, sel: key }) })
+  }
+
+  const selectNode = (level: HierarchyLevel, id: number) => selectNodeKey(formatNodeKey(level, id))
+
+  const closeDetail = () => {
+    if (search.sel === undefined) return
+    void navigate({ search: (prev) => ({ ...prev, sel: undefined }) })
+  }
 
   return (
     <>
@@ -271,7 +336,24 @@ export function WegeView() {
         key={JSON.stringify(filter)}
         initial={filter}
         viewMode={viewMode}
-        onApply={(next) => void navigate({ search: (prev) => ({ ...prev, ...next, page: undefined }) })}
+        onlyMine={onlyMine}
+        hasOwner={hasOwner}
+        onApply={(next) =>
+          void navigate({
+            search: (prev) => ({
+              ...prev,
+              ...next,
+              gruppe: next.gebiet === prev.gebiet ? prev.gruppe : undefined,
+              gipfel: next.gebiet === prev.gebiet ? prev.gipfel : undefined,
+              page: undefined,
+            }),
+          })
+        }
+        onToggleMine={(next) =>
+          void navigate({
+            search: (prev) => ({ ...prev, mine: next ? 1 : undefined, page: undefined }),
+          })
+        }
         onViewChange={(mode) =>
           void navigate({
             search: (prev) => ({
@@ -283,23 +365,37 @@ export function WegeView() {
         }
       />
 
-      {viewMode === 'tree' ? (
-        <WegeTree
-          key={JSON.stringify(filterParams)}
-          filters={filterParams}
-          initialExpandedKeys={autoExpanded}
-          onOpenWeg={panel.open}
-        />
-      ) : (
-        <WegeList
-          filters={filterParams}
-          page={page}
-          onPage={(p) => void navigate({ search: (prev) => ({ ...prev, view: 'list', page: p === 1 ? undefined : p }) })}
-          onOpenWeg={panel.open}
-        />
-      )}
+      <HierarchyBreadcrumb
+        segments={breadcrumbSegments}
+        onSelect={(segment) => void navigate({ search: (prev) => searchForBreadcrumbClick(prev, segment) })}
+      />
 
-      {panel.id !== undefined ? <WegDetailPanel id={panel.id} onClose={panel.close} /> : null}
+      <div className={selected ? `${styles.workspace} ${styles.workspaceSplit}` : styles.workspace}>
+        <div className={styles.master}>
+          {viewMode === 'tree' ? (
+            <WegeTree
+              key={JSON.stringify(filterParams)}
+              filters={filterParams}
+              autoExpandedKeys={autoExpandedKeys}
+              selectedKey={search.sel}
+              onSelectNode={selectNodeKey}
+            />
+          ) : (
+            <WegeList
+              filters={filterParams}
+              page={page}
+              onPage={(p) =>
+                void navigate({ search: (prev) => ({ ...prev, view: 'list', page: p === 1 ? undefined : p }) })
+              }
+              onOpenWeg={(id) => selectNode('weg', id)}
+            />
+          )}
+        </div>
+
+        {selected ? (
+          <HierarchyDetailPane selected={selected} onClose={closeDetail} onSelect={selectNode} mode="responsive" />
+        ) : null}
+      </div>
     </>
   )
 }

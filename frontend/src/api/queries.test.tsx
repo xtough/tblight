@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useWege } from './queries.ts'
+import { useGebietDetail, useGruppeDetail, useLandDetail, useOwner, useRegionDetail, useWege } from './queries.ts'
 
 function setup() {
   const fetchSpy = vi.fn<typeof fetch>(async () =>
@@ -39,5 +39,23 @@ describe('query hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     rerender({ page: 2 })
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2))
+  })
+
+  it('fetches owner and hierarchy detail endpoints by resource path', async () => {
+    const { fetchSpy, wrapper } = setup()
+    renderHook(() => useOwner(), { wrapper })
+    renderHook(() => useLandDetail(34), { wrapper })
+    renderHook(() => useRegionDetail(1), { wrapper })
+    renderHook(() => useGebietDetail(12), { wrapper })
+    renderHook(() => useGruppeDetail(40), { wrapper })
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(5))
+    const urls = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(urls).toEqual([
+      '/api/owner',
+      '/api/laender/34',
+      '/api/regionen/1',
+      '/api/gebiete/12',
+      '/api/gipfelgruppen/40',
+    ])
   })
 })

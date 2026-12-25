@@ -17,6 +17,17 @@
   z-index: 201;
 }
 
+.inlinePanel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  align-self: start;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
 .panel[data-entering] {
   animation: slide-in 0.2s ease;
 }

@@ -4,15 +4,19 @@ import type {
   BegehungenParams,
   BegehungListItem,
   Gebiet,
+  GebietDetail,
   GipfelDetail,
   GipfelListItem,
   GipfelParams,
   Grade,
+  GruppeDetail,
   Land,
+  LandDetail,
   Owner,
   Page,
   Person,
   Region,
+  RegionDetail,
   Stats,
   WegDetail,
   WegeParams,
@@ -25,9 +29,21 @@ type Signal = AbortSignal | undefined
 
 export const fetchLaender = (signal?: Signal) => getJson<Land[]>('/laender', undefined, signal)
 
+export const fetchLandDetail = (id: number, signal?: Signal) =>
+  getJson<LandDetail>(`/laender/${id}`, undefined, signal)
+
 export const fetchRegionen = (signal?: Signal) => getJson<Region[]>('/regionen', undefined, signal)
 
+export const fetchRegionDetail = (id: number, signal?: Signal) =>
+  getJson<RegionDetail>(`/regionen/${id}`, undefined, signal)
+
 export const fetchGebiete = (signal?: Signal) => getJson<Gebiet[]>('/gebiete', undefined, signal)
+
+export const fetchGebietDetail = (id: number, signal?: Signal) =>
+  getJson<GebietDetail>(`/gebiete/${id}`, undefined, signal)
+
+export const fetchGruppeDetail = (id: number, signal?: Signal) =>
+  getJson<GruppeDetail>(`/gipfelgruppen/${id}`, undefined, signal)
 
 export const fetchGrades = (signal?: Signal) => getJson<Grade[]>('/grade_lookup', undefined, signal)
 

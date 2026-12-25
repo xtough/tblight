@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatNodeKey,
+  optFlag,
   optInt,
+  optNodeKey,
   optPage,
   optText,
   optWegeView,
   parseBegehungenSearch,
   parseGebieteSearch,
+  parseNodeKey,
   parseWegeSearch,
 } from './search.ts'
 
@@ -37,31 +41,63 @@ describe('primitive parsers', () => {
     expect(optWegeView('other')).toBeUndefined()
     expect(optWegeView(null)).toBeUndefined()
   })
+  it('optFlag accepts truthy 1/true values and rejects others', () => {
+    expect(optFlag(1)).toBe(1)
+    expect(optFlag('1')).toBe(1)
+    expect(optFlag(true)).toBe(1)
+    expect(optFlag('true')).toBe(1)
+    expect(optFlag(0)).toBeUndefined()
+    expect(optFlag('0')).toBeUndefined()
+    expect(optFlag(false)).toBeUndefined()
+    expect(optFlag('nope')).toBeUndefined()
+  })
+  it('parseNodeKey & optNodeKey validate typed hierarchy keys', () => {
+    expect(parseNodeKey('gipfel:88')).toEqual({ level: 'gipfel', id: 88 })
+    expect(optNodeKey('weg:12')).toBe('weg:12')
+    expect(formatNodeKey('gruppe', 50)).toBe('gruppe:50')
+    expect(parseNodeKey('bogus:12')).toBeUndefined()
+    expect(parseNodeKey('weg:0')).toBeUndefined()
+    expect(parseNodeKey('weg:-1')).toBeUndefined()
+    expect(parseNodeKey('weg')).toBeUndefined()
+    expect(parseNodeKey(123)).toBeUndefined()
+  })
 })
 
 describe('view search parsers', () => {
-  it('parses wege search with hierarchy filters and view mode, dropping invalid values', () => {
+  it('parses wege search with hierarchy filters, mine, sel and view mode, dropping invalid values', () => {
     expect(
       parseWegeSearch({
         land: '34',
         region: 6,
         gebiet: '12',
+        gruppe: '50',
+        gipfel: 101,
         grdmin: 0,
         grdmax: 'x',
         q: ' Weg ',
+        mine: '1',
         view: 'list',
         page: 3,
+        sel: 'gipfel:101',
         weg: -4,
       }),
     ).toEqual({
       land: 34,
       region: 6,
       gebiet: 12,
+      gruppe: 50,
+      gipfel: 101,
       grdmin: 0,
       q: 'Weg',
+      mine: 1,
       view: 'list',
       page: 3,
+      sel: 'gipfel:101',
     })
+  })
+  it('normalizes legacy ?weg=<id> into sel when sel is absent', () => {
+    expect(parseWegeSearch({ weg: '123' })).toEqual({ sel: 'weg:123' })
+    expect(parseWegeSearch({ sel: 'gebiet:10', weg: '123' })).toEqual({ sel: 'gebiet:10' })
   })
   it('omits default tree view mode and invalid hierarchy ids', () => {
     expect(parseWegeSearch({ land: 0, region: 'bad', view: 'tree' })).toEqual({})

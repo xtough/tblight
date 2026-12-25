@@ -19,12 +19,54 @@ export interface Land {
   NKZ: string | null
 }
 
+export interface LandRegionItem {
+  ID: number
+  REGION: string
+  NAME2: string | null
+  N_GEBIETE: number
+  N_WEGE: number
+}
+
+export interface LandDetail {
+  ID: number
+  LAND: string
+  NKZ: string | null
+  N_REGIONEN: number
+  N_GEBIETE: number
+  N_GIPFEL: number
+  N_WEGE: number
+  N_BEGEHUNGEN: number
+  regionen: LandRegionItem[]
+}
+
 export interface Region {
   ID: number
   REGION: string
   NAME2: string | null
   LAND_ID?: number | null
   LAND: string | null
+}
+
+export interface RegionGebietItem {
+  ID: number
+  GEBIET: string
+  NAME2: string | null
+  N_GIPFEL: number
+  N_WEGE: number
+}
+
+export interface RegionDetail {
+  ID: number
+  REGION: string
+  NAME2: string | null
+  NOTIZ: string | null
+  LAND_ID: number | null
+  LAND: string | null
+  N_GEBIETE: number
+  N_GIPFEL: number
+  N_WEGE: number
+  N_BEGEHUNGEN: number
+  gebiete: RegionGebietItem[]
 }
 
 export interface Gebiet {
@@ -39,6 +81,51 @@ export interface Gebiet {
   NOTIZ: string | null
   N_GIPFEL: number
   N_WEGE: number
+}
+
+export interface ChildGipfelItem {
+  ID: number
+  GIPFEL: string
+  NAME2: string | null
+  GIPFELTYP: string | null
+  N_WEGE: number
+  N_BEGEHUNGEN: number
+}
+
+export interface GebietDetail {
+  ID: number
+  GEBIET: string
+  NAME2: string | null
+  NOTIZ: string | null
+  REGION_ID: number | null
+  REGION: string | null
+  LAND_ID: number | null
+  LAND: string | null
+  GESTEIN: string | null
+  SKALA: string | null
+  SKALA_AKZ: string | null
+  N_GRUPPEN: number
+  N_GIPFEL: number
+  N_WEGE: number
+  N_BEGEHUNGEN: number
+  gruppen: WegeTreeGruppeItem[]
+  gipfel: ChildGipfelItem[]
+}
+
+export interface GruppeDetail {
+  ID: number
+  GRUPPE: string
+  NOTIZ: string | null
+  GEBIET_ID: number | null
+  GEBIET: string | null
+  REGION_ID: number | null
+  REGION: string | null
+  LAND_ID: number | null
+  LAND: string | null
+  N_GIPFEL: number
+  N_WEGE: number
+  N_BEGEHUNGEN: number
+  gipfel: ChildGipfelItem[]
 }
 
 export interface Grade {
@@ -82,14 +169,21 @@ export interface GipfelWeg {
   WEG: string
   GRDX: number | null
   GRAD_TEXT: string | null
+  QW?: number | null
   N_BEGEHUNGEN: number
 }
 
 export interface GipfelDetail {
   ID: number
   GIPFEL: string
+  GEBIET_ID?: number | null
   GEBIET: string | null
+  GRUPPE_ID?: number | null
+  GRUPPE?: string | null
+  REGION_ID?: number | null
   REGION: string | null
+  LAND_ID?: number | null
+  LAND?: string | null
   H: number | null
   NOTIZ: string | null
   wege: GipfelWeg[]
@@ -121,9 +215,11 @@ export interface WegeFilterParams {
   region_id?: number
   gebiet_id?: number
   gruppe_id?: number
+  gipfel_id?: number
   grdx_min?: number
   grdx_max?: number
   search?: string
+  only_mine?: boolean
 }
 
 export interface WegeParams extends PageParams, WegeFilterParams {}
@@ -203,9 +299,16 @@ export interface WegBegehung {
 export interface WegDetail {
   ID: number
   WEG: string | null
+  GIPFEL_ID?: number | null
   GIPFEL: string | null
+  GRUPPE_ID?: number | null
+  GRUPPE?: string | null
+  GEBIET_ID?: number | null
   GEBIET: string | null
+  REGION_ID?: number | null
   REGION: string | null
+  LAND_ID?: number | null
+  LAND?: string | null
   GRDX: number | null
   GRAD_TEXT: string | null
   GRDXOU: number | null
