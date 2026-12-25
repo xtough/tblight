@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-router'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { optInt } from '../domain/search.ts'
 import { currentUrl, testQueryClient } from '../test/render.tsx'
 import { DetailPanel, usePanelParam } from './DetailPanel.tsx'
@@ -88,5 +88,53 @@ describe('DetailPanel bound to a search param', () => {
     await screen.findByRole('dialog')
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+})
+
+describe('DetailPanel inline and responsive modes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('renders a non-modal aside in inline mode and calls onClose on close button click', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <DetailPanel isOpen onClose={onClose} mode="inline" title="Schrammsteine" subtitle="Sächsische Schweiz">
+        <p>Inline content</p>
+      </DetailPanel>,
+    )
+    const aside = screen.getByRole('complementary', { name: 'Schrammsteine' })
+    expect(aside).toHaveTextContent('Inline content')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Schließen' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders inline on wide viewports and modal dialog on narrow viewports in responsive mode', () => {
+    const stubMatchMedia = (matches: boolean) =>
+      vi.stubGlobal('matchMedia', () => ({
+        matches,
+        media: '(min-width: 960px)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+
+    stubMatchMedia(true)
+    const { rerender } = render(
+      <DetailPanel isOpen onClose={() => {}} mode="responsive" title="Wide">
+        <p>Body</p>
+      </DetailPanel>,
+    )
+    expect(screen.getByRole('complementary', { name: 'Wide' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    stubMatchMedia(false)
+    rerender(
+      <DetailPanel isOpen onClose={() => {}} mode="responsive" title="Narrow">
+        <p>Body</p>
+      </DetailPanel>,
+    )
+    expect(screen.getByRole('dialog')).toHaveTextContent('Body')
   })
 })

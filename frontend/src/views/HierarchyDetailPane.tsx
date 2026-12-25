@@ -1,0 +1,473 @@
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import {
+  queries,
+  useGebietDetail,
+  useGruppeDetail,
+  useLandDetail,
+  useRegionDetail,
+} from '../api/queries.ts'
+import type {
+  ChildGipfelItem,
+  LandRegionItem,
+  RegionGebietItem,
+  WegeTreeGruppeItem,
+} from '../api/types.ts'
+import { Tag } from '../components/Badges.tsx'
+import { DataTable } from '../components/DataTable.tsx'
+import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
+import { Empty, QueryView } from '../components/StateViews.tsx'
+import { formatCount } from '../domain/format.ts'
+import type { HierarchyPathSource } from '../domain/hierarchy.ts'
+import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
+import { GipfelDetailPanel } from './GipfelDetailPanel.tsx'
+import { WegDetailPanel } from './WegDetailPanel.tsx'
+
+type SelectNode = (level: HierarchyLevel, id: number) => void
+
+function LandDetailPane({
+  id,
+  mode,
+  onClose,
+  onSelect,
+}: {
+  id: number
+  mode: DetailPanelMode
+  onClose: () => void
+  onSelect: SelectNode
+}) {
+  const { t, locale } = useI18n()
+  const fmt = (n: number) => formatCount(n, locale)
+  const query = useLandDetail(id)
+  const d = query.data
+
+  return (
+    <DetailPanel
+      isOpen
+      mode={mode}
+      onClose={onClose}
+      title={d?.LAND ?? (query.isPending ? t('state.loading') : t('land.title'))}
+      subtitle={d?.ID && d.NKZ ? d.NKZ : undefined}
+    >
+      <QueryView query={query}>
+        {(land) =>
+          !land.ID ? (
+            <Empty>{t('land.notFound')}</Empty>
+          ) : (
+            <>
+              <DetailSection title={t('detail.overview')}>
+                <KeyValue
+                  items={[
+                    ...(land.NKZ ? [[t('detail.countryCode'), land.NKZ] as [string, ReactNode]] : []),
+                    [t('col.region'), fmt(land.N_REGIONEN)],
+                    [t('col.gebiete'), fmt(land.N_GEBIETE)],
+                    [t('col.gipfelCount'), fmt(land.N_GIPFEL)],
+                    [t('col.routen'), fmt(land.N_WEGE)],
+                    [t('col.begehungen'), fmt(land.N_BEGEHUNGEN)],
+                  ]}
+                />
+              </DetailSection>
+
+              {land.regionen.length ? (
+                <DetailSection title={t('detail.regions', { count: land.regionen.length })}>
+                  <DataTable<LandRegionItem>
+                    label={t('detail.regionsTable')}
+                    rows={land.regionen}
+                    rowKey={(r) => r.ID}
+                    onRowClick={(r) => onSelect('region', r.ID)}
+                    columns={[
+                      { header: t('col.region'), cell: (r) => <strong>{r.REGION}</strong> },
+                      { header: t('col.gebiete'), cell: (r) => fmt(r.N_GEBIETE) },
+                      { header: t('col.routen'), cell: (r) => fmt(r.N_WEGE) },
+                    ]}
+                  />
+                </DetailSection>
+              ) : null}
+            </>
+          )
+        }
+      </QueryView>
+    </DetailPanel>
+  )
+}
+
+function RegionDetailPane({
+  id,
+  mode,
+  onClose,
+  onSelect,
+}: {
+  id: number
+  mode: DetailPanelMode
+  onClose: () => void
+  onSelect: SelectNode
+}) {
+  const { t, locale } = useI18n()
+  const fmt = (n: number) => formatCount(n, locale)
+  const query = useRegionDetail(id)
+  const d = query.data
+
+  return (
+    <DetailPanel
+      isOpen
+      mode={mode}
+      onClose={onClose}
+      title={d?.REGION ?? (query.isPending ? t('state.loading') : t('region.title'))}
+      subtitle={d?.ID && d.LAND ? d.LAND : undefined}
+    >
+      <QueryView query={query}>
+        {(region) =>
+          !region.ID ? (
+            <Empty>{t('region.notFound')}</Empty>
+          ) : (
+            <>
+              <DetailSection title={t('detail.overview')}>
+                <KeyValue
+                  items={[
+                    ...(region.NAME2 ? [[t('detail.altName'), region.NAME2] as [string, ReactNode]] : []),
+                    [t('col.gebiete'), fmt(region.N_GEBIETE)],
+                    [t('col.gipfelCount'), fmt(region.N_GIPFEL)],
+                    [t('col.routen'), fmt(region.N_WEGE)],
+                    [t('col.begehungen'), fmt(region.N_BEGEHUNGEN)],
+                  ]}
+                />
+              </DetailSection>
+
+              {region.NOTIZ ? (
+                <DetailSection title={t('detail.note')}>
+                  <p>{region.NOTIZ}</p>
+                </DetailSection>
+              ) : null}
+
+              {region.gebiete.length ? (
+                <DetailSection title={t('detail.areas', { count: region.gebiete.length })}>
+                  <DataTable<RegionGebietItem>
+                    label={t('detail.areasTable')}
+                    rows={region.gebiete}
+                    rowKey={(g) => g.ID}
+                    onRowClick={(g) => onSelect('gebiet', g.ID)}
+                    columns={[
+                      { header: t('col.gebiet'), cell: (g) => <strong>{g.GEBIET}</strong> },
+                      { header: t('col.gipfelCount'), cell: (g) => fmt(g.N_GIPFEL) },
+                      { header: t('col.routen'), cell: (g) => fmt(g.N_WEGE) },
+                    ]}
+                  />
+                </DetailSection>
+              ) : null}
+            </>
+          )
+        }
+      </QueryView>
+    </DetailPanel>
+  )
+}
+
+function SummitChildTable({
+  rows,
+  onSelect,
+}: {
+  rows: ChildGipfelItem[]
+  onSelect: SelectNode
+}) {
+  const { t, locale } = useI18n()
+  const fmt = (n: number) => formatCount(n, locale)
+  return (
+    <DataTable<ChildGipfelItem>
+      label={t('detail.summitsTable')}
+      rows={rows}
+      rowKey={(g) => g.ID}
+      onRowClick={(g) => onSelect('gipfel', g.ID)}
+      columns={[
+        {
+          header: t('col.gipfel'),
+          cell: (g) => (
+            <>
+              <strong>{g.GIPFEL}</strong>
+              {g.NAME2 ? (
+                <>
+                  <br />
+                  <small className="text-dim">{g.NAME2}</small>
+                </>
+              ) : null}
+            </>
+          ),
+        },
+        { header: t('col.typ'), cell: (g) => <Tag>{g.GIPFELTYP}</Tag> },
+        { header: t('col.routen'), cell: (g) => fmt(g.N_WEGE) },
+        { header: t('col.begehungenShort'), cell: (g) => fmt(g.N_BEGEHUNGEN) },
+      ]}
+    />
+  )
+}
+
+function GebietDetailPane({
+  id,
+  mode,
+  onClose,
+  onSelect,
+}: {
+  id: number
+  mode: DetailPanelMode
+  onClose: () => void
+  onSelect: SelectNode
+}) {
+  const { t, locale } = useI18n()
+  const fmt = (n: number) => formatCount(n, locale)
+  const query = useGebietDetail(id)
+  const d = query.data
+  const subtitleParts = [d?.REGION, d?.LAND].filter((p): p is string => Boolean(p))
+
+  return (
+    <DetailPanel
+      isOpen
+      mode={mode}
+      onClose={onClose}
+      title={d?.GEBIET ?? (query.isPending ? t('state.loading') : t('gebiet.title'))}
+      subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
+    >
+      <QueryView query={query}>
+        {(gebiet) =>
+          !gebiet.ID ? (
+            <Empty>{t('gebiet.notFound')}</Empty>
+          ) : (
+            <>
+              <DetailSection title={t('detail.overview')}>
+                <KeyValue
+                  items={[
+                    ...(gebiet.NAME2 ? [[t('detail.altName'), gebiet.NAME2] as [string, ReactNode]] : []),
+                    ...(gebiet.GESTEIN ? [[t('detail.rockType'), gebiet.GESTEIN] as [string, ReactNode]] : []),
+                    ...(gebiet.SKALA || gebiet.SKALA_AKZ
+                      ? [[t('detail.scale'), gebiet.SKALA || gebiet.SKALA_AKZ] as [string, ReactNode]]
+                      : []),
+                    [t('col.gipfelCount'), fmt(gebiet.N_GIPFEL)],
+                    [t('col.routen'), fmt(gebiet.N_WEGE)],
+                    [t('col.begehungen'), fmt(gebiet.N_BEGEHUNGEN)],
+                  ]}
+                />
+              </DetailSection>
+
+              {gebiet.NOTIZ ? (
+                <DetailSection title={t('detail.note')}>
+                  <p>{gebiet.NOTIZ}</p>
+                </DetailSection>
+              ) : null}
+
+              {gebiet.gruppen.length ? (
+                <DetailSection title={t('detail.groups', { count: gebiet.gruppen.length })}>
+                  <DataTable<WegeTreeGruppeItem>
+                    label={t('detail.groupsTable')}
+                    rows={gebiet.gruppen}
+                    rowKey={(gr) => gr.ID}
+                    onRowClick={(gr) => onSelect('gruppe', gr.ID)}
+                    columns={[
+                      { header: t('col.gruppe'), cell: (gr) => <strong>{gr.GRUPPE}</strong> },
+                      { header: t('col.gipfelCount'), cell: (gr) => fmt(gr.N_GIPFEL) },
+                      { header: t('col.routen'), cell: (gr) => fmt(gr.N_WEGE) },
+                    ]}
+                  />
+                </DetailSection>
+              ) : null}
+
+              {gebiet.gipfel.length ? (
+                <DetailSection
+                  title={
+                    gebiet.gruppen.length
+                      ? t('detail.ungroupedSummits', { count: gebiet.gipfel.length })
+                      : t('detail.summits', { count: gebiet.gipfel.length })
+                  }
+                >
+                  <SummitChildTable rows={gebiet.gipfel} onSelect={onSelect} />
+                </DetailSection>
+              ) : null}
+            </>
+          )
+        }
+      </QueryView>
+    </DetailPanel>
+  )
+}
+
+function GruppeDetailPane({
+  id,
+  mode,
+  onClose,
+  onSelect,
+}: {
+  id: number
+  mode: DetailPanelMode
+  onClose: () => void
+  onSelect: SelectNode
+}) {
+  const { t, locale } = useI18n()
+  const fmt = (n: number) => formatCount(n, locale)
+  const query = useGruppeDetail(id)
+  const d = query.data
+  const subtitleParts = [d?.GEBIET, d?.REGION].filter((p): p is string => Boolean(p))
+
+  return (
+    <DetailPanel
+      isOpen
+      mode={mode}
+      onClose={onClose}
+      title={d?.GRUPPE ?? (query.isPending ? t('state.loading') : t('gruppe.title'))}
+      subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
+    >
+      <QueryView query={query}>
+        {(gruppe) =>
+          !gruppe.ID ? (
+            <Empty>{t('gruppe.notFound')}</Empty>
+          ) : (
+            <>
+              <DetailSection title={t('detail.overview')}>
+                <KeyValue
+                  items={[
+                    [t('col.gipfelCount'), fmt(gruppe.N_GIPFEL)],
+                    [t('col.routen'), fmt(gruppe.N_WEGE)],
+                    [t('col.begehungen'), fmt(gruppe.N_BEGEHUNGEN)],
+                  ]}
+                />
+              </DetailSection>
+
+              {gruppe.NOTIZ ? (
+                <DetailSection title={t('detail.note')}>
+                  <p>{gruppe.NOTIZ}</p>
+                </DetailSection>
+              ) : null}
+
+              {gruppe.gipfel.length ? (
+                <DetailSection title={t('detail.summits', { count: gruppe.gipfel.length })}>
+                  <SummitChildTable rows={gruppe.gipfel} onSelect={onSelect} />
+                </DetailSection>
+              ) : null}
+            </>
+          )
+        }
+      </QueryView>
+    </DetailPanel>
+  )
+}
+
+export function HierarchyDetailPane({
+  selected,
+  onClose,
+  onSelect,
+  mode = 'responsive',
+}: {
+  selected: ParsedNodeKey
+  onClose: () => void
+  onSelect: SelectNode
+  mode?: DetailPanelMode
+}) {
+  switch (selected.level) {
+    case 'land':
+      return <LandDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+    case 'region':
+      return <RegionDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+    case 'gebiet':
+      return <GebietDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+    case 'gruppe':
+      return <GruppeDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+    case 'gipfel':
+      return (
+        <GipfelDetailPanel
+          id={selected.id}
+          mode={mode}
+          onClose={onClose}
+          onOpenWeg={(wegId) => onSelect('weg', wegId)}
+        />
+      )
+    case 'weg':
+      return <WegDetailPanel id={selected.id} mode={mode} onClose={onClose} />
+  }
+}
+
+/**
+ * Resolves the full geographic ancestor path for the currently selected node from
+ * the shared TanStack Query cache (zero extra HTTP requests).
+ */
+export function useSelectedHierarchyPath(selected: ParsedNodeKey | undefined): HierarchyPathSource | undefined {
+  const landQ = useQuery({ ...queries.landDetail(selected?.id ?? 0), enabled: selected?.level === 'land' })
+  const regionQ = useQuery({ ...queries.regionDetail(selected?.id ?? 0), enabled: selected?.level === 'region' })
+  const gebietQ = useQuery({ ...queries.gebietDetail(selected?.id ?? 0), enabled: selected?.level === 'gebiet' })
+  const gruppeQ = useQuery({ ...queries.gruppeDetail(selected?.id ?? 0), enabled: selected?.level === 'gruppe' })
+  const gipfelQ = useQuery({ ...queries.gipfelDetail(selected?.id ?? 0), enabled: selected?.level === 'gipfel' })
+  const wegQ = useQuery({ ...queries.wegDetail(selected?.id ?? 0), enabled: selected?.level === 'weg' })
+
+  if (!selected) return undefined
+
+  switch (selected.level) {
+    case 'land': {
+      const d = landQ.data
+      return d?.ID ? { landId: d.ID, landName: d.LAND } : undefined
+    }
+    case 'region': {
+      const d = regionQ.data
+      return d?.ID ? { landId: d.LAND_ID, landName: d.LAND, regionId: d.ID, regionName: d.REGION } : undefined
+    }
+    case 'gebiet': {
+      const d = gebietQ.data
+      return d?.ID
+        ? {
+            landId: d.LAND_ID,
+            landName: d.LAND,
+            regionId: d.REGION_ID,
+            regionName: d.REGION,
+            gebietId: d.ID,
+            gebietName: d.GEBIET,
+          }
+        : undefined
+    }
+    case 'gruppe': {
+      const d = gruppeQ.data
+      return d?.ID
+        ? {
+            landId: d.LAND_ID,
+            landName: d.LAND,
+            regionId: d.REGION_ID,
+            regionName: d.REGION,
+            gebietId: d.GEBIET_ID,
+            gebietName: d.GEBIET,
+            gruppeId: d.ID,
+            gruppeName: d.GRUPPE,
+          }
+        : undefined
+    }
+    case 'gipfel': {
+      const d = gipfelQ.data
+      return d?.ID
+        ? {
+            landId: d.LAND_ID,
+            landName: d.LAND,
+            regionId: d.REGION_ID,
+            regionName: d.REGION,
+            gebietId: d.GEBIET_ID,
+            gebietName: d.GEBIET,
+            gruppeId: d.GRUPPE_ID,
+            gruppeName: d.GRUPPE,
+            gipfelId: d.ID,
+            gipfelName: d.GIPFEL,
+          }
+        : undefined
+    }
+    case 'weg': {
+      const d = wegQ.data
+      return d?.ID
+        ? {
+            landId: d.LAND_ID,
+            landName: d.LAND,
+            regionId: d.REGION_ID,
+            regionName: d.REGION,
+            gebietId: d.GEBIET_ID,
+            gebietName: d.GEBIET,
+            gruppeId: d.GRUPPE_ID,
+            gruppeName: d.GRUPPE,
+            gipfelId: d.GIPFEL_ID,
+            gipfelName: d.GIPFEL,
+            wegId: d.ID,
+            wegName: d.WEG,
+          }
+        : undefined
+    }
+  }
+}

@@ -13,8 +13,8 @@
 
 ## 3. Frontend: Master-Detail Layout, Breadcrumb, and Level Detail Panes
 
-- [ ] 3.1 Add inline/modal-capable `DetailPanel` mode (wide-viewport `<aside>` split pane + narrow-viewport modal drawer fallback with jsdom-safe `matchMedia` handling) in `frontend/src/components/DetailPanel.tsx` and `DetailPanel.module.css`, and verify existing + inline-mode tests in `frontend/src/components/DetailPanel.test.tsx` (`npm test`).
-- [ ] 3.2 Implement `HierarchyBreadcrumb` component and detail panes for `Land`, `Region`, `Gebiet`, and `Gipfelgruppe` plus inline-capable `GipfelDetailPanel` and `WegDetailPanel` (supporting clicking child items to select them into the detail pane), and verify rendering and child-navigation tests (`npm test`).
+- [x] 3.1 Add inline/modal-capable `DetailPanel` mode (wide-viewport `<aside>` split pane + narrow-viewport modal drawer fallback with jsdom-safe `matchMedia` handling) in `frontend/src/components/DetailPanel.tsx` and `DetailPanel.module.css`, and verify existing + inline-mode tests in `frontend/src/components/DetailPanel.test.tsx` (`npm test`).
+- [x] 3.2 Implement `HierarchyBreadcrumb` component and detail panes for `Land`, `Region`, `Gebiet`, and `Gipfelgruppe` plus inline-capable `GipfelDetailPanel` and `WegDetailPanel` (supporting clicking child items to select them into the detail pane), and verify rendering and child-navigation tests (`npm test`).
 
 ## 4. Frontend: Unified Explorer, Navigation Consolidation & Legacy Redirects
 

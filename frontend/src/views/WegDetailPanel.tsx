@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useWegDetail } from '../api/queries.ts'
 import type { WegBegehung, WegDetail } from '../api/types.ts'
 import { DataTable } from '../components/DataTable.tsx'
-import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
+import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Grade, Tag } from '../components/Badges.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { orDash, qualityLabel } from '../domain/format.ts'
@@ -32,18 +32,28 @@ function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   return items
 }
 
-export function WegDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
+export function WegDetailPanel({
+  id,
+  onClose,
+  mode = 'modal',
+}: {
+  id: number
+  onClose: () => void
+  mode?: DetailPanelMode
+}) {
   const { t } = useI18n()
   const query = useWegDetail(id)
   const navigate = useNavigate()
   const w = query.data
+  const subtitleParts = [w?.GIPFEL, w?.GRUPPE, w?.GEBIET, w?.REGION].filter((part): part is string => Boolean(part))
 
   return (
     <DetailPanel
       isOpen
+      mode={mode}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
-      subtitle={w?.ID ? `${orDash(w.GIPFEL)} · ${orDash(w.GEBIET)} · ${orDash(w.REGION)}` : undefined}
+      subtitle={w?.ID ? (subtitleParts.length ? subtitleParts.join(' · ') : `${orDash(w.GIPFEL)} · ${orDash(w.GEBIET)} · ${orDash(w.REGION)}`) : undefined}
     >
       <QueryView query={query}>
         {(weg) =>
