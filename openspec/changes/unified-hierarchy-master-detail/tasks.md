@@ -19,7 +19,7 @@
 ## 4. Frontend: Unified Explorer, Navigation Consolidation & Legacy Redirects
 
 - [x] 4.1 Update `frontend/src/views/WegeTree.tsx` to use React Aria `Tree` single selection (`selectedKeys` / `onSelectionChange`) separated from chevron expand/collapse, plus ancestor auto-expansion for deep-linked `sel` nodes, and update `frontend/src/views/WegeView.tsx` with the master-detail split grid, `HierarchyBreadcrumb`, and owner-aware *"Only my ascents"* toggle; verify tree selection, breadcrumb jump/reset, `only_mine` filtering, list/tree parity, and browser back/forward history in `frontend/src/views/WegeView.test.tsx` (`npm test`).
-- [ ] 4.2 Update `frontend/src/router.tsx` (`/` → `/wege`, `/gebiete` and `/gebiete/$gebietId` redirect routes preserving filters and selection) and `frontend/src/components/Layout.tsx` (3 navigation tabs), remove obsolete `GebieteView.tsx`, `GebieteView.module.css`, and `GipfelListView.tsx`, and replace `GebieteView.test.tsx` with legacy-redirect coverage plus update `Layout.test.tsx` and `router.test.ts`; verify all frontend tests pass (`npm test`).
+- [x] 4.2 Update `frontend/src/router.tsx` (`/` → `/wege`, `/gebiete` and `/gebiete/$gebietId` redirect routes preserving filters and selection) and `frontend/src/components/Layout.tsx` (3 navigation tabs), remove obsolete `GebieteView.tsx`, `GebieteView.module.css`, and `GipfelListView.tsx`, and replace `GebieteView.test.tsx` with legacy-redirect coverage plus update `Layout.test.tsx` and `router.test.ts`; verify all frontend tests pass (`npm test`).
 
 ## 5. End-to-End Verification & Documentation
 

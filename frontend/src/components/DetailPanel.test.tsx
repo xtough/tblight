@@ -91,6 +91,15 @@ describe('DetailPanel bound to a search param', () => {
   })
 })
 
+function stubMatchMedia(matches: boolean) {
+  vi.stubGlobal('matchMedia', () => ({
+    matches,
+    media: '(min-width: 960px)',
+    addEventListener: vi.fn<() => void>(),
+    removeEventListener: vi.fn<() => void>(),
+  }))
+}
+
 describe('DetailPanel inline and responsive modes', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -98,7 +107,7 @@ describe('DetailPanel inline and responsive modes', () => {
 
   it('renders a non-modal aside in inline mode and calls onClose on close button click', async () => {
     const user = userEvent.setup()
-    const onClose = vi.fn()
+    const onClose = vi.fn<() => void>()
     render(
       <DetailPanel isOpen onClose={onClose} mode="inline" title="Schrammsteine" subtitle="Sächsische Schweiz">
         <p>Inline content</p>
@@ -112,14 +121,6 @@ describe('DetailPanel inline and responsive modes', () => {
   })
 
   it('renders inline on wide viewports and modal dialog on narrow viewports in responsive mode', () => {
-    const stubMatchMedia = (matches: boolean) =>
-      vi.stubGlobal('matchMedia', () => ({
-        matches,
-        media: '(min-width: 960px)',
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      }))
-
     stubMatchMedia(true)
     const { rerender } = render(
       <DetailPanel isOpen onClose={() => {}} mode="responsive" title="Wide">

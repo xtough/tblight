@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HierarchyBreadcrumb } from '../components/HierarchyBreadcrumb.tsx'
-import { buildBreadcrumbSegments } from '../domain/hierarchy.ts'
-import type { ParsedNodeKey } from '../domain/search.ts'
+import { buildBreadcrumbSegments, type BreadcrumbSegment } from '../domain/hierarchy.ts'
+import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
 import * as fx from '../test/fixtures.ts'
 import { mockApi, testQueryClient } from '../test/render.tsx'
 import { HierarchyDetailPane } from './HierarchyDetailPane.tsx'
@@ -13,7 +13,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderPane(selected: ParsedNodeKey, onSelect = vi.fn(), onClose = vi.fn()) {
+function renderPane(
+  selected: ParsedNodeKey,
+  onSelect = vi.fn<(level: HierarchyLevel, id: number) => void>(),
+  onClose = vi.fn<() => void>(),
+) {
   const client = testQueryClient()
   render(
     <QueryClientProvider client={client}>
@@ -87,7 +91,7 @@ describe('HierarchyDetailPane', () => {
 describe('HierarchyBreadcrumb', () => {
   it('renders clickable ancestor buttons and marks the last segment active', async () => {
     const user = userEvent.setup()
-    const onSelect = vi.fn()
+    const onSelect = vi.fn<(segment: BreadcrumbSegment) => void>()
     const segments = buildBreadcrumbSegments('Alle', {
       landId: 34,
       landName: 'Deutschland',

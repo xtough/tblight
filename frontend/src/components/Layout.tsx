@@ -5,8 +5,7 @@ import { isLang, type Lang } from '../i18n/lang.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './Layout.module.css'
 
-const TABS: readonly { to: '/gebiete' | '/wege' | '/begehungen' | '/statistik'; label: MessageKey }[] = [
-  { to: '/gebiete', label: 'nav.gebiete' },
+const TABS: readonly { to: '/wege' | '/begehungen' | '/statistik'; label: MessageKey }[] = [
   { to: '/wege', label: 'nav.wege' },
   { to: '/begehungen', label: 'nav.begehungen' },
   { to: '/statistik', label: 'nav.statistik' },

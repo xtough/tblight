@@ -50,12 +50,20 @@ describe('Statistik view', () => {
   })
 
   it('destroys all chart instances when leaving the view', async () => {
-    mockApi({ '/stats': fx.stats, '/regionen': fx.regionen, '/gebiete': fx.gebiete })
+    mockApi({
+      '/stats': fx.stats,
+      '/owner': fx.owner,
+      '/laender': fx.laender,
+      '/regionen': fx.regionen,
+      '/gebiete': fx.gebiete,
+      '/grade_lookup': fx.grades,
+      '/wege/tree': fx.wegTree,
+    })
     const user = userEvent.setup()
     renderApp('/statistik')
     await waitFor(() => expect(charts.live.size).toBe(4))
-    await user.click(screen.getByRole('link', { name: 'Gebiete & Gipfel' }))
-    await screen.findByText('Schrammsteine')
+    await user.click(screen.getByRole('link', { name: 'Gebiete & Wege' }))
+    await screen.findByRole('treegrid', { name: 'Wege nach Hierarchie' })
     expect(charts.live.size).toBe(0)
     expect(charts.created).toBe(4)
   })

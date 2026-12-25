@@ -11,9 +11,11 @@ afterEach(() => {
 
 function wegeApi() {
   return mockApi({
+    '/owner': fx.owner,
     '/laender': fx.laender,
     '/regionen': fx.regionen,
     '/gebiete': fx.gebiete,
+    '/gebiete/12': fx.gebietDetail,
     '/grade_lookup': fx.grades,
     '/personen': fx.personen,
     '/wege': (url: URL) => fx.page(fx.wegList, Number(url.searchParams.get('page') ?? 1), 160),
@@ -27,42 +29,41 @@ describe('Layout and NavTabs', () => {
   it('marks the tab of the current route as active', async () => {
     mockApi({})
     renderApp('/wege')
-    const tab = await screen.findByRole('link', { name: 'Wege' })
+    const tab = await screen.findByRole('link', { name: 'Gebiete & Wege' })
     expect(tab).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Statistik' })).not.toHaveAttribute('aria-current')
   })
 
-  it('keeps the area tab active while drilling down', async () => {
-    mockApi({})
+  it('keeps the unified tab active when redirected from a legacy /gebiete/:id link', async () => {
+    wegeApi()
     renderApp('/gebiete/12')
-    expect(await screen.findByRole('link', { name: 'Gebiete & Gipfel' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('link', { name: 'Gebiete & Wege' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('creates history entries for tab navigation; back returns to the previous tab', async () => {
     mockApi({})
     const user = userEvent.setup()
-    const { history } = renderApp('/gebiete')
-    await user.click(await screen.findByRole('link', { name: 'Wege' }))
-    await waitFor(() => expect(currentUrl(history)).toBe('/wege'))
+    const { history } = renderApp('/wege')
+    await user.click(await screen.findByRole('link', { name: 'Begehungen' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen'))
     await user.click(screen.getByRole('link', { name: 'Statistik' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/statistik'))
 
     history.back()
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Wege' })).toHaveAttribute('aria-current', 'page'))
-    expect(currentUrl(history)).toBe('/wege')
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Begehungen' })).toHaveAttribute('aria-current', 'page'))
+    expect(currentUrl(history)).toBe('/begehungen')
   })
 
-  it('shows the header and navigation in English', async () => {
+  it('shows the header and three unified navigation tabs in English', async () => {
     mockApi({})
     renderApp('/wege', { lang: 'en' })
     const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Areas & summits',
-      'Routes',
+      'Areas & routes',
       'Ascents',
       'Statistics',
     ])
-    expect(within(nav).getByRole('link', { name: 'Routes' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Areas & routes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch 6 Climbing logbook')
   })
 })
@@ -70,7 +71,7 @@ describe('Layout and NavTabs', () => {
 describe('Language switch', () => {
   it('marks the active language as selected', async () => {
     mockApi({})
-    renderApp('/gebiete')
+    renderApp('/wege')
     const group = await screen.findByRole('radiogroup', { name: 'Sprache' })
     expect(within(group).getByRole('radio', { name: 'Deutsch' })).toBeChecked()
     expect(within(group).getByRole('radio', { name: 'English' })).not.toBeChecked()
@@ -87,25 +88,24 @@ describe('Language switch', () => {
 
     expect(await screen.findByRole('radiogroup', { name: 'Language' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'English' })).toBeChecked()
-    expect(screen.getByRole('link', { name: 'Routes' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Areas & routes' })).toHaveAttribute('aria-current', 'page')
     expect(currentUrl(history)).toBe('/wege?gebiet=12&page=3')
     expect(screen.getByRole('button', { name: '3' })).toHaveAttribute('aria-current', 'page')
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem(STORAGE_KEY)).toBe('en')
   })
 
-  it('keeps the chosen language across navigation', async () => {
+  it('keeps the chosen language across navigation and inline detail view', async () => {
     wegeApi()
     const user = userEvent.setup()
-    const { history } = renderApp('/gebiete')
+    const { history } = renderApp('/begehungen')
     await user.click(await screen.findByRole('radio', { name: 'English' }))
-    await user.click(screen.getByRole('link', { name: 'Routes' }))
+    await user.click(screen.getByRole('link', { name: 'Areas & routes' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/wege'))
     await user.click(await screen.findByRole('radio', { name: 'List' }))
     await user.click(await screen.findByText('Alter Weg'))
-    await screen.findByRole('dialog')
-    // The modal dialog hides the header from the accessibility tree.
-    expect(screen.getByRole('link', { name: 'Routes', hidden: true })).toHaveAttribute('aria-current', 'page')
+    await screen.findByRole('complementary', { name: 'Alter Weg' })
+    expect(screen.getByRole('link', { name: 'Areas & routes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })

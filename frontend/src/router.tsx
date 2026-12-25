@@ -10,6 +10,7 @@ import {
 import { Layout } from './components/Layout.tsx'
 import { Empty } from './components/StateViews.tsx'
 import {
+  formatNodeKey,
   optInt,
   parseBegehungenSearch,
   parseGebieteSearch,
@@ -18,8 +19,6 @@ import {
 } from './domain/search.ts'
 import { useI18n } from './i18n/LocaleProvider.tsx'
 import { BegehungenView } from './views/BegehungenView.tsx'
-import { GebieteView } from './views/GebieteView.tsx'
-import { GipfelListView } from './views/GipfelListView.tsx'
 import { WegeView } from './views/WegeView.tsx'
 
 export interface RouterContext {
@@ -40,7 +39,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/gebiete', replace: true })
+    throw redirect({ to: '/wege', replace: true })
   },
 })
 
@@ -48,7 +47,13 @@ export const gebieteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/gebiete',
   validateSearch: parseGebieteSearch,
-  component: GebieteView,
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: '/wege',
+      search: { region: search.region, q: search.q },
+      replace: true,
+    })
+  },
 })
 
 export const gebietRoute = createRoute({
@@ -59,7 +64,22 @@ export const gebietRoute = createRoute({
     stringify: ({ gebietId }) => ({ gebietId: String(gebietId) }),
   },
   validateSearch: parseGebietSearch,
-  component: GipfelListView,
+  beforeLoad: ({ params, search }) => {
+    const gebiet = params.gebietId > 0 ? params.gebietId : undefined
+    const sel =
+      search.weg !== undefined
+        ? formatNodeKey('weg', search.weg)
+        : search.gipfel !== undefined
+          ? formatNodeKey('gipfel', search.gipfel)
+          : gebiet !== undefined
+            ? formatNodeKey('gebiet', gebiet)
+            : undefined
+    throw redirect({
+      to: '/wege',
+      search: { gebiet, sel },
+      replace: true,
+    })
+  },
 })
 
 export const wegeRoute = createRoute({

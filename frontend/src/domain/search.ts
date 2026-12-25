@@ -93,6 +93,8 @@ export interface WegeSearch {
   view?: 'list'
   page?: number
   sel?: HierarchyNodeKey
+  /** Legacy deep-link param; always normalized into `sel` and cleared. */
+  weg?: undefined
 }
 
 export interface BegehungenSearch {
@@ -127,6 +129,7 @@ export const parseWegeSearch = (s: Raw): WegeSearch => {
     view: optWegeView(s.view),
     page: optPage(s.page),
     sel,
+    weg: undefined,
   }
 }
 
