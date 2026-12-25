@@ -32,6 +32,49 @@ export interface GebietSearch {
 
 export type WegeViewMode = 'tree' | 'list'
 
+export type HierarchyLevel = 'land' | 'region' | 'gebiet' | 'gruppe' | 'gipfel' | 'weg'
+
+export type HierarchyNodeKey = `${HierarchyLevel}:${number}`
+
+export interface ParsedNodeKey {
+  level: HierarchyLevel
+  id: number
+}
+
+const HIERARCHY_LEVELS: ReadonlySet<string> = new Set<HierarchyLevel>([
+  'land',
+  'region',
+  'gebiet',
+  'gruppe',
+  'gipfel',
+  'weg',
+])
+
+export function formatNodeKey(level: HierarchyLevel, id: number): HierarchyNodeKey {
+  return `${level}:${id}`
+}
+
+export function parseNodeKey(value: unknown): ParsedNodeKey | undefined {
+  if (typeof value !== 'string') return undefined
+  const sep = value.indexOf(':')
+  if (sep < 0) return undefined
+  const level = value.slice(0, sep)
+  if (!HIERARCHY_LEVELS.has(level)) return undefined
+  const id = optInt(value.slice(sep + 1))
+  if (id === undefined) return undefined
+  return { level: level as HierarchyLevel, id }
+}
+
+export function optNodeKey(value: unknown): HierarchyNodeKey | undefined {
+  const parsed = parseNodeKey(value)
+  return parsed ? formatNodeKey(parsed.level, parsed.id) : undefined
+}
+
+export function optFlag(value: unknown): 1 | undefined {
+  if (value === 1 || value === '1' || value === true || value === 'true') return 1
+  return undefined
+}
+
 /** View mode for /wege; 'tree' is the default and is omitted from the URL. */
 export function optWegeView(value: unknown): 'list' | undefined {
   return value === 'list' ? 'list' : undefined
@@ -41,12 +84,15 @@ export interface WegeSearch {
   land?: number
   region?: number
   gebiet?: number
+  gruppe?: number
+  gipfel?: number
   grdmin?: number
   grdmax?: number
   q?: string
+  mine?: 1
   view?: 'list'
   page?: number
-  weg?: number
+  sel?: HierarchyNodeKey
 }
 
 export interface BegehungenSearch {
@@ -63,18 +109,26 @@ export const parseGebieteSearch = (s: Raw): GebieteSearch =>
 
 export const parseGebietSearch = (s: Raw): GebietSearch => ({ gipfel: optInt(s.gipfel), weg: optInt(s.weg) })
 
-export const parseWegeSearch = (s: Raw): WegeSearch =>
-  ({
+export const parseWegeSearch = (s: Raw): WegeSearch => {
+  const sel = optNodeKey(s.sel) ?? (() => {
+    const legacyWeg = optInt(s.weg)
+    return legacyWeg !== undefined ? formatNodeKey('weg', legacyWeg) : undefined
+  })()
+  return {
     land: optInt(s.land),
     region: optInt(s.region),
     gebiet: optInt(s.gebiet),
+    gruppe: optInt(s.gruppe),
+    gipfel: optInt(s.gipfel),
     grdmin: optInt(s.grdmin, 0),
     grdmax: optInt(s.grdmax, 0),
     q: optText(s.q),
+    mine: optFlag(s.mine),
     view: optWegeView(s.view),
     page: optPage(s.page),
-    weg: optInt(s.weg),
-  })
+    sel,
+  }
+}
 
 export const parseBegehungenSearch = (s: Raw): BegehungenSearch =>
   ({ person: optInt(s.person), jahr: optInt(s.jahr), page: optPage(s.page), beg: optInt(s.beg) })
