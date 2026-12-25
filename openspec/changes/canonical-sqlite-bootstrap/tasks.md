@@ -24,7 +24,7 @@
 
 - [x] 5.1 Record the design rationale in `.github/development-journal.md` (47-table canonical schema boundary including verified `WEGE_VERSIONEN`/`KARTEN`/`KOORDINATEN` findings, standalone `clean_db.py` preserving the Firebird fidelity gate, `--help` CLI contract, and `TB_DB_PATH` non-destructive testing); verify diff is concise and accurate.
 - [x] 5.2 Update user-facing documentation in `README.md` and `SETUP.md` covering `py init_db.py`, `py clean_db.py`, `TB_DB_PATH`, `--help`, and safe missing-DB behavior, and create `DEVELOPMENT.md` (linked from `README.md` and `SETUP.md`) documenting non-destructive testing of fresh/cleaned canonical SQLite databases via `TB_DB_PATH` alongside existing `TB6.sqlite`, test/lint commands, and schema maintenance; verify documented commands match actual CLI flags.
-- [ ] 5.3 Update `CHANGELOG.md` under `[Unreleased]` with concise user-facing entries for `init_db.py`, `clean_db.py`, and safe missing-DB handling in `app.py`, and run the full test suite (`py -m pytest -v`) verifying zero regressions.
+- [x] 5.3 Update `CHANGELOG.md` under `[Unreleased]` with concise user-facing entries for `init_db.py`, `clean_db.py`, and safe missing-DB handling in `app.py`, and run the full test suite (`py -m pytest -v`) verifying zero regressions.
 
 ## Workflow follow-up
 
