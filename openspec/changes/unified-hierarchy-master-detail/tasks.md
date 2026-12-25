@@ -8,8 +8,8 @@
 ## 2. Frontend: Domain State, Breadcrumb Logic, and API Client
 
 - [x] 2.1 Extend `frontend/src/domain/search.ts` with `HierarchyLevel`, `HierarchyNodeKey` (`sel`), `parseNodeKey`, `mine`, `gruppe`, `gipfel`, and legacy `?weg=<id>` → `sel: "weg:<id>"` normalization, plus pure `buildBreadcrumbSegments` / ancestor-key helpers in `frontend/src/domain/hierarchy.ts`; verify with unit tests in `frontend/src/domain/search.test.ts` and `frontend/src/domain/hierarchy.test.ts` (`npm test`).
-- [ ] 2.2 Add TypeScript interfaces, endpoint fetchers, and TanStack Query hooks (`useOwner`, `useLandDetail`, `useRegionDetail`, `useGebietDetail`, `useGruppeDetail`, plus `only_mine` on `WegeFilterParams`) in `frontend/src/api/types.ts`, `endpoints.ts`, `queries.ts`, and fixtures in `frontend/src/test/fixtures.ts`; verify with `npm run typecheck` and `frontend/src/api/queries.test.tsx`.
-- [ ] 2.3 Add German and English UI messages for the unified tab label, *"Only my ascents"* toggle, breadcrumb root/aria-label, and new level detail labels (`Land`, `Region`, `Gebiet`, `Gipfelgruppe`, rock type, scale, summary counts) in `frontend/src/i18n/de.ts` and `frontend/src/i18n/en.ts`; verify key parity with `npm run typecheck`.
+- [x] 2.2 Add TypeScript interfaces, endpoint fetchers, and TanStack Query hooks (`useOwner`, `useLandDetail`, `useRegionDetail`, `useGebietDetail`, `useGruppeDetail`, plus `only_mine` on `WegeFilterParams`) in `frontend/src/api/types.ts`, `endpoints.ts`, `queries.ts`, and fixtures in `frontend/src/test/fixtures.ts`; verify with `npm run typecheck` and `frontend/src/api/queries.test.tsx`.
+- [x] 2.3 Add German and English UI messages for the unified tab label, *"Only my ascents"* toggle, breadcrumb root/aria-label, and new level detail labels (`Land`, `Region`, `Gebiet`, `Gipfelgruppe`, rock type, scale, summary counts) in `frontend/src/i18n/de.ts` and `frontend/src/i18n/en.ts`; verify key parity with `npm run typecheck`.
 
 ## 3. Frontend: Master-Detail Layout, Breadcrumb, and Level Detail Panes
 
