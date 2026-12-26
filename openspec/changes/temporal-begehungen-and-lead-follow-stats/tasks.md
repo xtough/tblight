@@ -2,8 +2,8 @@
 
 ## 1. Backend Role Classification & Statistics Split (#13)
 
-- [ ] 1.1 Add reusable SQL helper in `app.py` classifying each `BEGEHUNGEN` row live from `SEILSCHAFT` + `BEGART.V` into `lead`, `follow`, `attempt`, or `other`, and add unit tests in `test_app_api.py` verifying `N_LEAD + N_FOLLOW + N_ATTEMPTS + N_OTHER == N_TOTAL`, `g.F.` as lead, `Teilnahme` as follow, and owner-less DB fallback (`pytest test_app_api.py`).
-- [ ] 1.2 Extend `GET /api/stats` in `app.py` to include `N_LEAD`, `N_FOLLOW`, and `N_ATTEMPTS` in `summary` and `N_LEAD`/`N_FOLLOW` on `per_year` and `grade_dist` (preserving `N` and `N_BEGEHUNGEN`), and verify with API tests in `test_app_api.py` that `N_LEAD + N_FOLLOW == N_BEGEHUNGEN`, attempts are excluded from charts, and non-owner records are excluded (`pytest test_app_api.py`).
+- [x] 1.1 Add reusable SQL helper in `app.py` classifying each `BEGEHUNGEN` row live from `SEILSCHAFT` + `BEGART.V` into `lead`, `follow`, `attempt`, or `other`, and add unit tests in `test_app_api.py` verifying `N_LEAD + N_FOLLOW + N_ATTEMPTS + N_OTHER == N_TOTAL`, `g.F.` as lead, `Teilnahme` as follow, and owner-less DB fallback (`pytest test_app_api.py`).
+- [x] 1.2 Extend `GET /api/stats` in `app.py` to include `N_LEAD`, `N_FOLLOW`, and `N_ATTEMPTS` in `summary` and `N_LEAD`/`N_FOLLOW` on `per_year` and `grade_dist` (preserving `N` and `N_BEGEHUNGEN`), and verify with API tests in `test_app_api.py` that `N_LEAD + N_FOLLOW == N_BEGEHUNGEN`, attempts are excluded from charts, and non-owner records are excluded (`pytest test_app_api.py`).
 
 ## 2. Backend Temporal Ascent Read Endpoints & List Toggle (#4)
 

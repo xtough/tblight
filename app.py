@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
 from typing import Literal, Optional
@@ -177,12 +177,27 @@ def one(con, sql, params=()):
     return dict(r) if r else None
 
 
+def _has_table(con: sqlite3.Connection, table_name: str) -> bool:
+    return (
+        con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _owner_nutzer_id(con: sqlite3.Connection) -> Optional[int]:
+    """Return the lowest NUTZER.ID (used as FK by TAGESNOTIZ), or None."""
+    if not _has_table(con, "NUTZER"):
+        return None
+    row = con.execute("SELECT ID FROM NUTZER ORDER BY ID LIMIT 1").fetchone()
+    return int(row[0]) if row and row[0] is not None else None
+
+
 def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
     """Logbook owner: the person of the NUTZER record with the lowest ID, or None."""
-    has_nutzer = con.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'NUTZER'"
-    ).fetchone()
-    if not has_nutzer:
+    if not _has_table(con, "NUTZER"):
         return None
     owner = one(con, """
         SELECT p.ID, p.VORNAME, p.NAME, p.SPITZNAME
@@ -190,6 +205,52 @@ def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
         ORDER BY n.ID LIMIT 1
     """)
     return owner if owner and owner["ID"] is not None else None
+
+
+def owner_role_cte(owner_id: Optional[int]) -> tuple[str, list]:
+    """CTE classifying each BEGEHUNG_ID for the active owner via SEILSCHAFT + BEGART.V.
+
+    Produces columns (BEGEHUNG_ID, is_attempt, is_lead) with at most one row per ascent:
+    - Absent from CTE -> non-owner / foreign ('other')
+    - is_attempt = 1  -> owner attempt ('attempt')
+    - is_lead = 1     -> successful owner lead (BEGART.V = 'T', 'lead')
+    - otherwise       -> successful owner follow (BEGART.V = 'F', 'follow')
+    """
+    if owner_id is None:
+        return (
+            "owner_roles AS ("
+            "SELECT NULL AS BEGEHUNG_ID, 0 AS is_attempt, 0 AS is_lead WHERE 1 = 0"
+            ")",
+            [],
+        )
+    return (
+        """owner_roles AS (
+            SELECT s.BEGEHUNG_ID,
+                   MIN(CASE WHEN s.VERSUCH = 'F' THEN 0 ELSE 1 END) AS is_attempt,
+                   MAX(CASE WHEN s.VERSUCH = 'F' AND ba.V = 'T' THEN 1 ELSE 0 END) AS is_lead
+            FROM SEILSCHAFT s
+            LEFT JOIN BEGART ba ON ba.ID = s.ART
+            WHERE s.PERSON_ID = ?
+            GROUP BY s.BEGEHUNG_ID
+        )""",
+        [owner_id],
+    )
+
+
+OWNER_ROLE_CASE = """CASE
+    WHEN o.BEGEHUNG_ID IS NULL THEN 'other'
+    WHEN o.is_attempt = 1 THEN 'attempt'
+    WHEN o.is_lead = 1 THEN 'lead'
+    ELSE 'follow'
+END"""
+
+OWNER_ROLE_COUNT_COLS = """
+    COUNT(*) AS N_TOTAL,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 AND o.is_lead = 1 THEN 1 ELSE 0 END), 0) AS N_LEAD,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 AND o.is_lead = 0 THEN 1 ELSE 0 END), 0) AS N_FOLLOW,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 1 THEN 1 ELSE 0 END), 0) AS N_ATTEMPTS,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NULL THEN 1 ELSE 0 END), 0) AS N_OTHER
+"""
 
 
 def owner_ascent_filter(
@@ -1599,23 +1660,58 @@ def get_stats():
     with db() as con:
         owner_id = _owner_id(con)
         own, p = owner_ascent_filter(owner_id, successful_only=True)
+        role_cte, role_params = owner_role_cte(owner_id)
 
-        # Ascents per year
-        per_year = rows(con, f"""
-            SELECT strftime('%Y', DATUM) as JAHR, COUNT(*) as N
-            FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL AND {own}
-            GROUP BY JAHR ORDER BY JAHR
-        """, p)
+        # Ascents per year (successful owner ascents split by lead/follow)
+        if owner_id is not None:
+            per_year = rows(con, f"""
+                WITH {role_cte}
+                SELECT strftime('%Y', b.DATUM) as JAHR,
+                       COUNT(*) as N,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                WHERE b.DATUM IS NOT NULL AND o.is_attempt = 0
+                GROUP BY JAHR ORDER BY JAHR
+            """, role_params)
+        else:
+            per_year = rows(con, """
+                SELECT strftime('%Y', DATUM) as JAHR,
+                       COUNT(*) as N,
+                       0 as N_LEAD,
+                       0 as N_FOLLOW
+                FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL
+                GROUP BY JAHR ORDER BY JAHR
+            """)
 
-        # Grade distribution of ascents
-        grade_dist = rows(con, f"""
-            SELECT g.GRDR as GRAD, COUNT(*) as N
-            FROM BEGEHUNGEN b
-            JOIN WEGE w ON w.ID = b.WEG_ID
-            JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND {own}
-            GROUP BY w.GRDX ORDER BY w.GRDX
-        """, p)
+        # Grade distribution of ascents (successful owner ascents split by lead/follow)
+        if owner_id is not None:
+            grade_dist = rows(con, f"""
+                WITH {role_cte}
+                SELECT g.GRDR as GRAD,
+                       COUNT(*) as N,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                JOIN WEGE w ON w.ID = b.WEG_ID
+                JOIN GRADE g ON g.GRDX = w.GRDX
+                WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND o.is_attempt = 0
+                GROUP BY w.GRDX ORDER BY w.GRDX
+            """, role_params)
+        else:
+            grade_dist = rows(con, """
+                SELECT g.GRDR as GRAD,
+                       COUNT(*) as N,
+                       0 as N_LEAD,
+                       0 as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN WEGE w ON w.ID = b.WEG_ID
+                JOIN GRADE g ON g.GRDX = w.GRDX
+                WHERE w.GRDX IS NOT NULL AND w.GRDX > 0
+                GROUP BY w.GRDX ORDER BY w.GRDX
+            """)
 
         # Top partners (by ascent count), excluding the owner
         not_owner, p_not_owner = ("s.PERSON_ID <> ?", [owner_id]) if owner_id is not None else ("1 = 1", [])
@@ -1641,20 +1737,45 @@ def get_stats():
         """, p)
 
         # Summary counts
-        summary = one(con, f"""
-            SELECT
-                COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
-                COUNT(DISTINCT b.WEG_ID) as N_WEGE,
-                COUNT(DISTINCT gp.ID) as N_GIPFEL,
-                COUNT(DISTINCT ge.ID) as N_GEBIETE,
-                MIN(b.DATUM) as ERSTE,
-                MAX(b.DATUM) as LETZTE
-            FROM BEGEHUNGEN b
-            LEFT JOIN WEGE w ON w.ID = b.WEG_ID
-            LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-            WHERE {own}
-        """, p)
+        if owner_id is not None:
+            summary = one(con, f"""
+                WITH {role_cte}
+                SELECT
+                    COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                    COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                    COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW,
+                    (SELECT COUNT(*) FROM BEGEHUNGEN ba
+                     JOIN owner_roles oa ON oa.BEGEHUNG_ID = ba.ID
+                     WHERE oa.is_attempt = 1) as N_ATTEMPTS,
+                    COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                    COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                    COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                    MIN(b.DATUM) as ERSTE,
+                    MAX(b.DATUM) as LETZTE
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+                LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+                LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+                WHERE o.is_attempt = 0
+            """, role_params)
+        else:
+            summary = one(con, """
+                SELECT
+                    COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                    0 as N_LEAD,
+                    0 as N_FOLLOW,
+                    0 as N_ATTEMPTS,
+                    COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                    COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                    COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                    MIN(b.DATUM) as ERSTE,
+                    MAX(b.DATUM) as LETZTE
+                FROM BEGEHUNGEN b
+                LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+                LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+                LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            """)
 
         return {
             "summary": summary,

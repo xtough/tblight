@@ -700,15 +700,21 @@ def test_owner_endpoint_without_owner(ownerless_client):
 
 def test_stats_count_only_owner_ascents(mixed_client):
     stats = mixed_client.get("/api/stats").json()
-    # 5000, 5003 and 5005 count; 5004 is an owner attempt
+    # 5000 (lead), 5003 (follow) and 5005 (lead) count; 5004 is an owner attempt
     assert stats["summary"] == {
-        "N_BEGEHUNGEN": 3, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
+        "N_BEGEHUNGEN": 3, "N_LEAD": 2, "N_FOLLOW": 1, "N_ATTEMPTS": 1,
+        "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
         "ERSTE": "2023-06-01", "LETZTE": "2026-08-15",
     }
     assert stats["per_year"] == [
-        {"JAHR": "2023", "N": 1}, {"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1},
+        {"JAHR": "2023", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
+        {"JAHR": "2025", "N": 1, "N_LEAD": 0, "N_FOLLOW": 1},
+        {"JAHR": "2026", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
     ]
-    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 2}]
+    assert stats["grade_dist"] == [
+        {"GRAD": "V", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
+        {"GRAD": "VIIa", "N": 2, "N_LEAD": 1, "N_FOLLOW": 1},
+    ]
     assert stats["areas_visited"] == [
         {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 3, "N_GIPFEL": 2}
     ]
@@ -1581,3 +1587,113 @@ def test_backup_restore_resets_cached_integrity_state_for_immediate_writes(tmp_p
     finally:
         backend.app.state.db_path = prev_db
         backend.app.state._integrity_cache = {}
+
+
+# ── Owner Role Classification & Lead/Follow Statistics (#13) ────────────────
+
+
+def test_owner_role_cte_classifies_begart_v_and_ownerless_fallback(tmp_path: Path):
+    db_path = _create_db(tmp_path / "roles.sqlite")
+    con = sqlite3.connect(db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        con.executescript(
+            """
+            INSERT INTO "BEGART" (ID, ART, TEXT, V) VALUES
+                (0, 'Teilnahme', 'Teilnahme', 'F'),
+                (5, 'g.F.', 'geteilte Führung', 'T');
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
+                (5010, 1000, '2024-05-01'),
+                (5011, 1000, '2024-05-02'),
+                (5012, 1000, '2024-05-03'),
+                (5013, 1000, '1890-01-01');
+            -- 5010: g.F. (V='T' in BEGART, even if SEILSCHAFT.V is 'F') -> lead
+            -- 5011: Teilnahme (V='F' in BEGART) -> follow
+            -- 5012: lead attempt (VERSUCH='T') -> attempt
+            -- 5013: third-party only -> other
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V) VALUES
+                (9010, 5010, 1, 5, 1, 'F', 'F'),
+                (9011, 5011, 1, 0, 1, 'F', 'F'),
+                (9012, 5012, 1, 5, NULL, 'T', 'T'),
+                (9013, 5013, 2, 1, NULL, 'F', 'T');
+            """
+        )
+
+        # With owner (person 1): 5000 (lead), 5010 (g.F. -> lead), 5011 (Teilnahme -> follow),
+        # 5012 (attempt), 5013 (other)
+        cte, params = backend.owner_role_cte(1)
+        counts = dict(
+            con.execute(
+                f"""
+                WITH {cte}
+                SELECT {backend.OWNER_ROLE_COUNT_COLS}
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                params,
+            ).fetchone()
+        )
+        assert counts == {
+            "N_TOTAL": 5,
+            "N_LEAD": 2,
+            "N_FOLLOW": 1,
+            "N_ATTEMPTS": 1,
+            "N_OTHER": 1,
+        }
+        assert (
+            counts["N_LEAD"] + counts["N_FOLLOW"] + counts["N_ATTEMPTS"] + counts["N_OTHER"]
+            == counts["N_TOTAL"]
+        )
+
+        roles = {
+            r["ID"]: r["ROLE"]
+            for r in con.execute(
+                f"""
+                WITH {cte}
+                SELECT b.ID, {backend.OWNER_ROLE_CASE} AS ROLE
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                params,
+            ).fetchall()
+        }
+        assert roles == {
+            5000: "lead",
+            5010: "lead",
+            5011: "follow",
+            5012: "attempt",
+            5013: "other",
+        }
+
+        # Owner-less fallback: all ascents classified as 'other'
+        no_cte, no_params = backend.owner_role_cte(None)
+        no_owner_counts = dict(
+            con.execute(
+                f"""
+                WITH {no_cte}
+                SELECT {backend.OWNER_ROLE_COUNT_COLS}
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                no_params,
+            ).fetchone()
+        )
+        assert no_owner_counts == {
+            "N_TOTAL": 5,
+            "N_LEAD": 0,
+            "N_FOLLOW": 0,
+            "N_ATTEMPTS": 0,
+            "N_OTHER": 5,
+        }
+    finally:
+        con.close()
+
+
+def test_stats_ownerless_keeps_unscoped_totals_with_zero_role_split(ownerless_client):
+    stats = ownerless_client.get("/api/stats").json()
+    assert stats["summary"]["N_BEGEHUNGEN"] == 6
+    assert stats["summary"]["N_LEAD"] == 0
+    assert stats["summary"]["N_FOLLOW"] == 0
+    assert stats["summary"]["N_ATTEMPTS"] == 0
+    assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["per_year"])
+    assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["grade_dist"])
