@@ -18,5 +18,5 @@
 
 ## 4. Documentation and Full Verification
 
-- [ ] 4.1 Document `backup_db.py` CLI usage, `TB_MAX_BACKUP_BYTES`, `/api/backup/*` endpoints, and the `/datenbank` UI in `README.md` / `DEVELOPMENT.md`, and update `CHANGELOG.md` and `.github/development-journal.md` with the backup/restore strategy and key decisions. Verify documented CLI commands match `py backup_db.py --help`.
-- [ ] 4.2 Run the full backend test suite (`py -m pytest`) and full frontend checks (`npm run typecheck && npm run lint && npm test && npm run build` in `frontend/`) and confirm all checks pass with zero warnings or failures.
+- [x] 4.1 Document `backup_db.py` CLI usage, `TB_MAX_BACKUP_BYTES`, `/api/backup/*` endpoints, and the `/datenbank` UI in `README.md` / `DEVELOPMENT.md`, and update `CHANGELOG.md` and `.github/development-journal.md` with the backup/restore strategy and key decisions. Verify documented CLI commands match `py backup_db.py --help`.
+- [x] 4.2 Run the full backend test suite (`py -m pytest`) and full frontend checks (`npm run typecheck && npm run lint && npm test && npm run build` in `frontend/`) and confirm all checks pass with zero warnings or failures.

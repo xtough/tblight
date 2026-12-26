@@ -8,7 +8,7 @@ Reference source page:
 
 ## Project Scope
 
-- Firebird-free canonical SQLite database bootstrap (`init_db.py`) and migrated-database cleanup (`clean_db.py`)
+- Firebird-free canonical SQLite database bootstrap (`init_db.py`), migrated-database cleanup (`clean_db.py`), and atomic SQLite backup & validated restore (`backup_db.py`, `/api/backup/*`, `/datenbank`)
 - Firebird 2.1 to SQLite migration tooling (`fdb_restore.py`, `migrate_to_sqlite.py`)
 - Read/write API and a web UI (React single-page app) for browsing and analysis
 - Migration fidelity validation and promotion gate
@@ -45,6 +45,29 @@ py clean_db.py --db ./TB6.sqlite --in-place
 # inspect all options
 py clean_db.py --help
 ```
+
+## Backing Up and Restoring SQLite (`backup_db.py` & `/datenbank`)
+
+`backup_db.py` creates corruption-safe online backups of the entire SQLite database (using `sqlite3.Connection.backup()`, safe even while `app.py` is running or WAL journals are active) and performs validated full-database restores following `stage -> validate -> .previous -> promote`:
+
+```bash
+# create a zipped online backup with manifest.json and SHA-256 checksum (default)
+py backup_db.py backup --output ./TB6-backup.sqlite.zip
+
+# create a raw .sqlite online backup
+py backup_db.py backup --format sqlite --output ./TB6-backup.sqlite
+
+# restore a backup (validates checksum, integrity_check, foreign_key_check, and core PK/FK schema;
+# snapshots existing TB6.sqlite to TB6.sqlite.previous before replacing)
+py backup_db.py restore --input ./TB6-backup.sqlite.zip --yes
+
+# inspect all options
+py backup_db.py --help
+py backup_db.py backup --help
+py backup_db.py restore --help
+```
+
+The same online backup and confirmed full-database restore workflow is also available in the web UI under the **Datenbank** / **Database** tab (`/datenbank`) and via the REST API (`GET /api/backup/status`, `GET /api/backup?format=zip|sqlite`, `POST /api/backup/restore`).
 
 ## Restoring a Firebird Backup
 
@@ -86,7 +109,7 @@ SYSDBA password is read from `ISC_PASSWORD` or `ISQL_PASSWORD` env vars, or prom
   - `TB_FIREBIRD_PASS` — Firebird password (default: `masterkey`)
   - `TB_ISQL_PATH` — explicit path to `isql` executable (default: resolved from PATH)
 - Run `py init_db.py` to create a fresh `TB6.sqlite` without Firebird, **or** run `py migrate_to_sqlite.py` to migrate Firebird → SQLite and promote to `TB6.sqlite`
-- Optionally set `TB_DB_PATH` to point `app.py` (and `init_db.py` / `clean_db.py`) at a non-default SQLite file
+- Optionally set `TB_DB_PATH` to point `app.py` (and `init_db.py` / `clean_db.py` / `backup_db.py`) at a non-default SQLite file, and `TB_MAX_BACKUP_BYTES` (default `268435456` / 256 MiB) to adjust the restore upload/extraction size limit
 - Run `py app.py` (see `py app.py --help`) to start the local server (API and web UI); startup exits cleanly with instructions if the database file is missing
 - Open your browser on <http://localhost:8000>
 
