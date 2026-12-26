@@ -7,9 +7,9 @@
 
 ## 2. Backend Temporal Ascent Read Endpoints & List Toggle (#4)
 
-- [ ] 2.1 Extend `GET /api/begehungen` in `app.py` with `only_mine: bool = True` plus `EIGENE` and `OWNER_ROLE` fields on returned items, and add tests in `test_app_api.py` confirming default owner-only filtering, `only_mine=false` inclusion of non-owner rows, and combined `person_id`/`year` filtering (`pytest test_app_api.py`).
-- [ ] 2.2 Implement `GET /api/begehungen/tree` (`level=year|month|day`, `year`, `month`, `person_id`, `only_mine=true`) registered before `/api/begehungen/{beg_id}` in `app.py`, returning role-split bucket counts, climbing day counts, and `N_NOTIZEN`, with unit tests covering all three levels, filter pruning, invalid levels, and route ordering (`pytest test_app_api.py`).
-- [ ] 2.3 Implement `GET /api/begehungen/zeit/{year}`, `GET /api/begehungen/zeit/{year}/{month}`, and `GET /api/begehungen/zeit/{year}/{month}/{day}` in `app.py` (using sargable `DATUM` range queries, returning year `days` for the heatmap, `tagesnotizen` for the day, and `POSNR`-ordered ascents with `NULL`s last then `ID`), and verify valid responses, `POSNR` ordering, and HTTP 422 on invalid dates like `2024/02/31` (`pytest test_app_api.py`).
+- [x] 2.1 Extend `GET /api/begehungen` in `app.py` with `only_mine: bool = True` plus `EIGENE` and `OWNER_ROLE` fields on returned items, and add tests in `test_app_api.py` confirming default owner-only filtering, `only_mine=false` inclusion of non-owner rows, and combined `person_id`/`year` filtering (`pytest test_app_api.py`).
+- [x] 2.2 Implement `GET /api/begehungen/tree` (`level=year|month|day`, `year`, `month`, `person_id`, `only_mine=true`) registered before `/api/begehungen/{beg_id}` in `app.py`, returning role-split bucket counts, climbing day counts, and `N_NOTIZEN`, with unit tests covering all three levels, filter pruning, invalid levels, and route ordering (`pytest test_app_api.py`).
+- [x] 2.3 Implement `GET /api/begehungen/zeit/{year}`, `GET /api/begehungen/zeit/{year}/{month}`, and `GET /api/begehungen/zeit/{year}/{month}/{day}` in `app.py` (using sargable `DATUM` range queries, returning year `days` for the heatmap, `tagesnotizen` for the day, and `POSNR`-ordered ascents with `NULL`s last then `ID`), and verify valid responses, `POSNR` ordering, and HTTP 422 on invalid dates like `2024/02/31` (`pytest test_app_api.py`).
 
 ## 3. Backend `TAGESNOTIZ` Write Endpoints
 

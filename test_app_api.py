@@ -120,11 +120,23 @@ CREATE TABLE "BEGEHUNGEN" (
     "WEG_ID" INTEGER NOT NULL,
     "DATUM" TEXT,
     "NOTIZ" TEXT,
+    "POSNR" INTEGER,
     "X" TEXT NOT NULL DEFAULT 'F',
     "DU" TEXT NOT NULL DEFAULT 'F',
     "INDATE" TEXT,
     "LASTUPDATE" TEXT,
     FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT
+);
+
+CREATE TABLE "TAGESNOTIZ" (
+    "ID" INTEGER PRIMARY KEY,
+    "DATUM" TEXT NOT NULL,
+    "NUTZER" INTEGER NOT NULL,
+    "NOTIZ" TEXT,
+    "TITEL" TEXT,
+    "DRUCKEN" TEXT NOT NULL DEFAULT 'F',
+    "PRIVAT" TEXT NOT NULL DEFAULT 'F',
+    FOREIGN KEY ("NUTZER") REFERENCES "NUTZER" ("ID") ON DELETE RESTRICT
 );
 
 CREATE TABLE "SEILSCHAFT" (
@@ -1697,3 +1709,171 @@ def test_stats_ownerless_keeps_unscoped_totals_with_zero_role_split(ownerless_cl
     assert stats["summary"]["N_ATTEMPTS"] == 0
     assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["per_year"])
     assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["grade_dist"])
+
+
+# ── Temporal Begehungen Read Endpoints & List Toggle (#4) ───────────────────
+
+
+def test_begehungen_list_only_mine_toggle_and_owner_role(mixed_client):
+    # Default: only_mine=true (4 owner ascents, all EIGENE=True)
+    own = mixed_client.get("/api/begehungen").json()
+    assert own["total"] == 4
+    assert [(b["ID"], b["EIGENE"], b["OWNER_ROLE"], b["VERSUCH"]) for b in own["items"]] == [
+        (5000, True, "lead", False),
+        (5003, True, "follow", False),
+        (5004, True, "attempt", True),
+        (5005, True, "lead", False),
+    ]
+
+    # only_mine=false includes the 2 non-owner ascents (1900, 1886)
+    all_rows = mixed_client.get("/api/begehungen", params={"only_mine": "false"}).json()
+    assert all_rows["total"] == 6
+    assert [(b["ID"], b["EIGENE"], b["OWNER_ROLE"]) for b in all_rows["items"]] == [
+        (5000, True, "lead"),
+        (5003, True, "follow"),
+        (5004, True, "attempt"),
+        (5005, True, "lead"),
+        (5002, False, "other"),
+        (5001, False, "other"),
+    ]
+
+    # Combined person_id + year with only_mine=false surfaces historical partner record
+    erika_1886 = mixed_client.get(
+        "/api/begehungen", params={"person_id": 2, "year": 1886, "only_mine": "false"}
+    ).json()
+    assert erika_1886["total"] == 1
+    assert erika_1886["items"][0]["ID"] == 5001
+    assert erika_1886["items"][0]["EIGENE"] is False
+
+
+def test_begehungen_tree_levels_counts_pruning_and_validation(mixed_client):
+    # Add a TAGESNOTIZ on 2025-07-01 (day with 1 owner follow ascent 5003)
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.execute(
+            'INSERT INTO "TAGESNOTIZ" (ID, DATUM, NUTZER, TITEL, NOTIZ) VALUES (1, ?, 1, ?, ?)',
+            ("2025-07-01", "Sommertag", "Top Bedingungen"),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Year level (owner-only default)
+    r_year = mixed_client.get("/api/begehungen/tree", params={"level": "year"})
+    assert r_year.status_code == 200
+    years = r_year.json()["items"]
+    assert [y["YEAR"] for y in years] == [2026, 2025, 2024, 2023]
+    for y in years:
+        assert y["N_LEAD"] + y["N_FOLLOW"] + y["N_ATTEMPTS"] + y["N_OTHER"] == y["N_TOTAL"]
+        assert y["N_OTHER"] == 0
+    by_year = {y["YEAR"]: y for y in years}
+    assert by_year[2025]["N_FOLLOW"] == 1 and by_year[2025]["N_NOTIZEN"] == 1
+    assert by_year[2024]["N_ATTEMPTS"] == 1
+
+    # Year level with only_mine=false includes 1900 and 1886 with N_OTHER=1
+    r_all = mixed_client.get("/api/begehungen/tree", params={"level": "year", "only_mine": "false"})
+    assert r_all.status_code == 200
+    all_years = {y["YEAR"]: y for y in r_all.json()["items"]}
+    assert sorted(all_years.keys(), reverse=True) == [2026, 2025, 2024, 2023, 1900, 1886]
+    assert all_years[1886]["N_OTHER"] == 1 and all_years[1886]["N_TOTAL"] == 1
+
+    # Person filter prunes 2026 (owner solo without Erika)
+    r_person = mixed_client.get("/api/begehungen/tree", params={"level": "year", "person_id": 2})
+    assert [y["YEAR"] for y in r_person.json()["items"]] == [2025, 2024, 2023]
+
+    # Month level
+    r_month = mixed_client.get("/api/begehungen/tree", params={"level": "month", "year": 2025})
+    assert r_month.status_code == 200
+    assert r_month.json()["items"] == [
+        {
+            "YEAR": 2025,
+            "MONTH": 7,
+            "N_TOTAL": 1,
+            "N_LEAD": 0,
+            "N_FOLLOW": 1,
+            "N_ATTEMPTS": 0,
+            "N_OTHER": 0,
+            "N_TAGE": 1,
+            "N_NOTIZEN": 1,
+        }
+    ]
+
+    # Day level
+    r_day = mixed_client.get("/api/begehungen/tree", params={"level": "day", "year": 2025, "month": 7})
+    assert r_day.status_code == 200
+    assert r_day.json()["items"][0]["DATUM"] == "2025-07-01"
+    assert r_day.json()["items"][0]["N_NOTIZEN"] == 1
+    assert r_day.json()["items"][0]["GEBIETE"] == "Elbsandstein"
+
+    # Validation errors & route ordering (tree not shadowed by /{beg_id})
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "decade"}).status_code == 422
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "month"}).status_code == 422
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "day", "year": 2025}).status_code == 422
+    assert mixed_client.get("/api/begehungen/5000").json()["ID"] == 5000
+
+
+def test_begehungen_zeit_year_month_day_posnr_order_and_validation(mixed_client):
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        # Insert 3 ascents on the same day with explicit POSNR + one NULL POSNR to verify ordering:
+        # 5022 (POSNR=1), 5020 (POSNR=3), 5021 (POSNR=2), 5023 (POSNR=NULL)
+        con.executescript(
+            """
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM, POSNR) VALUES
+                (5020, 1001, '2025-07-10', 3),
+                (5021, 1000, '2025-07-10', 2),
+                (5022, 1001, '2025-07-10', 1),
+                (5023, 1000, '2025-07-10', NULL);
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH) VALUES
+                (9020, 5020, 1, 1, 1, 'F'),
+                (9021, 5021, 1, 2, 1, 'F'),
+                (9022, 5022, 1, 1, 2, 'T'),
+                (9023, 5023, 1, 1, 1, 'F');
+            INSERT INTO "TAGESNOTIZ" (ID, DATUM, NUTZER, TITEL, NOTIZ, PRIVAT) VALUES
+                (10, '2025-07-10', 1, 'Gipfeltag', 'Vier Wege bei bestem Wetter', 'F');
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Year detail returns summary, active months, and per-day heatmap entries
+    ry = mixed_client.get("/api/begehungen/zeit/2025")
+    assert ry.status_code == 200
+    ydata = ry.json()
+    assert ydata["YEAR"] == 2025
+    assert ydata["summary"]["N_TOTAL"] == 5
+    assert ydata["summary"]["N_LEAD"] == 2
+    assert ydata["summary"]["N_FOLLOW"] == 2
+    assert ydata["summary"]["N_ATTEMPTS"] == 1
+    assert ydata["summary"]["N_TAGE"] == 2
+    assert ydata["summary"]["N_NOTIZEN"] == 1
+    assert [d["DATUM"] for d in ydata["days"]] == ["2025-07-01", "2025-07-10"]
+    assert ydata["days"][1]["N_TOTAL"] == 4 and ydata["days"][1]["N_NOTIZEN"] == 1
+
+    # Month detail
+    rm = mixed_client.get("/api/begehungen/zeit/2025/7")
+    assert rm.status_code == 200
+    mdata = rm.json()
+    assert [d["DATUM"] for d in mdata["days"]] == ["2025-07-10", "2025-07-01"]
+    assert mdata["days"][0]["N_NOTIZEN"] == 1
+
+    # Day detail: POSNR ascending with NULLs last, plus TAGESNOTIZ
+    rd = mixed_client.get("/api/begehungen/zeit/2025/07/10")
+    assert rd.status_code == 200
+    ddata = rd.json()
+    assert ddata["DATUM"] == "2025-07-10"
+    assert [item["ID"] for item in ddata["items"]] == [5022, 5021, 5020, 5023]
+    assert [item["POSNR"] for item in ddata["items"]] == [1, 2, 3, None]
+    assert [item["OWNER_ROLE"] for item in ddata["items"]] == ["attempt", "follow", "lead", "lead"]
+    assert len(ddata["tagesnotizen"]) == 1
+    assert ddata["tagesnotizen"][0]["TITEL"] == "Gipfeltag"
+
+    # Invalid dates -> HTTP 422
+    assert mixed_client.get("/api/begehungen/zeit/0").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2024/13").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2024/02/31").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2025/02/29").status_code == 422
+    # Leap day 2024-02-29 is valid -> HTTP 200 with 0 items
+    r_leap = mixed_client.get("/api/begehungen/zeit/2024/02/29")
+    assert r_leap.status_code == 200 and r_leap.json()["items"] == []
