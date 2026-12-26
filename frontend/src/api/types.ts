@@ -388,3 +388,40 @@ export interface Stats {
   top_partners: { NAME: string; N: number }[]
   areas_visited: { GEBIET: string; N_BEGEHUNGEN: number; N_GIPFEL: number }[]
 }
+
+export type BackupFormat = 'zip' | 'sqlite'
+
+export interface BackupCounts {
+  gebiete: number
+  gipfel: number
+  wege: number
+  begehungen: number
+}
+
+export interface BackupPreviousInfo {
+  exists: boolean
+  filename: string
+  size_bytes: number | null
+  modified_at: string | null
+}
+
+export interface BackupStatus {
+  exists: boolean
+  filename: string
+  size_bytes: number | null
+  modified_at: string | null
+  tables: number | null
+  counts: BackupCounts | null
+  writable_schema: boolean | null
+  previous: BackupPreviousInfo
+}
+
+export interface BackupRestoreResult {
+  restored: boolean
+  input_format: BackupFormat
+  previous_backup_created: boolean
+  previous_backup_filename: string | null
+  tables: number
+  counts: BackupCounts
+  manifest_verified: boolean
+}

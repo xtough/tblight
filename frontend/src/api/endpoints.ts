@@ -1,5 +1,8 @@
-import { getJson } from './client.ts'
+import { getBlob, getJson, postBinaryJson } from './client.ts'
 import type {
+  BackupFormat,
+  BackupRestoreResult,
+  BackupStatus,
   BegehungDetail,
   BegehungenParams,
   BegehungListItem,
@@ -73,3 +76,16 @@ export const fetchBegehungDetail = (id: number, signal?: Signal) =>
   getJson<BegehungDetail>(`/begehungen/${id}`, undefined, signal)
 
 export const fetchStats = (signal?: Signal) => getJson<Stats>('/stats', undefined, signal)
+
+export const fetchBackupStatus = (signal?: Signal) => getJson<BackupStatus>('/backup/status', undefined, signal)
+
+export const downloadBackup = (format: BackupFormat, signal?: Signal) =>
+  getBlob('/backup', { format }, signal)
+
+export const restoreBackup = (file: Blob, signal?: Signal) =>
+  postBinaryJson<BackupRestoreResult>(
+    '/backup/restore',
+    file,
+    file.type || 'application/octet-stream',
+    signal,
+  )

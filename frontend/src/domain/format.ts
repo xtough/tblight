@@ -64,3 +64,26 @@ export function yearOf(datum: string | null | undefined): string {
 export function formatCount(n: number, locale: string): string {
   return n.toLocaleString(locale)
 }
+
+/** Human-readable binary byte size formatted in the given BCP 47 locale. */
+export function formatBytes(bytes: number | null | undefined, locale: string): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return DASH
+  if (bytes < 1024) return `${bytes.toLocaleString(locale)} B`
+  const units = ['KiB', 'MiB', 'GiB'] as const
+  let value = bytes / 1024
+  let idx = 0
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024
+    idx += 1
+  }
+  const formatted = value.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: value < 10 ? 1 : 0 })
+  return `${formatted} ${units[idx]}`
+}
+
+/** Format an ISO-8601 UTC timestamp for display in the active locale, or a dash. */
+export function formatTimestamp(iso: string | null | undefined, locale: string): string {
+  if (!iso) return DASH
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+}
