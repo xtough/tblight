@@ -54,6 +54,8 @@ export const queries = {
       queryFn: ({ signal }) => api.fetchBegehungDetail(id, signal),
     }),
   stats: () => queryOptions({ queryKey: ['stats'], queryFn: ({ signal }) => api.fetchStats(signal) }),
+  backupStatus: () =>
+    queryOptions({ queryKey: ['backup', 'status'], queryFn: ({ signal }) => api.fetchBackupStatus(signal) }),
 }
 
 export const useOwner = () => useQuery(queries.owner())
@@ -73,3 +75,4 @@ export const useWegDetail = (id: number) => useQuery(queries.wegDetail(id))
 export const useBegehungen = (params: BegehungenParams) => useQuery(queries.begehungen(params))
 export const useBegehungDetail = (id: number) => useQuery(queries.begehungDetail(id))
 export const useStats = () => useQuery(queries.stats())
+export const useBackupStatus = () => useQuery(queries.backupStatus())

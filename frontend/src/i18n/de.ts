@@ -6,6 +6,7 @@ export const de = {
   'nav.wege': 'Gebiete & Wege',
   'nav.begehungen': 'Begehungen',
   'nav.statistik': 'Statistik',
+  'nav.datenbank': 'Datenbank',
 
   'state.loading': 'Lade…',
   'state.loadFailed': 'Daten konnten nicht geladen werden ({reason}).',
@@ -146,6 +147,43 @@ export const de = {
   'stats.grades': 'Gradverteilung',
   'stats.partners': 'Top Seilpartner',
   'stats.areasVisited': 'Meistbesuchte Gebiete',
+
+  'db.title': 'Datenbank — Sicherung & Wiederherstellung',
+  'db.statusHeading': 'Aktive Datenbank',
+  'db.file': 'Datei',
+  'db.size': 'Größe',
+  'db.modified': 'Zuletzt geändert',
+  'db.tables': 'Tabellen',
+  'db.summary': 'Inhalt',
+  'db.summaryCounts': '{gebiete} Gebiete · {gipfel} Gipfel · {wege} Wege · {begehungen} Begehungen',
+  'db.missing': 'Keine Datenbankdatei gefunden. Du kannst unten eine vorhandene Sicherung wiederherstellen.',
+  'db.unconstrained': 'Hinweis: Diese Datenbank besitzt nicht alle erforderlichen Integritätsbedingungen (Schreibzugriffe sind gesperrt).',
+  'db.previousHeading': 'Automatische Rückfallsicherung (.previous)',
+  'db.previousAvailable': '{filename} ({size}, {modified})',
+  'db.previousNone': 'Noch keine Rückfallsicherung vorhanden.',
+
+  'db.backupHeading': 'Vollständige Sicherung erstellen',
+  'db.backupDescription': 'Erstellt eine konsistente Online-Sicherung der gesamten Datenbank (Katalog und alle persönlichen Begehungen, Seilschaften, Personen und Notizen).',
+  'db.downloadZip': 'Als .sqlite.zip sichern (empfohlen)',
+  'db.downloadSqlite': 'Als .sqlite sichern',
+  'db.downloading': 'Sicherung wird erstellt…',
+  'db.downloadFailed': 'Sicherung konnte nicht heruntergeladen werden ({reason}).',
+
+  'db.restoreHeading': 'Datenbank wiederherstellen (Vollständiger Ersatz)',
+  'db.restoreDescription': 'Ersetzt die gesamte aktive Datenbank durch eine hochgeladene .sqlite- oder .sqlite.zip-Sicherung. Dabei werden alle aktuellen Katalogdaten sowie persönlichen Begehungen, Seilschaften, Personen und Notizen ersetzt (kein additives Hinzufügen einzelner Gebiete).',
+  'db.chooseFile': 'Sicherungsdatei auswählen (.sqlite / .sqlite.zip)',
+  'db.selectedFile': 'Ausgewählte Datei: {name} ({size})',
+  'db.restoreAction': 'Datenbank ersetzen…',
+  'db.restoring': 'Prüfe und stelle wieder her…',
+  'db.restoreFailed': 'Wiederherstellung fehlgeschlagen ({reason}). Die aktive Datenbank blieb unverändert.',
+  'db.restoreSuccess': 'Datenbank erfolgreich wiederhergestellt ({tables} Tabellen, {gebiete} Gebiete, {gipfel} Gipfel, {wege} Wege, {begehungen} Begehungen).',
+  'db.restorePreviousSaved': 'Die bisherige Datenbank wurde automatisch als {filename} gesichert.',
+
+  'db.confirmTitle': 'Gesamte Datenbank ersetzen?',
+  'db.confirmBody': 'Die Datei „{name}“ ({size}) wird geprüft und ersetzt anschließend die gesamte aktive Datenbank — einschließlich Katalog und aller persönlichen Begehungen, Seilschaften, Personen und Notizen.',
+  'db.confirmPreviousNote': 'Die aktuell aktive Datenbank wird zuvor automatisch als .previous-Rückfallsicherung gespeichert.',
+  'db.confirmCancel': 'Abbrechen',
+  'db.confirmSubmit': 'Datenbank jetzt ersetzen',
 } as const
 
 export type MessageKey = keyof typeof de

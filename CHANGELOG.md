@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Atomic online SQLite backup and safe validated full-database restore across CLI (`backup_db.py backup` / `restore`), REST API (`GET /api/backup/status`, `GET /api/backup?format=zip|sqlite`, `POST /api/backup/restore`), and a new **Datenbank** / **Database** web UI tab (`/datenbank`) (#43):
+  - Creates corruption-safe snapshots using SQLite's online backup API (`sqlite3.Connection.backup()`) as `.sqlite.zip` (with `manifest.json` timestamp, table/record summary, and SHA-256 checksum) or raw `.sqlite`.
+  - Validates restore candidates (`stage -> validate -> .previous -> promote`: magic-byte detection, safe ZIP extraction with size cap `TB_MAX_BACKUP_BYTES`, manifest SHA-256 check, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and core PK/FK schema integrity), automatically snapshots the active database to rolling `<db>.previous`, atomically replaces it, and resets cached backend schema-integrity state.
+  - Web UI requires explicit confirmation via an accessible warning dialog clearly stating that full-database restore replaces both catalog and personal logbook data, and immediately refreshes cached views after restore.
 - Firebird-free SQLite database bootstrap (`init_db.py`) from committed canonical schema (`schema/schema.sql`, 47 runtime tables + 40 secondary indexes) and UTF-8 reference lookup seed (`schema/seed_reference.sql`, 27 static lookup tables), supporting optional initial logbook owner creation, overwrite protection (`--force`), atomic staging, and `--help` (#41).
 - Standalone migrated-database cleanup CLI (`clean_db.py`) to prune 62 non-canonical legacy staging, report, trigger-cache, and TB6 desktop tables down to the 47 canonical runtime tables with `--dry-run`, `--output`, `--in-place` (saving `<db>.previous` before atomic replacement), `VACUUM` + `ANALYZE`, and `--help` (#41).
 - Developer guide (`DEVELOPMENT.md`) documenting non-destructive testing of fresh and cleaned canonical databases via `TB_DB_PATH`, test/lint workflows, and canonical schema maintenance (#41).

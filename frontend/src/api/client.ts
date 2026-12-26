@@ -41,3 +41,43 @@ export async function getJson<T>(path: string, params?: object, signal?: AbortSi
   if (!response.ok) throw new ApiError(response.status, await readDetail(response))
   return (await response.json()) as T
 }
+
+function parseFilename(contentDisposition: string | null): string | null {
+  if (!contentDisposition) return null
+  const quoted = /filename="([^"]+)"/i.exec(contentDisposition)
+  if (quoted?.[1]) return quoted[1]
+  const bare = /filename=([^;\s]+)/i.exec(contentDisposition)
+  return bare?.[1] ?? null
+}
+
+export async function getBlob(
+  path: string,
+  params?: object,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string | null }> {
+  const response = await fetch(buildUrl(path, params), { signal })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return {
+    blob: await response.blob(),
+    filename: parseFilename(response.headers.get('Content-Disposition')),
+  }
+}
+
+export async function postBinaryJson<T>(
+  path: string,
+  body: BodyInit,
+  contentType = 'application/octet-stream',
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(buildUrl(path), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': contentType,
+    },
+    body,
+    signal,
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return (await response.json()) as T
+}

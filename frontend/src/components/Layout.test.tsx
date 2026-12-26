@@ -55,7 +55,7 @@ describe('Layout and NavTabs', () => {
     expect(currentUrl(history)).toBe('/begehungen')
   })
 
-  it('shows the header and three unified navigation tabs in English', async () => {
+  it('shows the header and four navigation tabs in English', async () => {
     mockApi({})
     renderApp('/wege', { lang: 'en' })
     const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
@@ -63,6 +63,7 @@ describe('Layout and NavTabs', () => {
       'Areas & routes',
       'Ascents',
       'Statistics',
+      'Database',
     ])
     expect(within(nav).getByRole('link', { name: 'Areas & routes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tourenbuch light Climbing logbook')

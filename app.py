@@ -5,17 +5,34 @@ FastAPI + SQLite (read & write)
 
 import argparse
 import os
+import shutil
 import sqlite3
 import sys
+import tempfile
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+import anyio
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
+from starlette.background import BackgroundTask
+
+from backup_db import (
+    BackupSizeError,
+    BackupValidationError,
+    CORE_WRITABLE_TABLES,
+    create_backup,
+    database_status,
+    default_backup_filename,
+    inspect_schema_integrity,
+    max_backup_bytes,
+    restore_database,
+)
 
 DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
 DB = Path(os.getenv("TB_DB_PATH", str(DEFAULT_DB)))
@@ -28,7 +45,6 @@ DATABASE_MISSING_HINT = (
     "Run 'py init_db.py' to create an empty database, restore a SQLite backup, "
     "or migrate a Tourenbuch VI backup with 'py migrate_to_sqlite.py'."
 )
-CORE_WRITABLE_TABLES = ("GIPFEL", "WEGE", "BEGEHUNGEN", "SEILSCHAFT")
 
 
 def get_frontend_dist() -> Path:
@@ -61,28 +77,18 @@ def get_db_path() -> Path:
     return Path(DB)
 
 
-def inspect_schema_integrity(db_path: Path) -> tuple[bool, list[str]]:
-    """Inspect SQLite PRAGMA metadata to verify PK and FK constraints exist on core tables."""
-    if not db_path.exists():
-        return False, [f"Database file not found: {db_path}"]
+_RESTORE_LOCK = threading.Lock()
 
-    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
-    missing: list[str] = []
-    try:
-        for table in CORE_WRITABLE_TABLES:
-            cols = con.execute(f'PRAGMA table_info("{table}")').fetchall()
-            if not cols:
-                missing.append(f"{table}: table missing")
-                continue
-            if not any(col[5] > 0 for col in cols):
-                missing.append(f"{table}: missing PRIMARY KEY")
-            fks = con.execute(f'PRAGMA foreign_key_list("{table}")').fetchall()
-            if not fks:
-                missing.append(f"{table}: missing FOREIGN KEY")
-    finally:
-        con.close()
 
-    return (len(missing) == 0), missing
+def invalidate_integrity_cache(db_path: Optional[Path] = None) -> None:
+    """Clear cached schema-integrity results for db_path (or all paths when omitted)."""
+    cache = getattr(app.state, "_integrity_cache", None)
+    if not isinstance(cache, dict):
+        return
+    if db_path is None:
+        cache.clear()
+    else:
+        cache.pop(str(Path(db_path).resolve()), None)
 
 
 def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
@@ -1657,6 +1663,93 @@ def get_stats():
             "top_partners": top_partners,
             "areas_visited": areas_visited,
         }
+
+
+# ── Database Backup & Restore ────────────────────────────────────────────────
+
+
+@app.get("/api/backup/status")
+def get_backup_status():
+    return database_status(get_db_path())
+
+
+@app.get("/api/backup")
+def download_backup(format: Literal["zip", "sqlite"] = Query("zip")):
+    target = get_db_path()
+    problem = database_missing_problem(target)
+    if problem:
+        raise HTTPException(status_code=503, detail=problem)
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tb-backup-"))
+    filename = default_backup_filename(target, format)
+    out_path = tmp_dir / filename
+    try:
+        create_backup(target, out_path, fmt=format, force=True)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+
+    media_type = "application/zip" if format == "zip" else "application/vnd.sqlite3"
+    return FileResponse(
+        out_path,
+        media_type=media_type,
+        filename=filename,
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(shutil.rmtree, tmp_dir, True),
+    )
+
+
+@app.post("/api/backup/restore")
+async def restore_backup(request: Request):
+    if not _RESTORE_LOCK.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409, detail="A database restore is already in progress."
+        )
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tb-restore-upload-"))
+    upload_path = tmp_dir / "upload.bin"
+    limit = max_backup_bytes()
+    try:
+        total_bytes = 0
+        with upload_path.open("wb") as fh:
+            async for chunk in request.stream():
+                if not chunk:
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > limit:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Uploaded backup exceeds maximum allowed size of {limit} bytes.",
+                    )
+                fh.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+
+        target = get_db_path()
+        try:
+            summary = await anyio.to_thread.run_sync(
+                lambda: restore_database(upload_path, target, max_bytes=limit)
+            )
+        except BackupSizeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except BackupValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        invalidate_integrity_cache(target)
+        prev_path = summary["previous_backup_path"]
+        return {
+            "restored": True,
+            "input_format": summary["input_format"],
+            "previous_backup_created": summary["previous_backup_created"],
+            "previous_backup_filename": Path(prev_path).name if prev_path else None,
+            "tables": summary["tables"],
+            "counts": summary["counts"],
+            "manifest_verified": summary["manifest_verified"],
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        _RESTORE_LOCK.release()
 
 
 # ── Frontend (SPA) ───────────────────────────────────────────────────────────

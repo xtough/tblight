@@ -16,7 +16,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** UI-language description of a failed request; backend details are kept verbatim. */
-function describe(error: unknown, t: I18n['t']): string {
+export function describeError(error: unknown, t: I18n['t']): string {
   if (error instanceof ApiError) {
     const detail = typeof error.detail === 'string' && error.detail ? `: ${error.detail}` : ''
     return `${t('state.serverError', { status: error.status })}${detail}`
@@ -29,7 +29,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
   const { t } = useI18n()
   return (
     <div className={styles.error} role="alert">
-      <p>{t('state.loadFailed', { reason: describe(error, t) })}</p>
+      <p>{t('state.loadFailed', { reason: describeError(error, t) })}</p>
       <Button className={styles.retry} onPress={onRetry}>
         {t('state.retry')}
       </Button>

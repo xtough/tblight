@@ -19,6 +19,7 @@ import {
 } from './domain/search.ts'
 import { useI18n } from './i18n/LocaleProvider.tsx'
 import { BegehungenView } from './views/BegehungenView.tsx'
+import { DatenbankView } from './views/DatenbankView.tsx'
 import { WegeView } from './views/WegeView.tsx'
 
 export interface RouterContext {
@@ -103,6 +104,12 @@ export const statistikRoute = createRoute({
   component: lazyRouteComponent(() => import('./views/StatistikView.tsx'), 'StatistikView'),
 })
 
+export const datenbankRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/datenbank',
+  component: DatenbankView,
+})
+
 export const routeTree = rootRoute.addChildren([
   indexRoute,
   gebieteRoute,
@@ -110,6 +117,7 @@ export const routeTree = rootRoute.addChildren([
   wegeRoute,
   begehungenRoute,
   statistikRoute,
+  datenbankRoute,
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
