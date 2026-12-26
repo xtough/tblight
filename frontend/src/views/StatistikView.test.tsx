@@ -4,14 +4,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
 import { mockApi, renderApp } from '../test/render.tsx'
 
-const charts = vi.hoisted(() => ({ live: new Set<object>(), created: 0, configs: [] as unknown[] }))
+interface MockChartConfig {
+  data: { labels: unknown[]; datasets: { label?: string; data: unknown[] }[] }
+  options: {
+    locale?: string
+    plugins?: { legend?: { display?: boolean } }
+    scales?: { x?: { stacked?: boolean }; y?: { stacked?: boolean } }
+  }
+}
+
+const charts = vi.hoisted(() => ({ live: new Set<MockChartConfig>(), created: 0, configs: [] as MockChartConfig[] }))
 
 vi.mock('chart.js', () => {
   class Chart {
     static register() {}
-    data: { labels: unknown[]; datasets: { data: unknown[] }[] }
-    options: { locale?: string }
-    constructor(_canvas: unknown, config: { data: Chart['data']; options: Chart['options'] }) {
+    data: MockChartConfig['data']
+    options: MockChartConfig['options']
+    constructor(_canvas: unknown, config: MockChartConfig) {
       this.data = config.data
       this.options = config.options
       charts.created++
@@ -22,7 +31,7 @@ vi.mock('chart.js', () => {
       charts.live.delete(this)
     }
   }
-  return { Chart, BarController: {}, BarElement: {}, CategoryScale: {}, LinearScale: {}, Tooltip: {} }
+  return { Chart, BarController: {}, BarElement: {}, CategoryScale: {}, Legend: {}, LinearScale: {}, Tooltip: {} }
 })
 
 afterEach(() => {
@@ -33,20 +42,37 @@ afterEach(() => {
 })
 
 describe('Statistik view', () => {
-  it('Statistics render from current data', async () => {
+  it('Statistics render from current data with lead/follow/attempt summary and stacked charts', async () => {
     mockApi({ '/stats': fx.stats })
     renderApp('/statistik')
     expect(await screen.findByText('3.279')).toBeInTheDocument()
-    expect(screen.getByText('verschiedene Wege').previousSibling).toHaveTextContent('2.500')
-    expect(screen.getByText('Erste Begehung').previousSibling).toHaveTextContent('1882')
-    expect(screen.getByText('Letzte Begehung').previousSibling).toHaveTextContent('2026')
+    const main = within(screen.getByRole('main'))
+    expect(main.getByText('Vorstieg').previousSibling).toHaveTextContent('2.279')
+    expect(main.getByText('Nachstieg').previousSibling).toHaveTextContent('1.000')
+    expect(main.getByText('Versuche').previousSibling).toHaveTextContent('218')
+    expect(main.getByText('verschiedene Wege').previousSibling).toHaveTextContent('2.500')
+    expect(main.getByText('Erste Begehung').previousSibling).toHaveTextContent('1882')
+    expect(main.getByText('Letzte Begehung').previousSibling).toHaveTextContent('2026')
     for (const name of ['Begehungen pro Jahr', 'Gradverteilung', 'Top Seilpartner', 'Meistbesuchte Gebiete']) {
       expect(screen.getByLabelText(name).tagName).toBe('CANVAS')
     }
     await waitFor(() => expect(charts.live.size).toBe(4))
-    const yearChart = [...charts.live][0] as { data: { labels: unknown[]; datasets: { data: unknown[] }[] } }
-    expect(yearChart.data.labels).toEqual(['2024', '2025'])
-    expect(yearChart.data.datasets[0]?.data).toEqual([120, 140])
+    const [yearChart, gradeChart, partnerChart] = [...charts.live]
+    expect(yearChart?.data.labels).toEqual(['2024', '2025'])
+    expect(yearChart?.data.datasets.map((d) => [d.label, d.data])).toEqual([
+      ['Vorstieg', [80, 100]],
+      ['Nachstieg', [40, 40]],
+    ])
+    expect(yearChart?.options.plugins?.legend?.display).toBe(true)
+    expect(yearChart?.options.scales?.x?.stacked).toBe(true)
+    expect(yearChart?.options.scales?.y?.stacked).toBe(true)
+
+    expect(gradeChart?.data.datasets.map((d) => [d.label, d.data])).toEqual([
+      ['Vorstieg', [210, 90]],
+      ['Nachstieg', [90, 30]],
+    ])
+    expect(gradeChart?.options.plugins?.legend?.display).toBe(true)
+    expect(partnerChart?.options.plugins?.legend?.display).toBe(false)
   })
 
   it('destroys all chart instances when leaving the view', async () => {
@@ -73,7 +99,7 @@ describe('Statistik view', () => {
     const user = userEvent.setup()
     renderApp('/statistik')
     await waitFor(() => expect(charts.live.size).toBe(4))
-    const locales = () => [...charts.live].map((c) => (c as { options: { locale?: string } }).options.locale)
+    const locales = () => [...charts.live].map((c) => c.options.locale)
     expect(locales()).toEqual(['de-DE', 'de-DE', 'de-DE', 'de-DE'])
 
     await user.click(screen.getByRole('radio', { name: 'English' }))
@@ -82,12 +108,15 @@ describe('Statistik view', () => {
     expect(charts.created).toBe(8)
   })
 
-  it('shows summary labels, localized counts and chart names in English', async () => {
+  it('shows summary labels, localized counts and stacked chart legend labels in English', async () => {
     mockApi({ '/stats': fx.stats })
     renderApp('/statistik', { lang: 'en' })
     expect(await screen.findByText('3,279')).toBeInTheDocument()
     const main = within(screen.getByRole('main'))
     expect(main.getByText('Ascents').previousSibling).toHaveTextContent('3,279')
+    expect(main.getByText('Lead').previousSibling).toHaveTextContent('2,279')
+    expect(main.getByText('Follow').previousSibling).toHaveTextContent('1,000')
+    expect(main.getByText('Attempts').previousSibling).toHaveTextContent('218')
     expect(main.getByText('distinct routes').previousSibling).toHaveTextContent('2,500')
     expect(main.getByText('Summits').previousSibling).toHaveTextContent('1,044')
     expect(main.getByText('Areas').previousSibling).toHaveTextContent('120')
@@ -97,5 +126,8 @@ describe('Statistik view', () => {
       expect(screen.getByLabelText(name).tagName).toBe('CANVAS')
       expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     }
+    await waitFor(() => expect(charts.live.size).toBe(4))
+    const yearChart = [...charts.live][0]
+    expect(yearChart?.data.datasets.map((d) => d.label)).toEqual(['Lead', 'Follow'])
   })
 })

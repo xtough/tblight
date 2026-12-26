@@ -29,7 +29,7 @@
 
 ## 6. Frontend Lead / Follow / Attempts Statistics View (#13)
 
-- [ ] 6.1 Extend `frontend/src/components/BarChart.tsx` to support multi-dataset stacked bars with Chart.js `Legend` while preserving backwards-compatible single-series props, and update `frontend/src/views/StatistikView.tsx` to display Lead, Follow, and Attempts summary cards and stacked Lead + Follow charts for *Ascents per year* and *Grade distribution*; verify summary values, stacked datasets, and localization in `StatistikView.test.tsx` (`npm test` in `frontend/`).
+- [x] 6.1 Extend `frontend/src/components/BarChart.tsx` to support multi-dataset stacked bars with Chart.js `Legend` while preserving backwards-compatible single-series props, and update `frontend/src/views/StatistikView.tsx` to display Lead, Follow, and Attempts summary cards and stacked Lead + Follow charts for *Ascents per year* and *Grade distribution*; verify summary values, stacked datasets, and localization in `StatistikView.test.tsx` (`npm test` in `frontend/`).
 
 ## 7. Integration Verification & Documentation
 
