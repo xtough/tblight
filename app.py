@@ -19,7 +19,7 @@ from typing import Literal, Optional
 import anyio
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 
 from backup_db import (
@@ -539,6 +539,93 @@ class BegehungPayload(BaseModel):
     @classmethod
     def check_datum(cls, v: str) -> str:
         return _validate_iso_date(v)
+
+
+def _normalize_optional_text(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    stripped = v.strip()
+    return stripped if stripped else None
+
+
+class TagesnotizCreatePayload(BaseModel):
+    DATUM: str
+    TITEL: Optional[str] = None
+    NOTIZ: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    DRUCKEN: Optional[str] = None
+
+    @field_validator("DATUM")
+    @classmethod
+    def check_datum(cls, v: str) -> str:
+        return _validate_iso_date(v)
+
+    @field_validator("TITEL", "NOTIZ")
+    @classmethod
+    def check_text(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @field_validator("PRIVAT", "DRUCKEN")
+    @classmethod
+    def check_flags(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+    @model_validator(mode="after")
+    def check_has_content(self) -> "TagesnotizCreatePayload":
+        if not self.TITEL and not self.NOTIZ:
+            raise ValueError("Either TITEL or NOTIZ must be non-empty")
+        return self
+
+
+class TagesnotizUpdatePayload(BaseModel):
+    DATUM: Optional[str] = None
+    TITEL: Optional[str] = None
+    NOTIZ: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    DRUCKEN: Optional[str] = None
+
+    @field_validator("DATUM")
+    @classmethod
+    def check_datum(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return _validate_iso_date(v)
+
+    @field_validator("TITEL", "NOTIZ")
+    @classmethod
+    def check_text(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @field_validator("PRIVAT", "DRUCKEN")
+    @classmethod
+    def check_flags(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+    @model_validator(mode="after")
+    def check_has_content(self) -> "TagesnotizUpdatePayload":
+        if not self.TITEL and not self.NOTIZ:
+            raise ValueError("Either TITEL or NOTIZ must be non-empty")
+        return self
+
+
+def _ensure_tagesnotiz_writable(con: sqlite3.Connection) -> None:
+    if not _has_table(con, "TAGESNOTIZ"):
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks TAGESNOTIZ table required for day-note writes.",
+        )
+    has_pk = any(
+        col[5] > 0 for col in con.execute('PRAGMA table_info("TAGESNOTIZ")').fetchall()
+    )
+    has_nutzer_fk = any(
+        fk[2].upper() == "NUTZER"
+        for fk in con.execute('PRAGMA foreign_key_list("TAGESNOTIZ")').fetchall()
+    )
+    if not (has_pk and has_nutzer_fk):
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks required TAGESNOTIZ primary/foreign key constraints.",
+        )
 
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
@@ -2179,6 +2266,94 @@ def delete_begehung(beg_id: int, force: bool = Query(False)):
     except sqlite3.IntegrityError as exc:
         raise HTTPException(
             status_code=409, detail=f"Cannot delete Begehung due to foreign key constraint: {exc}"
+        ) from exc
+
+
+# ── Tagesnotizen ─────────────────────────────────────────────────────────────
+
+
+def _fetch_tagesnotiz(con: sqlite3.Connection, notiz_id: int) -> Optional[dict]:
+    return one(
+        con,
+        """
+        SELECT ID, DATUM, NUTZER, TITEL, NOTIZ, PRIVAT, DRUCKEN
+        FROM TAGESNOTIZ
+        WHERE ID = ?
+        """,
+        (notiz_id,),
+    )
+
+
+@app.post("/api/tagesnotizen", status_code=201)
+def create_tagesnotiz(payload: TagesnotizCreatePayload):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            nutzer_id = _owner_nutzer_id(con)
+            if nutzer_id is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No active NUTZER record found; cannot create Tagesnotiz.",
+                )
+            cur = con.execute(
+                """
+                INSERT INTO TAGESNOTIZ (DATUM, NUTZER, TITEL, NOTIZ, PRIVAT, DRUCKEN)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload.DATUM,
+                    nutzer_id,
+                    payload.TITEL,
+                    payload.NOTIZ,
+                    payload.PRIVAT or "F",
+                    payload.DRUCKEN or "F",
+                ),
+            )
+            return _fetch_tagesnotiz(con, cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/tagesnotizen/{notiz_id}")
+def update_tagesnotiz(notiz_id: int, payload: TagesnotizUpdatePayload):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            existing = _fetch_tagesnotiz(con, notiz_id)
+            if not existing:
+                raise HTTPException(status_code=404, detail=f"Tagesnotiz {notiz_id} not found")
+            con.execute(
+                """
+                UPDATE TAGESNOTIZ
+                SET DATUM = ?, TITEL = ?, NOTIZ = ?, PRIVAT = ?, DRUCKEN = ?
+                WHERE ID = ?
+                """,
+                (
+                    payload.DATUM if payload.DATUM is not None else existing["DATUM"],
+                    payload.TITEL,
+                    payload.NOTIZ,
+                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
+                    payload.DRUCKEN if payload.DRUCKEN is not None else existing["DRUCKEN"],
+                    notiz_id,
+                ),
+            )
+            return _fetch_tagesnotiz(con, notiz_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.delete("/api/tagesnotizen/{notiz_id}")
+def delete_tagesnotiz(notiz_id: int):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            if not _fetch_tagesnotiz(con, notiz_id):
+                raise HTTPException(status_code=404, detail=f"Tagesnotiz {notiz_id} not found")
+            con.execute("DELETE FROM TAGESNOTIZ WHERE ID = ?", (notiz_id,))
+            return {"deleted": {"TAGESNOTIZ": 1}}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Tagesnotiz due to foreign key constraint: {exc}"
         ) from exc
 
 

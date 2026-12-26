@@ -1877,3 +1877,94 @@ def test_begehungen_zeit_year_month_day_posnr_order_and_validation(mixed_client)
     # Leap day 2024-02-29 is valid -> HTTP 200 with 0 items
     r_leap = mixed_client.get("/api/begehungen/zeit/2024/02/29")
     assert r_leap.status_code == 200 and r_leap.json()["items"] == []
+
+
+# ── Tagesnotiz Write Endpoints ───────────────────────────────────────────────
+
+
+def test_tagesnotiz_crud_happy_path_and_temporal_visibility(client):
+    # Create
+    r_create = client.post(
+        "/api/tagesnotizen",
+        json={"DATUM": "2026-08-15", "TITEL": "Saisonhöhepunkt", "NOTIZ": "Sonniger Tag\nGuter Fels", "PRIVAT": "T"},
+    )
+    assert r_create.status_code == 201
+    created = r_create.json()
+    assert created["DATUM"] == "2026-08-15"
+    assert created["NUTZER"] == 1
+    assert created["TITEL"] == "Saisonhöhepunkt"
+    assert created["NOTIZ"] == "Sonniger Tag\nGuter Fels"
+    assert created["PRIVAT"] == "T"
+    assert created["DRUCKEN"] == "F"
+    nid = created["ID"]
+
+    # Visible in day detail and tree counts immediately
+    day = client.get("/api/begehungen/zeit/2026/08/15").json()
+    assert len(day["tagesnotizen"]) == 1 and day["tagesnotizen"][0]["ID"] == nid
+    assert day["summary"]["N_NOTIZEN"] == 1
+    tree_y = client.get("/api/begehungen/tree", params={"level": "year"}).json()["items"]
+    assert tree_y[0]["N_NOTIZEN"] == 1
+
+    # Update
+    r_upd = client.put(
+        f"/api/tagesnotizen/{nid}",
+        json={"TITEL": "Geändert", "NOTIZ": "Aktualisierte Notiz", "PRIVAT": "F"},
+    )
+    assert r_upd.status_code == 200
+    updated = r_upd.json()
+    assert updated["TITEL"] == "Geändert"
+    assert updated["NOTIZ"] == "Aktualisierte Notiz"
+    assert updated["PRIVAT"] == "F"
+    assert updated["DATUM"] == "2026-08-15"
+
+    # Delete
+    r_del = client.delete(f"/api/tagesnotizen/{nid}")
+    assert r_del.status_code == 200
+    assert r_del.json() == {"deleted": {"TAGESNOTIZ": 1}}
+    assert client.get("/api/begehungen/zeit/2026/08/15").json()["tagesnotizen"] == []
+
+
+def test_tagesnotiz_validation_404_422_and_ownerless(client, ownerless_client):
+    # Invalid date
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-02-30", "TITEL": "x"}).status_code == 422
+    assert client.post("/api/tagesnotizen", json={"DATUM": "15.08.2026", "TITEL": "x"}).status_code == 422
+    # Empty content (both TITEL and NOTIZ missing/whitespace)
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "  ", "NOTIZ": ""}).status_code == 422
+    # Invalid PRIVAT flag
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x", "PRIVAT": "Y"}).status_code == 422
+    # Non-existent ID on PUT / DELETE -> 404
+    assert client.put("/api/tagesnotizen/99999", json={"TITEL": "x"}).status_code == 404
+    assert client.delete("/api/tagesnotizen/99999").status_code == 404
+    # Missing NUTZER -> 422
+    r_no_owner = ownerless_client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "Ohne Nutzer"})
+    assert r_no_owner.status_code == 422
+
+
+def test_tagesnotiz_rejects_unconstrained_schema_with_503(legacy_client, tmp_path: Path):
+    assert legacy_client.post(
+        "/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x"}
+    ).status_code == 503
+
+    # Core tables constrained, but TAGESNOTIZ table missing FK constraint -> 503
+    db_path = _create_db(tmp_path / "no_tn_fk.sqlite", constrained=True)
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            DROP TABLE "TAGESNOTIZ";
+            CREATE TABLE "TAGESNOTIZ" ("ID" INTEGER, "DATUM" TEXT, "NUTZER" INTEGER, "TITEL" TEXT, "NOTIZ" TEXT, "PRIVAT" TEXT, "DRUCKEN" TEXT);
+            """
+        )
+    finally:
+        con.close()
+
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = db_path
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            assert c.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x"}).status_code == 503
+            assert c.delete("/api/tagesnotizen/1").status_code == 503
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}

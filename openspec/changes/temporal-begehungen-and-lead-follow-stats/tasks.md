@@ -13,7 +13,7 @@
 
 ## 3. Backend `TAGESNOTIZ` Write Endpoints
 
-- [ ] 3.1 Add `_owner_nutzer_id` and `TAGESNOTIZ` PK/FK integrity check helpers plus `POST /api/tagesnotizen`, `PUT /api/tagesnotizen/{notiz_id}`, and `DELETE /api/tagesnotizen/{notiz_id}` in `app.py`, enforcing `YYYY-MM-DD` date validation, `'F'`/`'T'` flag validation, non-empty `TITEL` or `NOTIZ`, active `NUTZER` resolution, and HTTP 503 on un-constrained schemas; verify all happy paths and 404/422/503 error paths in `test_app_api.py` (`pytest test_app_api.py`).
+- [x] 3.1 Add `_owner_nutzer_id` and `TAGESNOTIZ` PK/FK integrity check helpers plus `POST /api/tagesnotizen`, `PUT /api/tagesnotizen/{notiz_id}`, and `DELETE /api/tagesnotizen/{notiz_id}` in `app.py`, enforcing `YYYY-MM-DD` date validation, `'F'`/`'T'` flag validation, non-empty `TITEL` or `NOTIZ`, active `NUTZER` resolution, and HTTP 503 on un-constrained schemas; verify all happy paths and 404/422/503 error paths in `test_app_api.py` (`pytest test_app_api.py`).
 
 ## 4. Frontend API Contract, Routing, Temporal Domain & Localization
 
