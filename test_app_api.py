@@ -1342,3 +1342,206 @@ def test_app_main_fails_fast_when_database_missing_without_creating_file(
         assert not missing_db.exists()
     finally:
         backend.app.state.db_path = prev_db
+
+
+# ── Database Backup & Restore API ────────────────────────────────────────────
+
+
+def test_backup_status_present_and_missing(tmp_path: Path):
+    missing_db = tmp_path / "missing.sqlite"
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = missing_db
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            r = c.get("/api/backup/status")
+            assert r.status_code == 200
+            data = r.json()
+            assert data["exists"] is False
+            assert data["filename"] == "missing.sqlite"
+            assert data["previous"]["exists"] is False
+            assert not missing_db.exists()
+
+        _create_db(missing_db, constrained=True)
+        with TestClient(backend.app) as c:
+            r = c.get("/api/backup/status")
+            assert r.status_code == 200
+            data = r.json()
+            assert data["exists"] is True
+            assert data["writable_schema"] is True
+            assert data["size_bytes"] > 0
+            assert data["modified_at"].endswith("Z")
+            assert data["counts"] == {"gebiete": 1, "gipfel": 1, "wege": 1, "begehungen": 1}
+            assert data["previous"]["exists"] is False
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}
+
+
+def test_backup_download_zip_sqlite_and_errors(client, tmp_path: Path):
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    # Default format: zip with manifest.json
+    r_zip = client.get("/api/backup")
+    assert r_zip.status_code == 200
+    assert r_zip.headers["cache-control"] == "no-store"
+    assert ".sqlite.zip" in r_zip.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(r_zip.content), "r") as zf:
+        manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        db_bytes = zf.read(manifest["database_file"])
+        assert manifest["sha256"] == hashlib.sha256(db_bytes).hexdigest()
+        assert manifest["counts"] == {"gebiete": 1, "gipfel": 1, "wege": 1, "begehungen": 1}
+
+    # Explicit raw sqlite format
+    r_sql = client.get("/api/backup", params={"format": "sqlite"})
+    assert r_sql.status_code == 200
+    assert r_sql.headers["cache-control"] == "no-store"
+    assert ".sqlite" in r_sql.headers["content-disposition"]
+    assert ".sqlite.zip" not in r_sql.headers["content-disposition"]
+    assert r_sql.content[:16] == b"SQLite format 3\x00"
+
+    # Invalid format -> 422
+    assert client.get("/api/backup", params={"format": "tar"}).status_code == 422
+
+    # Missing database -> 503 without creating file
+    missing_db = tmp_path / "absent.sqlite"
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = missing_db
+    try:
+        r_missing = client.get("/api/backup")
+        assert r_missing.status_code == 503
+        assert not missing_db.exists()
+    finally:
+        backend.app.state.db_path = prev_db
+
+
+def test_backup_restore_zip_and_raw_sqlite_with_previous_snapshot(client, tmp_path: Path):
+    import backup_db
+
+    # Build a distinct valid backup DB with a renamed area
+    alt_db = _create_db(tmp_path / "alt.sqlite", constrained=True)
+    con = sqlite3.connect(alt_db)
+    con.execute("UPDATE GEBIETE SET GEBIET = 'Frankenjura' WHERE ID = 10")
+    con.commit()
+    con.close()
+
+    alt_zip = tmp_path / "alt.sqlite.zip"
+    backup_db.create_backup(alt_db, alt_zip, fmt="zip")
+
+    # Restore zipped backup
+    r = client.post(
+        "/api/backup/restore",
+        content=alt_zip.read_bytes(),
+        headers={"Content-Type": "application/zip"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["restored"] is True
+    assert body["input_format"] == "zip"
+    assert body["manifest_verified"] is True
+    assert body["previous_backup_created"] is True
+    assert body["previous_backup_filename"].endswith(".previous")
+    assert body["counts"] == {"gebiete": 1, "gipfel": 1, "wege": 1, "begehungen": 1}
+
+    # Active DB now serves the restored area, and .previous holds the original area
+    gebiete = client.get("/api/gebiete").json()
+    assert gebiete[0]["GEBIET"] == "Frankenjura"
+
+    status = client.get("/api/backup/status").json()
+    assert status["previous"]["exists"] is True
+    assert status["previous"]["size_bytes"] > 0
+
+    # Restore raw .sqlite back from .previous
+    prev_file = backup_db.previous_backup_path(backend.get_db_path())
+    r2 = client.post(
+        "/api/backup/restore",
+        content=prev_file.read_bytes(),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["input_format"] == "sqlite"
+    assert client.get("/api/gebiete").json()[0]["GEBIET"] == "Elbsandstein"
+
+
+def test_backup_restore_rejects_invalid_empty_oversized_and_concurrent(
+    client, tmp_path: Path, monkeypatch
+):
+    import json
+    import zipfile
+    import backup_db
+
+    # Empty upload -> 400
+    assert client.post("/api/backup/restore", content=b"").status_code == 400
+
+    # Non-SQLite garbage -> 422
+    r_bad = client.post("/api/backup/restore", content=b"not a database")
+    assert r_bad.status_code == 422
+    assert "Unsupported backup format" in r_bad.json()["detail"]
+
+    # Bad manifest checksum -> 422
+    valid_zip = tmp_path / "valid.sqlite.zip"
+    backup_db.create_backup(backend.get_db_path(), valid_zip, fmt="zip")
+    tampered_zip = tmp_path / "tampered.sqlite.zip"
+    with zipfile.ZipFile(valid_zip, "r") as zin, zipfile.ZipFile(tampered_zip, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "manifest.json":
+                m = json.loads(data.decode("utf-8"))
+                m["sha256"] = "a" * 64
+                data = json.dumps(m).encode("utf-8")
+            zout.writestr(item, data)
+    r_chk = client.post("/api/backup/restore", content=tampered_zip.read_bytes())
+    assert r_chk.status_code == 422
+    assert "SHA-256" in r_chk.json()["detail"]
+
+    # Unconstrained legacy DB -> 422
+    legacy_db = _create_db(tmp_path / "legacy_upload.sqlite", constrained=False)
+    r_leg = client.post("/api/backup/restore", content=legacy_db.read_bytes())
+    assert r_leg.status_code == 422
+    assert "integrity constraints" in r_leg.json()["detail"]
+
+    # Oversized upload -> 413
+    monkeypatch.setenv("TB_MAX_BACKUP_BYTES", "1024")
+    r_big = client.post("/api/backup/restore", content=b"x" * 2048)
+    assert r_big.status_code == 413
+
+    # Active DB untouched and no .previous created by failed attempts
+    assert client.get("/api/gebiete").json()[0]["GEBIET"] == "Elbsandstein"
+    assert not backup_db.previous_backup_path(backend.get_db_path()).exists()
+
+    # Concurrent restore lock -> 409
+    assert backend._RESTORE_LOCK.acquire(blocking=False)
+    try:
+        r_busy = client.post("/api/backup/restore", content=b"anything")
+        assert r_busy.status_code == 409
+    finally:
+        backend._RESTORE_LOCK.release()
+
+
+def test_backup_restore_resets_cached_integrity_state_for_immediate_writes(tmp_path: Path):
+    active = _create_db(tmp_path / "TB6.sqlite", constrained=False)
+    good = _create_db(tmp_path / "good.sqlite", constrained=True)
+
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = active
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            # First write against unconstrained DB fails with 503 and caches False
+            r_blocked = c.post("/api/gipfel", json={"GEBIET_ID": 10, "GIPFEL": "Blocked"})
+            assert r_blocked.status_code == 503
+
+            # Restore a valid constrained backup via API
+            r_restore = c.post("/api/backup/restore", content=good.read_bytes())
+            assert r_restore.status_code == 200
+
+            # Subsequent write immediately re-evaluates schema and succeeds without restart
+            r_ok = c.post("/api/gipfel", json={"GEBIET_ID": 10, "GIPFEL": "Bloßstock"})
+            assert r_ok.status_code == 201
+            assert r_ok.json()["GIPFEL"] == "Bloßstock"
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}
