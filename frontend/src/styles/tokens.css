@@ -8,6 +8,11 @@
   --text-dim: #8a8a9a;
   --border: #2a2a4a;
   --success: #4caf50;
+  --heat-0: #1e2742;
+  --heat-1: #1b4d3e;
+  --heat-2: #2c7a4b;
+  --heat-3: #3fa65b;
+  --heat-4: #63d471;
   --radius: 6px;
   --font: 'Segoe UI', system-ui, sans-serif;
 }
