@@ -94,6 +94,41 @@ export const begehungenRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/begehungen',
   validateSearch: parseBegehungenSearch,
+  beforeLoad: ({ search }) => {
+    if (search.jahr !== undefined && search.view !== 'list' && search.page === undefined) {
+      throw redirect({
+        to: '/begehungen/$year',
+        params: { year: String(search.jahr) },
+        search: {
+          person: search.person,
+          all: search.all,
+          beg: search.beg,
+        },
+        replace: true,
+      })
+    }
+  },
+  component: BegehungenView,
+})
+
+export const begehungenYearRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/begehungen/$year',
+  validateSearch: parseBegehungenSearch,
+  component: BegehungenView,
+})
+
+export const begehungenMonthRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/begehungen/$year/$month',
+  validateSearch: parseBegehungenSearch,
+  component: BegehungenView,
+})
+
+export const begehungenDayRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/begehungen/$year/$month/$day',
+  validateSearch: parseBegehungenSearch,
   component: BegehungenView,
 })
 
@@ -116,6 +151,9 @@ export const routeTree = rootRoute.addChildren([
   gebietRoute,
   wegeRoute,
   begehungenRoute,
+  begehungenYearRoute,
+  begehungenMonthRoute,
+  begehungenDayRoute,
   statistikRoute,
   datenbankRoute,
 ])

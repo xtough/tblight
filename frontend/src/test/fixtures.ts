@@ -252,14 +252,24 @@ export const begehungDetail: BegehungDetail = {
 }
 
 export const stats: Stats = {
-  summary: { N_BEGEHUNGEN: 3279, N_WEGE: 2500, N_GIPFEL: 1044, N_GEBIETE: 120, ERSTE: '1882-02-16', LETZTE: '2026-09-19' },
+  summary: {
+    N_BEGEHUNGEN: 3279,
+    N_LEAD: 2279,
+    N_FOLLOW: 1000,
+    N_ATTEMPTS: 218,
+    N_WEGE: 2500,
+    N_GIPFEL: 1044,
+    N_GEBIETE: 120,
+    ERSTE: '1882-02-16',
+    LETZTE: '2026-09-19',
+  },
   per_year: [
-    { JAHR: '2024', N: 120 },
-    { JAHR: '2025', N: 140 },
+    { JAHR: '2024', N: 120, N_LEAD: 80, N_FOLLOW: 40 },
+    { JAHR: '2025', N: 140, N_LEAD: 100, N_FOLLOW: 40 },
   ],
   grade_dist: [
-    { GRAD: 'IV', N: 300 },
-    { GRAD: 'VIIb', N: 120 },
+    { GRAD: 'IV', N: 300, N_LEAD: 210, N_FOLLOW: 90 },
+    { GRAD: 'VIIb', N: 120, N_LEAD: 90, N_FOLLOW: 30 },
   ],
   top_partners: [{ NAME: 'Erika Berg', N: 400 }],
   areas_visited: [{ GEBIET: 'Schrammsteine', N_BEGEHUNGEN: 600, N_GIPFEL: 70 }],

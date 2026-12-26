@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useBegehungen, usePersonen } from '../api/queries.ts'
 import type { BegehungListItem } from '../api/types.ts'
@@ -11,7 +11,6 @@ import { QueryView } from '../components/StateViews.tsx'
 import { orDash, personName } from '../domain/format.ts'
 import type { BegehungenSearch } from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
-import { begehungenRoute } from '../router.tsx'
 import { BegehungDetailPanel } from './BegehungDetailPanel.tsx'
 
 const PAGE_SIZE = 50
@@ -58,23 +57,25 @@ function BegehungenFilters({ initial, onApply }: { initial: BegehungenFilter; on
 
 export function BegehungenView() {
   const { t } = useI18n()
-  const search = begehungenRoute.useSearch()
-  const navigate = useNavigate({ from: begehungenRoute.fullPath })
+  const search = useSearch({ strict: false }) as BegehungenSearch
+  const params = useParams({ strict: false }) as { year?: string }
+  const navigate = useNavigate()
   const panel = usePanelParam('beg')
+  const activeYear = search.jahr ?? (params.year ? Number(params.year) || undefined : undefined)
   const begehungen = useBegehungen({
     page: search.page ?? 1,
     page_size: PAGE_SIZE,
     person_id: search.person,
-    year: search.jahr,
+    year: activeYear,
   })
-  const filter: BegehungenFilter = { person: search.person, jahr: search.jahr }
+  const filter: BegehungenFilter = { person: search.person, jahr: activeYear }
 
   return (
     <>
       <BegehungenFilters
         key={JSON.stringify(filter)}
         initial={filter}
-        onApply={(next) => void navigate({ search: { ...next, page: undefined } })}
+        onApply={(next) => void navigate({ to: '/begehungen', search: { ...next, view: 'list', page: undefined } })}
       />
 
       <QueryView query={begehungen}>
@@ -110,7 +111,12 @@ export function BegehungenView() {
               total={data.total}
               page={data.page}
               pageSize={data.page_size}
-              onPage={(p) => void navigate({ search: (prev) => ({ ...prev, page: p === 1 ? undefined : p }) })}
+              onPage={(p) =>
+                void navigate({
+                  to: '/begehungen',
+                  search: (prev) => ({ ...prev, view: 'list', page: p === 1 ? undefined : p }),
+                })
+              }
             />
           </>
         )}

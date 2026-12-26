@@ -100,6 +100,8 @@ export interface WegeSearch {
 export interface BegehungenSearch {
   person?: number
   jahr?: number
+  all?: 1
+  view?: 'list'
   page?: number
   beg?: number
 }
@@ -133,5 +135,11 @@ export const parseWegeSearch = (s: Raw): WegeSearch => {
   }
 }
 
-export const parseBegehungenSearch = (s: Raw): BegehungenSearch =>
-  ({ person: optInt(s.person), jahr: optInt(s.jahr), page: optPage(s.page), beg: optInt(s.beg) })
+export const parseBegehungenSearch = (s: Raw): BegehungenSearch => ({
+  person: optInt(s.person),
+  jahr: optInt(s.jahr),
+  all: optFlag(s.all),
+  view: optWegeView(s.view),
+  page: optPage(s.page),
+  beg: optInt(s.beg),
+})

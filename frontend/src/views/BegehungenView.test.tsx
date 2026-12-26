@@ -62,7 +62,7 @@ describe('Begehungen view', () => {
     await user.click(await screen.findByRole('option', { name: '2024' }))
     await user.click(screen.getByRole('button', { name: 'Filtern' }))
 
-    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?person=83&jahr=2024'))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?person=83&jahr=2024&view=list'))
     await waitFor(() => {
       const last = spy.mock.calls
         .map(([input]) => new URL(String(input), 'http://localhost'))

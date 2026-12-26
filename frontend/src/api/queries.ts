@@ -1,6 +1,15 @@
-import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './endpoints.ts'
-import type { BegehungenParams, GipfelParams, WegeParams, WegeTreeParams } from './types.ts'
+import type {
+  BegehungenParams,
+  BegehungenTreeParams,
+  GipfelParams,
+  TagesnotizCreateInput,
+  TagesnotizUpdateInput,
+  TemporalFilterParams,
+  WegeParams,
+  WegeTreeParams,
+} from './types.ts'
 
 const STATIC_LOOKUP = { staleTime: 5 * 60_000 }
 
@@ -48,6 +57,26 @@ export const queries = {
       queryFn: ({ signal }) => api.fetchBegehungen(params, signal),
       placeholderData: keepPreviousData,
     }),
+  begehungenTree: (params: BegehungenTreeParams) =>
+    queryOptions({
+      queryKey: ['begehungen', 'tree', params],
+      queryFn: ({ signal }) => api.fetchBegehungenTree(params, signal),
+    }),
+  begehungenYear: (year: number, params?: TemporalFilterParams) =>
+    queryOptions({
+      queryKey: ['begehungen', 'zeit', 'year', year, params ?? {}],
+      queryFn: ({ signal }) => api.fetchBegehungenYear(year, params, signal),
+    }),
+  begehungenMonth: (year: number, month: number, params?: TemporalFilterParams) =>
+    queryOptions({
+      queryKey: ['begehungen', 'zeit', 'month', year, month, params ?? {}],
+      queryFn: ({ signal }) => api.fetchBegehungenMonth(year, month, params, signal),
+    }),
+  begehungenDay: (year: number, month: number, day: number, params?: TemporalFilterParams) =>
+    queryOptions({
+      queryKey: ['begehungen', 'zeit', 'day', year, month, day, params ?? {}],
+      queryFn: ({ signal }) => api.fetchBegehungenDay(year, month, day, params, signal),
+    }),
   begehungDetail: (id: number) =>
     queryOptions({
       queryKey: ['begehungen', 'detail', id],
@@ -73,6 +102,45 @@ export const useGipfelDetail = (id: number) => useQuery(queries.gipfelDetail(id)
 export const useWege = (params: WegeParams) => useQuery(queries.wege(params))
 export const useWegDetail = (id: number) => useQuery(queries.wegDetail(id))
 export const useBegehungen = (params: BegehungenParams) => useQuery(queries.begehungen(params))
+export const useBegehungenYear = (year: number, params?: TemporalFilterParams) =>
+  useQuery(queries.begehungenYear(year, params))
+export const useBegehungenMonth = (year: number, month: number, params?: TemporalFilterParams) =>
+  useQuery(queries.begehungenMonth(year, month, params))
+export const useBegehungenDay = (year: number, month: number, day: number, params?: TemporalFilterParams) =>
+  useQuery(queries.begehungenDay(year, month, day, params))
 export const useBegehungDetail = (id: number) => useQuery(queries.begehungDetail(id))
 export const useStats = () => useQuery(queries.stats())
 export const useBackupStatus = () => useQuery(queries.backupStatus())
+
+export function useCreateTagesnotiz() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: TagesnotizCreateInput) => api.createTagesnotiz(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'zeit'] })
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'tree'] })
+    },
+  })
+}
+
+export function useUpdateTagesnotiz() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: TagesnotizUpdateInput }) => api.updateTagesnotiz(id, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'zeit'] })
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'tree'] })
+    },
+  })
+}
+
+export function useDeleteTagesnotiz() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.deleteTagesnotiz(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'zeit'] })
+      void qc.invalidateQueries({ queryKey: ['begehungen', 'tree'] })
+    },
+  })
+}

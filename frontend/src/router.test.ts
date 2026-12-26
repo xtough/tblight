@@ -54,4 +54,28 @@ describe('route tree', () => {
     expect(validatedSearch(router)).toEqual({})
     expect(router.buildLocation({ to: '/wege', search: {} }).href).toBe('/wege')
   })
+
+  it('matches temporal /begehungen path routes and redirects legacy ?jahr= links', async () => {
+    const year = await load('/begehungen/2024?person=5&all=1')
+    expect(year.state.location.pathname).toBe('/begehungen/2024')
+    expect(year.state.matches.at(-1)?.params).toEqual({ year: '2024' })
+    expect(validatedSearch(year)).toEqual({ person: 5, all: 1 })
+
+    const month = await load('/begehungen/2024/05')
+    expect(month.state.matches.at(-1)?.params).toEqual({ year: '2024', month: '05' })
+
+    const day = await load('/begehungen/2024/05/17?beg=501')
+    expect(day.state.matches.at(-1)?.params).toEqual({ year: '2024', month: '05', day: '17' })
+    expect(validatedSearch(day)).toEqual({ beg: 501 })
+
+    // Legacy ?jahr= without view=list redirects to /begehungen/$year
+    const legacy = await load('/begehungen?jahr=2024&person=5')
+    expect(legacy.state.location.pathname).toBe('/begehungen/2024')
+    expect(validatedSearch(legacy)).toEqual({ person: 5 })
+
+    // Explicit list mode preserves ?view=list&jahr=2024
+    const list = await load('/begehungen?view=list&jahr=2024')
+    expect(list.state.location.pathname).toBe('/begehungen')
+    expect(validatedSearch(list)).toEqual({ view: 'list', jahr: 2024 })
+  })
 })

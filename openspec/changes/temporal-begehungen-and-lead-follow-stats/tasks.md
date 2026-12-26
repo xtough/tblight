@@ -17,9 +17,9 @@
 
 ## 4. Frontend API Contract, Routing, Temporal Domain & Localization
 
-- [ ] 4.1 Extend `frontend/src/api/{types,endpoints,queries}.ts` with TypeScript contracts, fetchers, React Query options, and `TAGESNOTIZ` mutations (invalidating `['begehungen', 'zeit']` and `['begehungen', 'tree']`), plus `de.ts` and `en.ts` localization keys for temporal navigation, heatmap, day notes, and lead/follow/attempt labels; verify with `npm run typecheck` and `npm run lint` in `frontend/`.
-- [ ] 4.2 Add pure temporal parsing, date formatting (`Intl.DateTimeFormat`), breadcrumb builder, and Monday-first year heatmap layout helpers in `frontend/src/domain/temporal.ts` and `frontend/src/domain/heatmap.ts`, and update `frontend/src/domain/search.ts` (`all?: 1`, `view?: 'list'`) with unit tests covering leap years, invalid dates, localized labels, intensity scaling, and search parsing (`npm test` in `frontend/`).
-- [ ] 4.3 Register `/begehungen`, `/begehungen/$year`, `/begehungen/$year/$month`, and `/begehungen/$year/$month/$day` in `frontend/src/router.tsx` (including legacy `/begehungen?jahr=<year>` compatibility) and verify route matching, param parsing, and redirects in `frontend/src/router.test.ts` (`npm test` in `frontend/`).
+- [x] 4.1 Extend `frontend/src/api/{types,endpoints,queries}.ts` with TypeScript contracts, fetchers, React Query options, and `TAGESNOTIZ` mutations (invalidating `['begehungen', 'zeit']` and `['begehungen', 'tree']`), plus `de.ts` and `en.ts` localization keys for temporal navigation, heatmap, day notes, and lead/follow/attempt labels; verify with `npm run typecheck` and `npm run lint` in `frontend/`.
+- [x] 4.2 Add pure temporal parsing, date formatting (`Intl.DateTimeFormat`), breadcrumb builder, and Monday-first year heatmap layout helpers in `frontend/src/domain/temporal.ts` and `frontend/src/domain/heatmap.ts`, and update `frontend/src/domain/search.ts` (`all?: 1`, `view?: 'list'`) with unit tests covering leap years, invalid dates, localized labels, intensity scaling, and search parsing (`npm test` in `frontend/`).
+- [x] 4.3 Register `/begehungen`, `/begehungen/$year`, `/begehungen/$year/$month`, and `/begehungen/$year/$month/$day` in `frontend/src/router.tsx` (including legacy `/begehungen?jahr=<year>` compatibility) and verify route matching, param parsing, and redirects in `frontend/src/router.test.ts` (`npm test` in `frontend/`).
 
 ## 5. Frontend Temporal Explorer, Year Heatmap & Editable Day Notes (#4)
 

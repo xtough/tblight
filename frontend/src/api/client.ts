@@ -81,3 +81,21 @@ export async function postBinaryJson<T>(
   if (!response.ok) throw new ApiError(response.status, await readDetail(response))
   return (await response.json()) as T
 }
+
+export async function sendJson<T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await fetch(buildUrl(path), {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
+  })
+  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
+  return (await response.json()) as T
+}

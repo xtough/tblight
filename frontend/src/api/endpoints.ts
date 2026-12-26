@@ -1,10 +1,15 @@
-import { getBlob, getJson, postBinaryJson } from './client.ts'
+import { getBlob, getJson, postBinaryJson, sendJson } from './client.ts'
 import type {
   BackupFormat,
   BackupRestoreResult,
   BackupStatus,
   BegehungDetail,
+  BegehungenDayDetail,
+  BegehungenMonthDetail,
   BegehungenParams,
+  BegehungenTreeParams,
+  BegehungenTreeResponse,
+  BegehungenYearDetail,
   BegehungListItem,
   Gebiet,
   GebietDetail,
@@ -21,6 +26,10 @@ import type {
   Region,
   RegionDetail,
   Stats,
+  Tagesnotiz,
+  TagesnotizCreateInput,
+  TagesnotizUpdateInput,
+  TemporalFilterParams,
   WegDetail,
   WegeParams,
   WegeTreeParams,
@@ -72,8 +81,34 @@ export const fetchWegDetail = (id: number, signal?: Signal) =>
 export const fetchBegehungen = (params: BegehungenParams, signal?: Signal) =>
   getJson<Page<BegehungListItem>>('/begehungen', params, signal)
 
+export const fetchBegehungenTree = (params: BegehungenTreeParams, signal?: Signal) =>
+  getJson<BegehungenTreeResponse>('/begehungen/tree', params, signal)
+
+export const fetchBegehungenYear = (year: number, params?: TemporalFilterParams, signal?: Signal) =>
+  getJson<BegehungenYearDetail>(`/begehungen/zeit/${year}`, params, signal)
+
+export const fetchBegehungenMonth = (year: number, month: number, params?: TemporalFilterParams, signal?: Signal) =>
+  getJson<BegehungenMonthDetail>(`/begehungen/zeit/${year}/${month}`, params, signal)
+
+export const fetchBegehungenDay = (
+  year: number,
+  month: number,
+  day: number,
+  params?: TemporalFilterParams,
+  signal?: Signal,
+) => getJson<BegehungenDayDetail>(`/begehungen/zeit/${year}/${month}/${day}`, params, signal)
+
 export const fetchBegehungDetail = (id: number, signal?: Signal) =>
   getJson<BegehungDetail>(`/begehungen/${id}`, undefined, signal)
+
+export const createTagesnotiz = (payload: TagesnotizCreateInput, signal?: Signal) =>
+  sendJson<Tagesnotiz>('POST', '/tagesnotizen', payload, signal)
+
+export const updateTagesnotiz = (id: number, payload: TagesnotizUpdateInput, signal?: Signal) =>
+  sendJson<Tagesnotiz>('PUT', `/tagesnotizen/${id}`, payload, signal)
+
+export const deleteTagesnotiz = (id: number, signal?: Signal) =>
+  sendJson<{ deleted: { TAGESNOTIZ: number } }>('DELETE', `/tagesnotizen/${id}`, undefined, signal)
 
 export const fetchStats = (signal?: Signal) => getJson<Stats>('/stats', undefined, signal)
 

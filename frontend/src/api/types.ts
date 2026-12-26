@@ -329,6 +329,16 @@ export interface WegDetail {
   begehungen: WegBegehung[]
 }
 
+export type OwnerRole = 'lead' | 'follow' | 'attempt' | 'other'
+
+export interface RoleSplitCounts {
+  N_TOTAL: number
+  N_LEAD: number
+  N_FOLLOW: number
+  N_ATTEMPTS: number
+  N_OTHER: number
+}
+
 export interface BegehungListItem {
   ID: number
   DATUM: string | null
@@ -341,11 +351,135 @@ export interface BegehungListItem {
   STIL: string | null
   /** Computed by the API: the logbook owner's own entry is an attempt. */
   VERSUCH: boolean
+  /** Computed by the API: the logbook owner is in the rope team (or DB is ownerless). */
+  EIGENE?: boolean
+  OWNER_ROLE?: OwnerRole
 }
 
 export interface BegehungenParams extends PageParams {
   person_id?: number
   year?: number
+  only_mine?: boolean
+}
+
+export interface TemporalFilterParams {
+  person_id?: number
+  only_mine?: boolean
+}
+
+export type BegehungenTreeLevel = 'year' | 'month' | 'day'
+
+export interface BegehungenTreeParams extends TemporalFilterParams {
+  level: BegehungenTreeLevel
+  year?: number
+  month?: number
+}
+
+export interface BegehungenTreeYearItem extends RoleSplitCounts {
+  YEAR: number
+  N_TAGE: number
+  N_NOTIZEN: number
+}
+
+export interface BegehungenTreeMonthItem extends RoleSplitCounts {
+  YEAR: number
+  MONTH: number
+  N_TAGE: number
+  N_NOTIZEN: number
+}
+
+export interface BegehungenTreeDayItem extends RoleSplitCounts {
+  DATUM: string
+  YEAR: number
+  MONTH: number
+  DAY: number
+  N_NOTIZEN: number
+  GEBIETE: string | null
+}
+
+export type BegehungenTreeResponse =
+  | { level: 'year'; items: BegehungenTreeYearItem[] }
+  | { level: 'month'; items: BegehungenTreeMonthItem[] }
+  | { level: 'day'; items: BegehungenTreeDayItem[] }
+
+export interface TemporalSummary extends RoleSplitCounts {
+  N_TAGE: number
+  N_WEGE: number
+  N_GIPFEL: number
+  N_GEBIETE: number
+  N_NOTIZEN: number
+}
+
+export interface YearHeatmapDay extends RoleSplitCounts {
+  DATUM: string
+  YEAR: number
+  MONTH: number
+  DAY: number
+  N_NOTIZEN: number
+}
+
+export interface BegehungenYearDetail {
+  YEAR: number
+  summary: TemporalSummary
+  months: BegehungenTreeMonthItem[]
+  days: YearHeatmapDay[]
+}
+
+export interface BegehungenMonthDayItem extends YearHeatmapDay {
+  GEBIETE: string | null
+  GIPFEL: string | null
+}
+
+export interface BegehungenMonthDetail {
+  YEAR: number
+  MONTH: number
+  summary: TemporalSummary
+  days: BegehungenMonthDayItem[]
+}
+
+export interface Tagesnotiz {
+  ID: number
+  DATUM: string
+  NUTZER: number
+  TITEL: string | null
+  NOTIZ: string | null
+  PRIVAT: 'F' | 'T'
+  DRUCKEN: 'F' | 'T'
+}
+
+export interface TagesnotizCreateInput {
+  DATUM: string
+  TITEL?: string | null
+  NOTIZ?: string | null
+  PRIVAT?: 'F' | 'T'
+}
+
+export interface TagesnotizUpdateInput {
+  DATUM?: string
+  TITEL?: string | null
+  NOTIZ?: string | null
+  PRIVAT?: 'F' | 'T'
+}
+
+export interface BegehungenDayItem extends BegehungListItem {
+  POSNR: number | null
+  NOTIZ: string | null
+  WEG_ID: number
+  GIPFEL_ID: number
+  GEBIET_ID: number | null
+  ART: string | null
+  EIGENE: boolean
+  OWNER_ROLE: OwnerRole
+}
+
+export interface BegehungenDayDetail {
+  DATUM: string
+  YEAR: number
+  MONTH: number
+  DAY: number
+  summary: TemporalSummary
+  tagesnotizen: Tagesnotiz[]
+  items: BegehungenDayItem[]
 }
 
 export interface SeilschaftMember {
@@ -374,6 +508,9 @@ export interface BegehungDetail {
 
 export interface StatsSummary {
   N_BEGEHUNGEN: number
+  N_LEAD: number
+  N_FOLLOW: number
+  N_ATTEMPTS: number
   N_WEGE: number
   N_GIPFEL: number
   N_GEBIETE: number
@@ -383,8 +520,8 @@ export interface StatsSummary {
 
 export interface Stats {
   summary: StatsSummary
-  per_year: { JAHR: string; N: number }[]
-  grade_dist: { GRAD: string; N: number }[]
+  per_year: { JAHR: string; N: number; N_LEAD: number; N_FOLLOW: number }[]
+  grade_dist: { GRAD: string; N: number; N_LEAD: number; N_FOLLOW: number }[]
   top_partners: { NAME: string; N: number }[]
   areas_visited: { GEBIET: string; N_BEGEHUNGEN: number; N_GIPFEL: number }[]
 }
