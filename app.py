@@ -1770,7 +1770,7 @@ def api_not_found(rest: str):
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def frontend(full_path: str):
-    if full_path == "api":
+    if full_path == "api" or "\x00" in full_path:
         raise HTTPException(status_code=404, detail="Not Found")
 
     dist = get_frontend_dist()
@@ -1778,16 +1778,23 @@ def frontend(full_path: str):
     if problem:
         return PlainTextResponse(problem, status_code=503)
 
-    root = dist.resolve()
+    root = os.path.realpath(dist)
+    root_prefix = root + os.sep
     if full_path:
-        candidate = (root / full_path).resolve()
-        if candidate.is_relative_to(root) and candidate.is_file():
-            is_asset = candidate.is_relative_to(root / "assets")
-            return FileResponse(candidate, headers=IMMUTABLE_CACHE if is_asset else NO_CACHE)
-        if full_path.startswith("assets/") or not candidate.is_relative_to(root):
+        candidate = os.path.normpath(os.path.join(root, full_path))
+        if not candidate.startswith(root_prefix):
+            raise HTTPException(status_code=404, detail="Not Found")
+        resolved = os.path.realpath(candidate)
+        if not resolved.startswith(root_prefix):
+            raise HTTPException(status_code=404, detail="Not Found")
+        assets_prefix = os.path.join(root, "assets") + os.sep
+        is_asset = resolved.startswith(assets_prefix)
+        if os.path.isfile(resolved):
+            return FileResponse(resolved, headers=IMMUTABLE_CACHE if is_asset else NO_CACHE)
+        if is_asset:
             raise HTTPException(status_code=404, detail="Not Found")
 
-    return FileResponse(root / "index.html", headers=NO_CACHE)
+    return FileResponse(os.path.join(root, "index.html"), headers=NO_CACHE)
 
 
 def build_parser() -> argparse.ArgumentParser:
