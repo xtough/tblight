@@ -17,6 +17,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
+from backup_db import CORE_WRITABLE_TABLES, inspect_schema_integrity
+
 DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
 DB = Path(os.getenv("TB_DB_PATH", str(DEFAULT_DB)))
 DEFAULT_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
@@ -28,7 +30,6 @@ DATABASE_MISSING_HINT = (
     "Run 'py init_db.py' to create an empty database, restore a SQLite backup, "
     "or migrate a Tourenbuch VI backup with 'py migrate_to_sqlite.py'."
 )
-CORE_WRITABLE_TABLES = ("GIPFEL", "WEGE", "BEGEHUNGEN", "SEILSCHAFT")
 
 
 def get_frontend_dist() -> Path:
@@ -59,30 +60,6 @@ def get_db_path() -> Path:
     if env_path:
         return Path(env_path)
     return Path(DB)
-
-
-def inspect_schema_integrity(db_path: Path) -> tuple[bool, list[str]]:
-    """Inspect SQLite PRAGMA metadata to verify PK and FK constraints exist on core tables."""
-    if not db_path.exists():
-        return False, [f"Database file not found: {db_path}"]
-
-    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
-    missing: list[str] = []
-    try:
-        for table in CORE_WRITABLE_TABLES:
-            cols = con.execute(f'PRAGMA table_info("{table}")').fetchall()
-            if not cols:
-                missing.append(f"{table}: table missing")
-                continue
-            if not any(col[5] > 0 for col in cols):
-                missing.append(f"{table}: missing PRIMARY KEY")
-            fks = con.execute(f'PRAGMA foreign_key_list("{table}")').fetchall()
-            if not fks:
-                missing.append(f"{table}: missing FOREIGN KEY")
-    finally:
-        con.close()
-
-    return (len(missing) == 0), missing
 
 
 def ensure_writable_schema(db_path: Optional[Path] = None) -> None:
