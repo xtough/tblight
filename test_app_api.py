@@ -850,14 +850,50 @@ def test_unknown_api_path_returns_json_404_not_app_shell(client, frontend_dist):
 
 
 def test_missing_asset_returns_404_not_app_shell(client, frontend_dist):
-    r = client.get("/assets/missing.js")
-    assert r.status_code == 404
-    assert "<div id=root>" not in r.text
+    for path in ("/assets/missing.js", "/foo/..%2Fassets/missing.js"):
+        r = client.get(path)
+        assert r.status_code == 404, path
+        assert "<div id=root>" not in r.text
+    with pytest.raises(HTTPException) as exc:
+        backend.frontend("foo/../assets/missing.js")
+    assert exc.value.status_code == 404
 
 
-def test_path_traversal_outside_dist_is_rejected(client, frontend_dist):
-    r = client.get("/..%2F..%2Fapp.py")
+def test_path_traversal_outside_dist_is_rejected(client, frontend_dist, tmp_path):
+    sibling = tmp_path / "dist-secret"
+    sibling.mkdir()
+    secret = sibling / "secret.txt"
+    secret.write_text("top-secret", encoding="utf-8")
+
+    for path in (
+        "/..%2F..%2Fapp.py",
+        "http://testserver//etc/passwd",
+        "/%2Fetc/passwd",
+        "/..%2Fdist-secret%2Fsecret.txt",
+        "/wege%00.js",
+    ):
+        r = client.get(path)
+        assert r.status_code == 404, path
+        assert "top-secret" not in r.text
+
+    for raw_path in ("/etc/passwd", str(secret), "../dist-secret/secret.txt", "wege\x00.js"):
+        with pytest.raises(HTTPException) as exc:
+            backend.frontend(raw_path)
+        assert exc.value.status_code == 404, raw_path
+
+
+def test_symlink_escaping_dist_is_rejected(client, frontend_dist, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside-secret", encoding="utf-8")
+    link = frontend_dist / "leak.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation requires elevated privileges on this OS")
+
+    r = client.get("/leak.txt")
     assert r.status_code == 404
+    assert "outside-secret" not in r.text
 
 
 def test_missing_build_returns_503_while_api_keeps_working(client, tmp_path):
