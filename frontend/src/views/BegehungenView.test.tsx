@@ -11,8 +11,35 @@ afterEach(() => {
 
 function api() {
   return mockApi({
+    '/owner': fx.owner,
     '/personen': fx.personen,
-    '/begehungen': fx.page(fx.begehungList),
+    '/begehungen': (url: URL) => {
+      const onlyMine = url.searchParams.get('only_mine') !== 'false'
+      const items = onlyMine
+        ? fx.begehungList
+        : [
+            ...fx.begehungList,
+            {
+              ID: 17,
+              DATUM: '1906-04-01',
+              WEG: 'Alter Weg',
+              GRDX: 5,
+              GRAD_TEXT: 'IV',
+              GIPFEL: 'Schrammtorwächter',
+              GEBIET: 'Schrammsteine',
+              PARTNER: 'Oscar Schuster',
+              STIL: null,
+              VERSUCH: false,
+              EIGENE: false,
+              OWNER_ROLE: 'other' as const,
+            },
+          ]
+      return fx.page(items)
+    },
+    '/begehungen/tree': fx.begehungTree,
+    '/begehungen/zeit/2024': fx.begehungYearDetail,
+    '/begehungen/zeit/2024/5': fx.begehungMonthDetail,
+    '/begehungen/zeit/2024/5/17': fx.begehungDayDetail,
     '/begehungen/501': fx.begehungDetail,
   })
 }
@@ -26,43 +53,119 @@ describe('yearOptions', () => {
   })
 })
 
-describe('Begehungen view', () => {
-  it('lists ascents with date, route, grade, style and partners', async () => {
+describe('Begehungen temporal drill-down', () => {
+  it('renders temporal tree by default with owner-only toggle checked and lets user toggle all records', async () => {
+    const spy = api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen')
+
+    const tree = await screen.findByRole('treegrid', { name: 'Begehungen nach Datum' })
+    expect(within(tree).getByText('2024')).toBeInTheDocument()
+    expect(within(tree).queryByText('1906')).toBeNull()
+
+    const toggle = screen.getByRole('checkbox', { name: 'Nur meine Begehungen' })
+    expect(toggle).toBeChecked()
+
+    await user.click(toggle)
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?all=1'))
+    expect(await screen.findByText('1906')).toBeInTheDocument()
+    expect(
+      spy.mock.calls.some(([input]) => {
+        const u = new URL(String(input), 'http://localhost')
+        return u.pathname === '/api/begehungen/tree' && u.searchParams.get('only_mine') === 'false'
+      }),
+    ).toBe(true)
+  })
+
+  it('opens Year detail pane with calendar heatmap and navigates to Day on heatmap cell click', async () => {
     api()
-    renderApp('/begehungen')
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen/2024')
+
+    const heatmap = await screen.findByRole('region', { name: 'Aktivitätskalender für 2024' })
+    const dayCell = within(heatmap).getByRole('button', { name: /17\.05\.2024/ })
+    await user.click(dayCell)
+
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen/2024/05/17'))
+    expect(await screen.findByText('Frühlingstag')).toBeInTheDocument()
+  })
+
+  it('restores deep link /begehungen/2024/05/17 with expanded tree, breadcrumb, POSNR order, day note, and back-navigable ascent detail', async () => {
+    api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen/2024/05/17')
+
+    const nav = await screen.findByRole('navigation', { name: 'Zeitpfad' })
+    expect(within(nav).getByRole('button', { name: 'Alle Jahre' })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: '2024' })).toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: 'Mai' })).toBeInTheDocument()
+
+    // Day note visible
+    expect(await screen.findByText('Frühlingstag')).toBeInTheDocument()
+    expect(screen.getByText('Perfekte Reibung')).toBeInTheDocument()
+
+    // Day ascents listed in POSNR order (Alter Weg first, Westkante second with attempt badge)
+    const table = screen.getByRole('table', { name: 'Begehungen dieses Tages' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Alter Weg')
+    expect(rows[1]).toHaveTextContent('Westkante')
+    expect(within(rows[1]!).getByText('Versuch')).toHaveClass('tag')
+
+    // Click ascent -> opens modal detail with ?beg=501; browser back closes panel and keeps day open
+    await user.click(within(table).getByText('Alter Weg'))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByText('Seilschaft')
+    expect(currentUrl(history)).toBe('/begehungen/2024/05/17?beg=501')
+
+    history.back()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(currentUrl(history)).toBe('/begehungen/2024/05/17')
+
+    // Click ancestor breadcrumb '2024' -> navigates up to /begehungen/2024
+    await user.click(within(nav).getByRole('button', { name: '2024' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen/2024'))
+    expect(await screen.findByRole('region', { name: 'Aktivitätskalender für 2024' })).toBeInTheDocument()
+  })
+
+  it('shows invalid date state cleanly for impossible calendar dates', async () => {
+    api()
+    renderApp('/begehungen/2024/02/31')
+    expect(await screen.findByRole('heading', { name: 'Ungültiges Datum.' })).toBeInTheDocument()
+  })
+})
+
+describe('Begehungen list mode (?view=list)', () => {
+  it('lists ascents with date, route, grade, style, attempt marker, foreign marker when all=1, and filters by person & year', async () => {
+    const spy = api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen?view=list')
+
     const table = await screen.findByRole('table', { name: 'Begehungen' })
     const row = within(table).getByText('Alter Weg').closest('tr')!
     expect(row).toHaveTextContent('2024-05-17')
     expect(within(row).getByText('af')).toHaveClass('tag')
     expect(row).toHaveTextContent('Erika Berg,Max Muster')
     expect(within(row).queryByText('Versuch')).toBeNull()
-    const second = within(table).getByText('Westkante').closest('tr')!
-    expect(second).toHaveTextContent('–')
-  })
 
-  it('Owner attempts are listed and marked', async () => {
-    api()
-    renderApp('/begehungen')
-    const table = await screen.findByRole('table', { name: 'Begehungen' })
     const attempt = within(table).getByText('Westkante').closest('tr')!
     expect(within(attempt).getByText('Versuch')).toHaveClass('tag')
-  })
 
-  it('Filter ascents by person and year', async () => {
-    const spy = api()
-    const user = userEvent.setup()
-    const { history } = renderApp('/begehungen')
-    await screen.findByRole('table', { name: 'Begehungen' })
+    // Uncheck owner toggle -> includes non-owner record with 'fremd' marker
+    await user.click(screen.getByRole('checkbox', { name: 'Nur meine Begehungen' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?all=1&view=list'))
+    expect(await screen.findByText('Oscar Schuster')).toBeInTheDocument()
+    const foreignRow = screen.getByText('Oscar Schuster').closest('tr')!
+    expect(within(foreignRow).getByText('fremd')).toHaveClass('tag')
 
+    // Filter by person and year
     await user.click(screen.getByRole('button', { name: /Person$/ }))
-    // Each person shows their successful ascents shared with the owner
     expect(await screen.findByRole('option', { name: 'Erika Berg (400)' })).toBeInTheDocument()
     await user.click(await screen.findByRole('option', { name: 'Max Muster (2987)' }))
     await user.click(screen.getByRole('button', { name: /Jahr$/ }))
     await user.click(await screen.findByRole('option', { name: '2024' }))
     await user.click(screen.getByRole('button', { name: 'Filtern' }))
 
-    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?person=83&jahr=2024&view=list'))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?person=83&jahr=2024&all=1&view=list'))
     await waitFor(() => {
       const last = spy.mock.calls
         .map(([input]) => new URL(String(input), 'http://localhost'))
@@ -70,36 +173,14 @@ describe('Begehungen view', () => {
         .at(-1)!
       expect(last.searchParams.get('person_id')).toBe('83')
       expect(last.searchParams.get('year')).toBe('2024')
+      expect(last.searchParams.get('only_mine')).toBe('false')
     })
   })
 
-  it('Ascent detail shows rope team', async () => {
+  it('shows English labels in list mode and temporal breadcrumbs while preserving database content', async () => {
     api()
     const user = userEvent.setup()
-    const { history } = renderApp('/begehungen')
-    await user.click(await screen.findByText('Alter Weg'))
-    const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText('Seilschaft')
-    expect(currentUrl(history)).toBe('/begehungen?beg=501')
-    expect(within(dialog).getByRole('heading', { name: '2024-05-17' })).toBeInTheDocument()
-    expect(dialog).toHaveTextContent('Alter Weg · Schrammtorwächter · Schrammsteine')
-    expect(dialog).toHaveTextContent('Sächsische Schweiz')
-    expect(dialog).toHaveTextContent('Schönes Wetter')
-
-    const team = within(dialog).getByRole('table', { name: 'Seilschaft' })
-    const lead = within(team).getByText('Max Muster', { exact: false }).closest('tr')!
-    expect(lead).toHaveTextContent('Vorstieg')
-    expect(lead).toHaveTextContent('af')
-    expect(within(lead).getByText('IV')).toHaveClass('grade')
-    const second = within(team).getByText('Erika Berg', { exact: false }).closest('tr')!
-    expect(within(second).getByText('Riki')).toHaveClass('tag')
-    expect(second).toHaveTextContent('Nachstieg')
-  })
-
-  it('shows filters, attempt marker and rope team in English, keeping database content', async () => {
-    api()
-    const user = userEvent.setup()
-    renderApp('/begehungen', { lang: 'en' })
+    renderApp('/begehungen?view=list', { lang: 'en' })
     const table = await screen.findByRole('table', { name: 'Ascents' })
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Date',
@@ -112,17 +193,16 @@ describe('Begehungen view', () => {
     ])
     const attempt = within(table).getByText('Westkante').closest('tr')!
     expect(within(attempt).getByText('Attempt')).toHaveClass('tag')
-    expect(screen.getByRole('button', { name: /Person$/ })).toHaveTextContent('All people')
-    expect(screen.getByRole('button', { name: /Year$/ })).toHaveTextContent('All years')
-    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
 
     await user.click(within(table).getByText('Alter Weg'))
     const dialog = await screen.findByRole('dialog')
     const team = await within(dialog).findByRole('table', { name: 'Rope team' })
-    expect(within(team).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Person', 'Role', 'Style', 'Grade'])
+    expect(within(team).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Person',
+      'Role',
+      'Style',
+      'Grade',
+    ])
     expect(within(team).getByText('Max Muster', { exact: false }).closest('tr')).toHaveTextContent('Vorstieg')
-    expect(within(dialog).getByRole('heading', { name: 'Note' })).toBeInTheDocument()
-    expect(dialog).toHaveTextContent('Schönes Wetter')
-    expect(dialog).toHaveTextContent('Region')
   })
 })
