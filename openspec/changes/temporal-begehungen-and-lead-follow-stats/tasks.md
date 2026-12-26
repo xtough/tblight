@@ -33,8 +33,8 @@
 
 ## 7. Integration Verification & Documentation
 
-- [ ] 7.1 Run full backend test suite (`pytest`), frontend checks (`npm run typecheck`, `npm run lint`, `npm test`, `npm run build` in `frontend/`), and smoke-test live endpoints against `TB6.sqlite` (confirming lead + follow = 2,769, attempts = 218, year heatmap data, and `TAGESNOTIZ` visibility).
-- [ ] 7.2 Update `CHANGELOG.md` (Keep a Changelog format) and `.github/development-journal.md` (if present/applicable) with user-facing descriptions of temporal ascent browsing, editable day notes, and lead/follow/attempt statistics.
+- [x] 7.1 Run full backend test suite (`pytest`), frontend checks (`npm run typecheck`, `npm run lint`, `npm test`, `npm run build` in `frontend/`), and smoke-test live endpoints against `TB6.sqlite` (confirming lead + follow = 2,769, attempts = 218, year heatmap data, and `TAGESNOTIZ` visibility).
+- [x] 7.2 Update `CHANGELOG.md` (Keep a Changelog format) and `.github/development-journal.md` (if present/applicable) with user-facing descriptions of temporal ascent browsing, editable day notes, and lead/follow/attempt statistics.
 
 ## Workflow follow-up
 
