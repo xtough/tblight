@@ -7,7 +7,14 @@ import { DASH, formatCount } from '../domain/format.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './StatistikView.module.css'
 
-const COLORS = { years: '#e94560', grades: '#f5a623', partners: '#4caf50', areas: '#0f3460' }
+const COLORS = {
+  yearsLead: '#e94560',
+  yearsFollow: '#4ea8de',
+  gradesLead: '#f5a623',
+  gradesFollow: '#4ea8de',
+  partners: '#4caf50',
+  areas: '#0f3460',
+}
 
 function SummaryCard({ value, label, small = false }: { value: string | number; label: string; small?: boolean }) {
   return (
@@ -31,10 +38,16 @@ function StatistikContent({ stats }: { stats: Stats }) {
   const { t, locale } = useI18n()
   const s = stats.summary
   const count = (n: number | null | undefined) => formatCount(n || 0, locale)
+  const hasYearSplit = stats.per_year.some((r) => r.N_LEAD > 0 || r.N_FOLLOW > 0)
+  const hasGradeSplit = stats.grade_dist.some((r) => r.N_LEAD > 0 || r.N_FOLLOW > 0)
+
   return (
     <>
       <div className={styles.grid}>
         <SummaryCard value={count(s.N_BEGEHUNGEN)} label={t('stats.ascents')} />
+        <SummaryCard value={count(s.N_LEAD)} label={t('stats.lead')} />
+        <SummaryCard value={count(s.N_FOLLOW)} label={t('stats.follow')} />
+        <SummaryCard value={count(s.N_ATTEMPTS)} label={t('stats.attempts')} />
         <SummaryCard value={count(s.N_WEGE)} label={t('stats.routes')} />
         <SummaryCard value={count(s.N_GIPFEL)} label={t('stats.summits')} />
         <SummaryCard value={count(s.N_GEBIETE)} label={t('stats.areas')} />
@@ -44,20 +57,44 @@ function StatistikContent({ stats }: { stats: Stats }) {
 
       <div className={styles.charts}>
         <ChartCard title={t('stats.perYear')}>
-          <BarChart
-            label={t('stats.perYear')}
-            labels={stats.per_year.map((r) => r.JAHR)}
-            values={stats.per_year.map((r) => r.N)}
-            color={COLORS.years}
-          />
+          {hasYearSplit ? (
+            <BarChart
+              label={t('stats.perYear')}
+              labels={stats.per_year.map((r) => r.JAHR)}
+              stacked
+              datasets={[
+                { label: t('stats.lead'), values: stats.per_year.map((r) => r.N_LEAD), color: COLORS.yearsLead },
+                { label: t('stats.follow'), values: stats.per_year.map((r) => r.N_FOLLOW), color: COLORS.yearsFollow },
+              ]}
+            />
+          ) : (
+            <BarChart
+              label={t('stats.perYear')}
+              labels={stats.per_year.map((r) => r.JAHR)}
+              values={stats.per_year.map((r) => r.N)}
+              color={COLORS.yearsLead}
+            />
+          )}
         </ChartCard>
         <ChartCard title={t('stats.grades')}>
-          <BarChart
-            label={t('stats.grades')}
-            labels={stats.grade_dist.map((r) => r.GRAD)}
-            values={stats.grade_dist.map((r) => r.N)}
-            color={COLORS.grades}
-          />
+          {hasGradeSplit ? (
+            <BarChart
+              label={t('stats.grades')}
+              labels={stats.grade_dist.map((r) => r.GRAD)}
+              stacked
+              datasets={[
+                { label: t('stats.lead'), values: stats.grade_dist.map((r) => r.N_LEAD), color: COLORS.gradesLead },
+                { label: t('stats.follow'), values: stats.grade_dist.map((r) => r.N_FOLLOW), color: COLORS.gradesFollow },
+              ]}
+            />
+          ) : (
+            <BarChart
+              label={t('stats.grades')}
+              labels={stats.grade_dist.map((r) => r.GRAD)}
+              values={stats.grade_dist.map((r) => r.N)}
+              color={COLORS.gradesLead}
+            />
+          )}
         </ChartCard>
         <ChartCard title={t('stats.partners')}>
           <BarChart

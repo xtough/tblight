@@ -1,6 +1,10 @@
 // Fixtures shaped like the real API responses (see app.py).
 import type {
   BegehungDetail,
+  BegehungenDayDetail,
+  BegehungenMonthDetail,
+  BegehungenTreeResponse,
+  BegehungenYearDetail,
   BegehungListItem,
   Gebiet,
   GebietDetail,
@@ -231,9 +235,126 @@ export const wegDetail: WegDetail = {
 export const owner: Owner = { owner: { ID: 83, NAME: 'Muster', VORNAME: 'Max', SPITZNAME: null } }
 
 export const begehungList: BegehungListItem[] = [
-  { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af', VERSUCH: false },
-  { ID: 502, DATUM: '2024-04-01', WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: null, STIL: null, VERSUCH: true },
+  { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af', VERSUCH: false, EIGENE: true, OWNER_ROLE: 'lead' },
+  { ID: 502, DATUM: '2024-04-01', WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: null, STIL: null, VERSUCH: true, EIGENE: true, OWNER_ROLE: 'attempt' },
 ]
+
+export function begehungTree(url: URL): BegehungenTreeResponse {
+  const level = url.searchParams.get('level') ?? 'year'
+  const onlyMine = url.searchParams.get('only_mine') !== 'false'
+  if (level === 'year') {
+    const items = [
+      { YEAR: 2024, N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 2, N_NOTIZEN: 1 },
+    ]
+    if (!onlyMine) {
+      items.push({ YEAR: 1906, N_TOTAL: 1, N_LEAD: 0, N_FOLLOW: 0, N_ATTEMPTS: 0, N_OTHER: 1, N_TAGE: 1, N_NOTIZEN: 0 })
+    }
+    return { level: 'year', items }
+  }
+  if (level === 'month') {
+    return {
+      level: 'month',
+      items: [
+        { YEAR: 2024, MONTH: 5, N_TOTAL: 1, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 0, N_OTHER: 0, N_TAGE: 1, N_NOTIZEN: 1 },
+        { YEAR: 2024, MONTH: 4, N_TOTAL: 1, N_LEAD: 0, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 1, N_NOTIZEN: 0 },
+      ],
+    }
+  }
+  return {
+    level: 'day',
+    items: [
+      { DATUM: '2024-05-17', YEAR: 2024, MONTH: 5, DAY: 17, N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_NOTIZEN: 1, GEBIETE: 'Schrammsteine' },
+    ],
+  }
+}
+
+export const begehungYearDetail: BegehungenYearDetail = {
+  YEAR: 2024,
+  summary: { N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 2, N_WEGE: 2, N_GIPFEL: 1, N_GEBIETE: 1, N_NOTIZEN: 1 },
+  months: [
+    { YEAR: 2024, MONTH: 5, N_TOTAL: 1, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 0, N_OTHER: 0, N_TAGE: 1, N_NOTIZEN: 1 },
+    { YEAR: 2024, MONTH: 4, N_TOTAL: 1, N_LEAD: 0, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 1, N_NOTIZEN: 0 },
+  ],
+  days: [
+    { DATUM: '2024-04-01', YEAR: 2024, MONTH: 4, DAY: 1, N_TOTAL: 1, N_LEAD: 0, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_NOTIZEN: 0 },
+    { DATUM: '2024-05-17', YEAR: 2024, MONTH: 5, DAY: 17, N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_NOTIZEN: 1 },
+  ],
+}
+
+export const begehungMonthDetail: BegehungenMonthDetail = {
+  YEAR: 2024,
+  MONTH: 5,
+  summary: { N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 1, N_WEGE: 2, N_GIPFEL: 1, N_GEBIETE: 1, N_NOTIZEN: 1 },
+  days: [
+    {
+      DATUM: '2024-05-17',
+      YEAR: 2024,
+      MONTH: 5,
+      DAY: 17,
+      N_TOTAL: 2,
+      N_LEAD: 1,
+      N_FOLLOW: 0,
+      N_ATTEMPTS: 1,
+      N_OTHER: 0,
+      N_NOTIZEN: 1,
+      GEBIETE: 'Schrammsteine',
+      GIPFEL: 'Schrammtorwächter',
+    },
+  ],
+}
+
+export const begehungDayDetail: BegehungenDayDetail = {
+  DATUM: '2024-05-17',
+  YEAR: 2024,
+  MONTH: 5,
+  DAY: 17,
+  summary: { N_TOTAL: 2, N_LEAD: 1, N_FOLLOW: 0, N_ATTEMPTS: 1, N_OTHER: 0, N_TAGE: 1, N_WEGE: 2, N_GIPFEL: 1, N_GEBIETE: 1, N_NOTIZEN: 1 },
+  tagesnotizen: [
+    { ID: 10, DATUM: '2024-05-17', NUTZER: 1, TITEL: 'Frühlingstag', NOTIZ: 'Perfekte Reibung', PRIVAT: 'F', DRUCKEN: 'F' },
+  ],
+  items: [
+    {
+      ID: 501,
+      DATUM: '2024-05-17',
+      POSNR: 1,
+      NOTIZ: 'Schönes Wetter',
+      WEG_ID: 7,
+      WEG: 'Alter Weg',
+      GRDX: 5,
+      GRAD_TEXT: 'IV',
+      GIPFEL_ID: 88,
+      GIPFEL: 'Schrammtorwächter',
+      GEBIET_ID: 12,
+      GEBIET: 'Schrammsteine',
+      PARTNER: 'Erika Berg,Max Muster',
+      STIL: 'af',
+      ART: 'Vorstieg',
+      VERSUCH: false,
+      EIGENE: true,
+      OWNER_ROLE: 'lead',
+    },
+    {
+      ID: 502,
+      DATUM: '2024-05-17',
+      POSNR: 2,
+      NOTIZ: null,
+      WEG_ID: 8,
+      WEG: 'Westkante',
+      GRDX: 9,
+      GRAD_TEXT: 'VIIb',
+      GIPFEL_ID: 88,
+      GIPFEL: 'Schrammtorwächter',
+      GEBIET_ID: 12,
+      GEBIET: 'Schrammsteine',
+      PARTNER: null,
+      STIL: null,
+      ART: 'Vorstieg',
+      VERSUCH: true,
+      EIGENE: true,
+      OWNER_ROLE: 'attempt',
+    },
+  ],
+}
 
 export const begehungDetail: BegehungDetail = {
   ID: 501,
@@ -252,14 +373,24 @@ export const begehungDetail: BegehungDetail = {
 }
 
 export const stats: Stats = {
-  summary: { N_BEGEHUNGEN: 3279, N_WEGE: 2500, N_GIPFEL: 1044, N_GEBIETE: 120, ERSTE: '1882-02-16', LETZTE: '2026-09-19' },
+  summary: {
+    N_BEGEHUNGEN: 3279,
+    N_LEAD: 2279,
+    N_FOLLOW: 1000,
+    N_ATTEMPTS: 218,
+    N_WEGE: 2500,
+    N_GIPFEL: 1044,
+    N_GEBIETE: 120,
+    ERSTE: '1882-02-16',
+    LETZTE: '2026-09-19',
+  },
   per_year: [
-    { JAHR: '2024', N: 120 },
-    { JAHR: '2025', N: 140 },
+    { JAHR: '2024', N: 120, N_LEAD: 80, N_FOLLOW: 40 },
+    { JAHR: '2025', N: 140, N_LEAD: 100, N_FOLLOW: 40 },
   ],
   grade_dist: [
-    { GRAD: 'IV', N: 300 },
-    { GRAD: 'VIIb', N: 120 },
+    { GRAD: 'IV', N: 300, N_LEAD: 210, N_FOLLOW: 90 },
+    { GRAD: 'VIIb', N: 120, N_LEAD: 90, N_FOLLOW: 30 },
   ],
   top_partners: [{ NAME: 'Erika Berg', N: 400 }],
   areas_visited: [{ GEBIET: 'Schrammsteine', N_BEGEHUNGEN: 600, N_GIPFEL: 70 }],

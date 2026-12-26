@@ -53,6 +53,10 @@
   - *Single source of truth & zero new dependencies*: `backup_db.py` owns `CORE_WRITABLE_TABLES` and `inspect_schema_integrity()` (re-exported by `app.py`), `atomic_sqlite_snapshot()` (reusable by #44 for automatic pre-import backups), `create_backup()`, and `restore_database()`. `POST /api/backup/restore` streams the raw request body via `request.stream()` directly to a staged temporary file with bounded RAM and `TB_MAX_BACKUP_BYTES` (default 256 MiB) enforcement, avoiding any `python-multipart` dependency.
   - *Rolling `<db>.previous` rollback & Windows-safe promotion*: Restore validates magic bytes, safe ZIP member paths, extracted size, manifest SHA-256, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and `inspect_schema_integrity()` before snapshotting the active DB to `<db>.previous` (falling back to atomic raw byte copy only if the outgoing active DB itself is corrupted), removing stale `-wal`/`-shm` sidecars, promoting via `os.replace()` with brief Windows retry, and resetting `app.state._integrity_cache`.
   - *Dedicated `/datenbank` route*: Added as a 4th top-level nav tab (*Datenbank* / *Database*) to give full-database backup/restore an explicit replacement confirmation dialog now and a natural home for future catalog import (#44) and user settings (#34).
+- **Temporal ascent explorer & live Lead/Follow/Attempts classification (#4, #13)**:
+  - *Single live SQL classification (`owner_role_cte` via `SEILSCHAFT` + `BEGART.V`)*: Every ascent is classified live into `lead` (`VERSUCH='F'` & `BEGART.V='T'`, including `g.F.`), `follow` (`VERSUCH='F'` & `BEGART.V='F'`, including `Teilnahme`), `attempt` (`VERSUCH='T'`), or `other` (non-owner / owner-less DB) with invariant `N_LEAD + N_FOLLOW + N_ATTEMPTS + N_OTHER == N_TOTAL`. Never reads `COUNT_GIPFELBEST` or `SEILSCHAFT.V`.
+  - *Unified `/begehungen` path routing & offline heatmap*: Mirrors `/wege` with a 3-level lazy React Aria tree (`Year → Month → Day`), interactive breadcrumb, responsive split detail pane, default-on `Nur meine Begehungen` toggle (`?all=1` to include non-owner records), `?view=list` toggle, and zero-dependency CSS Grid `YearHeatmap` formatted via `Intl.DateTimeFormat` (no reliance on German-only `MONATSNAMEN`).
+  - *Editable `TAGESNOTIZ`*: REST endpoints (`POST`/`PUT`/`DELETE /api/tagesnotizen`) resolve active `NUTZER.ID` (distinct from `PERSONEN.ID`) and guard writes with `TAGESNOTIZ` PK/FK checks without altering `CORE_WRITABLE_TABLES`.
 
 ## Localization
 
@@ -71,8 +75,8 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 
 - Firebird-free SQLite database bootstrap (`init_db.py`) from the canonical 47-table schema & 27-table reference seed (`schema/`), standalone canonical cleanup (`clean_db.py`), and atomic online SQLite backup & validated full-database restore (`backup_db.py`, `/api/backup/*`, `/datenbank`).
 - Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.
-- Write API for Gipfel, Wege, Begehungen (with Seilschaft), two-step FK-checked deletes.
-- Web UI: unified master-detail geographic hierarchy explorer (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Weg`) with tree & paginated flat list toggle, interactive filter breadcrumb, cascading country/region/area filters, owner-only route filter, ascent list, and statistics — all deep-linkable, with browser history support and offline-capable assets.
+- Write API for Gipfel, Wege, Begehungen (with Seilschaft), Tagesnotizen (day notes), and two-step FK-checked deletes.
+- Web UI: unified master-detail geographic hierarchy explorer (`Land → Region → Gebiet → [Gipfelgruppe] → Gipfel → Weg`), temporal ascent drill-down (`Year → Month → Day` with GitHub-style Year calendar heatmap, editable `TAGESNOTIZ`, `POSNR` chronological day ordering, default-on owner toggle, and flat list mode), Lead/Follow/Attempts statistics with stacked charts, and database backup/restore — all deep-linkable, with browser history support and offline-capable assets.
 - Owner-scoped views: statistics, ascent list and ascent counts show only the logbook owner's climbing; attempts are listed but not counted.
 - German and English UI: language from the browser (German fallback), switchable at runtime in the header and remembered; numbers and charts follow the language.
 

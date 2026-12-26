@@ -369,6 +369,7 @@ describe('Wege view', () => {
     api({
       '/personen': fx.personen,
       '/begehungen': fx.page(fx.begehungList),
+      '/begehungen/tree': fx.begehungTree,
       '/begehungen/17': { ...fx.begehungDetail, ID: 17, DATUM: '1906-04-01', seilschaft: [] },
     })
     const user = userEvent.setup()

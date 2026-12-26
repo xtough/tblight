@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
 from typing import Literal, Optional
@@ -19,7 +19,7 @@ from typing import Literal, Optional
 import anyio
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 
 from backup_db import (
@@ -177,12 +177,34 @@ def one(con, sql, params=()):
     return dict(r) if r else None
 
 
+def _has_table(con: sqlite3.Connection, table_name: str) -> bool:
+    return (
+        con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _has_column(con: sqlite3.Connection, table_name: str, column_name: str) -> bool:
+    return any(
+        r[1] == column_name
+        for r in con.execute(f'PRAGMA table_info("{table_name}")').fetchall()
+    )
+
+
+def _owner_nutzer_id(con: sqlite3.Connection) -> Optional[int]:
+    """Return the lowest NUTZER.ID (used as FK by TAGESNOTIZ), or None."""
+    if not _has_table(con, "NUTZER"):
+        return None
+    row = con.execute("SELECT ID FROM NUTZER ORDER BY ID LIMIT 1").fetchone()
+    return int(row[0]) if row and row[0] is not None else None
+
+
 def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
     """Logbook owner: the person of the NUTZER record with the lowest ID, or None."""
-    has_nutzer = con.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'NUTZER'"
-    ).fetchone()
-    if not has_nutzer:
+    if not _has_table(con, "NUTZER"):
         return None
     owner = one(con, """
         SELECT p.ID, p.VORNAME, p.NAME, p.SPITZNAME
@@ -190,6 +212,52 @@ def resolve_owner(con: sqlite3.Connection) -> Optional[dict]:
         ORDER BY n.ID LIMIT 1
     """)
     return owner if owner and owner["ID"] is not None else None
+
+
+def owner_role_cte(owner_id: Optional[int]) -> tuple[str, list]:
+    """CTE classifying each BEGEHUNG_ID for the active owner via SEILSCHAFT + BEGART.V.
+
+    Produces columns (BEGEHUNG_ID, is_attempt, is_lead) with at most one row per ascent:
+    - Absent from CTE -> non-owner / foreign ('other')
+    - is_attempt = 1  -> owner attempt ('attempt')
+    - is_lead = 1     -> successful owner lead (BEGART.V = 'T', 'lead')
+    - otherwise       -> successful owner follow (BEGART.V = 'F', 'follow')
+    """
+    if owner_id is None:
+        return (
+            "owner_roles AS ("
+            "SELECT NULL AS BEGEHUNG_ID, 0 AS is_attempt, 0 AS is_lead WHERE 1 = 0"
+            ")",
+            [],
+        )
+    return (
+        """owner_roles AS (
+            SELECT s.BEGEHUNG_ID,
+                   MIN(CASE WHEN s.VERSUCH = 'F' THEN 0 ELSE 1 END) AS is_attempt,
+                   MAX(CASE WHEN s.VERSUCH = 'F' AND ba.V = 'T' THEN 1 ELSE 0 END) AS is_lead
+            FROM SEILSCHAFT s
+            LEFT JOIN BEGART ba ON ba.ID = s.ART
+            WHERE s.PERSON_ID = ?
+            GROUP BY s.BEGEHUNG_ID
+        )""",
+        [owner_id],
+    )
+
+
+OWNER_ROLE_CASE = """CASE
+    WHEN o.BEGEHUNG_ID IS NULL THEN 'other'
+    WHEN o.is_attempt = 1 THEN 'attempt'
+    WHEN o.is_lead = 1 THEN 'lead'
+    ELSE 'follow'
+END"""
+
+OWNER_ROLE_COUNT_COLS = """
+    COUNT(*) AS N_TOTAL,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 AND o.is_lead = 1 THEN 1 ELSE 0 END), 0) AS N_LEAD,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 AND o.is_lead = 0 THEN 1 ELSE 0 END), 0) AS N_FOLLOW,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 1 THEN 1 ELSE 0 END), 0) AS N_ATTEMPTS,
+    COALESCE(SUM(CASE WHEN o.BEGEHUNG_ID IS NULL THEN 1 ELSE 0 END), 0) AS N_OTHER
+"""
 
 
 def owner_ascent_filter(
@@ -471,6 +539,93 @@ class BegehungPayload(BaseModel):
     @classmethod
     def check_datum(cls, v: str) -> str:
         return _validate_iso_date(v)
+
+
+def _normalize_optional_text(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    stripped = v.strip()
+    return stripped if stripped else None
+
+
+class TagesnotizCreatePayload(BaseModel):
+    DATUM: str
+    TITEL: Optional[str] = None
+    NOTIZ: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    DRUCKEN: Optional[str] = None
+
+    @field_validator("DATUM")
+    @classmethod
+    def check_datum(cls, v: str) -> str:
+        return _validate_iso_date(v)
+
+    @field_validator("TITEL", "NOTIZ")
+    @classmethod
+    def check_text(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @field_validator("PRIVAT", "DRUCKEN")
+    @classmethod
+    def check_flags(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+    @model_validator(mode="after")
+    def check_has_content(self) -> "TagesnotizCreatePayload":
+        if not self.TITEL and not self.NOTIZ:
+            raise ValueError("Either TITEL or NOTIZ must be non-empty")
+        return self
+
+
+class TagesnotizUpdatePayload(BaseModel):
+    DATUM: Optional[str] = None
+    TITEL: Optional[str] = None
+    NOTIZ: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    DRUCKEN: Optional[str] = None
+
+    @field_validator("DATUM")
+    @classmethod
+    def check_datum(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return _validate_iso_date(v)
+
+    @field_validator("TITEL", "NOTIZ")
+    @classmethod
+    def check_text(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @field_validator("PRIVAT", "DRUCKEN")
+    @classmethod
+    def check_flags(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_flag(v)
+
+    @model_validator(mode="after")
+    def check_has_content(self) -> "TagesnotizUpdatePayload":
+        if not self.TITEL and not self.NOTIZ:
+            raise ValueError("Either TITEL or NOTIZ must be non-empty")
+        return self
+
+
+def _ensure_tagesnotiz_writable(con: sqlite3.Connection) -> None:
+    if not _has_table(con, "TAGESNOTIZ"):
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks TAGESNOTIZ table required for day-note writes.",
+        )
+    has_pk = any(
+        col[5] > 0 for col in con.execute('PRAGMA table_info("TAGESNOTIZ")').fetchall()
+    )
+    has_nutzer_fk = any(
+        fk[2].upper() == "NUTZER"
+        for fk in con.execute('PRAGMA foreign_key_list("TAGESNOTIZ")').fetchall()
+    )
+    if not (has_pk and has_nutzer_fk):
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks required TAGESNOTIZ primary/foreign key constraints.",
+        )
 
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
@@ -1405,32 +1560,121 @@ def delete_weg(weg_id: int, force: bool = Query(False)):
 
 # ── Begehungen ───────────────────────────────────────────────────────────────
 
+_BEGEHUNG_TREE_LEVELS = {"year", "month", "day"}
+
+
+def _year_range(year: int) -> tuple[str, str]:
+    if year < 1 or year > 9999:
+        raise HTTPException(status_code=422, detail=f"Invalid year: {year}")
+    return f"{year:04d}-01-01", f"{year + 1:04d}-01-01"
+
+
+def _month_range(year: int, month: int) -> tuple[str, str]:
+    if year < 1 or year > 9999 or month < 1 or month > 12:
+        raise HTTPException(status_code=422, detail=f"Invalid year/month: {year}-{month}")
+    start = f"{year:04d}-{month:02d}-01"
+    if month == 12:
+        end = f"{year + 1:04d}-01-01"
+    else:
+        end = f"{year:04d}-{month + 1:02d}-01"
+    return start, end
+
+
+def _validate_calendar_day(year: int, month: int, day: int) -> str:
+    try:
+        validated = date(year, month, day)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"Invalid calendar date: {year}-{month:02d}-{day:02d}"
+        ) from exc
+    return validated.isoformat()
+
+
+def _day_notes_cte(con: sqlite3.Connection, nutzer_id: Optional[int]) -> tuple[str, list]:
+    if nutzer_id is None or not _has_table(con, "TAGESNOTIZ"):
+        return (
+            "day_notes AS (SELECT NULL AS DATUM, 0 AS N_NOTIZEN WHERE 1 = 0)",
+            [],
+        )
+    return (
+        """day_notes AS (
+            SELECT DATUM, COUNT(*) AS N_NOTIZEN
+            FROM TAGESNOTIZ
+            WHERE NUTZER = ?
+            GROUP BY DATUM
+        )""",
+        [nutzer_id],
+    )
+
+
+def _begehungen_filter_sql(
+    *,
+    owner_id: Optional[int],
+    only_mine: bool = True,
+    person_id: Optional[int] = None,
+    date_start: Optional[str] = None,
+    date_end: Optional[str] = None,
+    exact_date: Optional[str] = None,
+    require_date: bool = False,
+) -> tuple[list[str], list]:
+    conditions: list[str] = []
+    params: list = []
+    if require_date:
+        conditions.append("b.DATUM IS NOT NULL AND length(b.DATUM) >= 10")
+    if only_mine and owner_id is not None:
+        conditions.append("o.BEGEHUNG_ID IS NOT NULL")
+    if person_id is not None:
+        conditions.append(
+            "b.ID IN (SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)"
+        )
+        params.append(person_id)
+    if exact_date is not None:
+        conditions.append("b.DATUM = ?")
+        params.append(exact_date)
+    else:
+        if date_start is not None:
+            conditions.append("b.DATUM >= ?")
+            params.append(date_start)
+        if date_end is not None:
+            conditions.append("b.DATUM < ?")
+            params.append(date_end)
+    return conditions, params
+
+
 @app.get("/api/begehungen")
 def get_begehungen(
     person_id: Optional[int] = None,
     year: Optional[int] = None,
+    only_mine: bool = True,
     page: int = 1,
     page_size: int = 50,
 ):
+    date_start, date_end = _year_range(year) if year is not None else (None, None)
     with db() as con:
         owner_id = _owner_id(con)
-        own, own_params = owner_ascent_filter(owner_id)
-        conditions, params = [own], list(own_params)
-        if person_id:
-            conditions.append("""b.ID IN (
-                SELECT BEGEHUNG_ID FROM SEILSCHAFT WHERE PERSON_ID = ?)""")
-            params.append(person_id)
-        if year:
-            conditions.append("strftime('%Y', b.DATUM) = ?")
-            params.append(str(year))
-
-        where = "WHERE " + " AND ".join(conditions)
+        role_cte, role_params = owner_role_cte(owner_id)
+        conditions, filter_params = _begehungen_filter_sql(
+            owner_id=owner_id,
+            only_mine=only_mine,
+            person_id=person_id,
+            date_start=date_start,
+            date_end=date_end,
+        )
+        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
         total = con.execute(
-            f"SELECT COUNT(*) FROM BEGEHUNGEN b {where}", params
+            f"""
+            WITH {role_cte}
+            SELECT COUNT(*)
+            FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            {where}
+            """,
+            role_params + filter_params,
         ).fetchone()[0]
 
-        versuch, versuch_params = owner_attempt_filter(owner_id)
+        unscoped_flag = 1 if owner_id is None else 0
         sql = f"""
+            WITH {role_cte}
             SELECT b.ID, b.DATUM, b.NOTIZ,
                    w.WEG, w.ID as WEG_ID,
                    w.GRDX, g.GRDR as GRAD_TEXT,
@@ -1438,8 +1682,11 @@ def get_begehungen(
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
                    GROUP_CONCAT(DISTINCT bs.STIL) as STIL,
-                   CASE WHEN {versuch} THEN 1 ELSE 0 END as VERSUCH
+                   CASE WHEN o.is_attempt = 1 THEN 1 ELSE 0 END as VERSUCH,
+                   CASE WHEN o.BEGEHUNG_ID IS NOT NULL OR ? = 1 THEN 1 ELSE 0 END as EIGENE,
+                   {OWNER_ROLE_CASE} as OWNER_ROLE
             FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
             JOIN WEGE w ON w.ID = b.WEG_ID
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
@@ -1449,14 +1696,444 @@ def get_begehungen(
             LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
             {where}
             GROUP BY b.ID
-            ORDER BY b.DATUM DESC
+            ORDER BY b.DATUM DESC, b.ID DESC
             LIMIT ? OFFSET ?
         """
-        params = versuch_params + params + [page_size, (page - 1) * page_size]
-        items = rows(con, sql, params)
+        query_params = role_params + [unscoped_flag] + filter_params + [page_size, (page - 1) * page_size]
+        items = rows(con, sql, query_params)
         for item in items:
             item["VERSUCH"] = bool(item["VERSUCH"])
+            item["EIGENE"] = bool(item["EIGENE"])
         return {"total": total, "page": page, "page_size": page_size, "items": items}
+
+
+@app.get("/api/begehungen/tree")
+def get_begehungen_tree(
+    level: str = "year",
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    person_id: Optional[int] = None,
+    only_mine: bool = True,
+):
+    if level not in _BEGEHUNG_TREE_LEVELS:
+        raise HTTPException(status_code=422, detail=f"Invalid tree level: {level}")
+    date_start: Optional[str] = None
+    date_end: Optional[str] = None
+    if level == "month":
+        if year is None:
+            raise HTTPException(status_code=422, detail="year is required for level 'month'")
+        date_start, date_end = _year_range(year)
+    elif level == "day":
+        if year is None or month is None:
+            raise HTTPException(status_code=422, detail="year and month are required for level 'day'")
+        date_start, date_end = _month_range(year, month)
+
+    with db() as con:
+        owner_id = _owner_id(con)
+        nutzer_id = _owner_nutzer_id(con)
+        role_cte, role_params = owner_role_cte(owner_id)
+        notes_cte, notes_params = _day_notes_cte(con, nutzer_id)
+        conditions, filter_params = _begehungen_filter_sql(
+            owner_id=owner_id,
+            only_mine=only_mine,
+            person_id=person_id,
+            date_start=date_start,
+            date_end=date_end,
+            require_date=True,
+        )
+        where = "WHERE " + " AND ".join(conditions)
+
+        if level == "year":
+            items = rows(
+                con,
+                f"""
+                WITH {role_cte},
+                     {notes_cte},
+                     days_agg AS (
+                         SELECT b.DATUM,
+                                {OWNER_ROLE_COUNT_COLS}
+                         FROM BEGEHUNGEN b
+                         LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                         {where}
+                         GROUP BY b.DATUM
+                     )
+                SELECT CAST(substr(d.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                       SUM(d.N_TOTAL) AS N_TOTAL,
+                       SUM(d.N_LEAD) AS N_LEAD,
+                       SUM(d.N_FOLLOW) AS N_FOLLOW,
+                       SUM(d.N_ATTEMPTS) AS N_ATTEMPTS,
+                       SUM(d.N_OTHER) AS N_OTHER,
+                       COUNT(*) AS N_TAGE,
+                       COALESCE(SUM(dn.N_NOTIZEN), 0) AS N_NOTIZEN
+                FROM days_agg d
+                LEFT JOIN day_notes dn ON dn.DATUM = d.DATUM
+                GROUP BY YEAR
+                ORDER BY YEAR DESC
+                """,
+                role_params + notes_params + filter_params,
+            )
+            return {"level": "year", "items": items}
+
+        if level == "month":
+            items = rows(
+                con,
+                f"""
+                WITH {role_cte},
+                     {notes_cte},
+                     days_agg AS (
+                         SELECT b.DATUM,
+                                {OWNER_ROLE_COUNT_COLS}
+                         FROM BEGEHUNGEN b
+                         LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                         {where}
+                         GROUP BY b.DATUM
+                     )
+                SELECT CAST(substr(d.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                       CAST(substr(d.DATUM, 6, 2) AS INTEGER) AS MONTH,
+                       SUM(d.N_TOTAL) AS N_TOTAL,
+                       SUM(d.N_LEAD) AS N_LEAD,
+                       SUM(d.N_FOLLOW) AS N_FOLLOW,
+                       SUM(d.N_ATTEMPTS) AS N_ATTEMPTS,
+                       SUM(d.N_OTHER) AS N_OTHER,
+                       COUNT(*) AS N_TAGE,
+                       COALESCE(SUM(dn.N_NOTIZEN), 0) AS N_NOTIZEN
+                FROM days_agg d
+                LEFT JOIN day_notes dn ON dn.DATUM = d.DATUM
+                GROUP BY YEAR, MONTH
+                ORDER BY MONTH DESC
+                """,
+                role_params + notes_params + filter_params,
+            )
+            return {"level": "month", "items": items}
+
+        # level == "day"
+        items = rows(
+            con,
+            f"""
+            WITH {role_cte},
+                 {notes_cte}
+            SELECT b.DATUM,
+                   CAST(substr(b.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                   CAST(substr(b.DATUM, 6, 2) AS INTEGER) AS MONTH,
+                   CAST(substr(b.DATUM, 9, 2) AS INTEGER) AS DAY,
+                   {OWNER_ROLE_COUNT_COLS},
+                   COALESCE(dn.N_NOTIZEN, 0) AS N_NOTIZEN,
+                   GROUP_CONCAT(DISTINCT ge.GEBIET) AS GEBIETE
+            FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            LEFT JOIN day_notes dn ON dn.DATUM = b.DATUM
+            JOIN WEGE w ON w.ID = b.WEG_ID
+            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            {where}
+            GROUP BY b.DATUM
+            ORDER BY b.DATUM DESC
+            """,
+            role_params + notes_params + filter_params,
+        )
+        return {"level": "day", "items": items}
+
+
+def _fetch_temporal_summary(
+    con: sqlite3.Connection,
+    *,
+    role_cte: str,
+    role_params: list,
+    notes_cte: str,
+    notes_params: list,
+    where: str,
+    filter_params: list,
+) -> dict:
+    row = one(
+        con,
+        f"""
+        WITH {role_cte},
+             {notes_cte},
+             matched AS (
+                 SELECT b.ID, b.DATUM, b.WEG_ID,
+                        gp.ID AS GIPFEL_ID,
+                        ge.ID AS GEBIET_ID,
+                        o.BEGEHUNG_ID AS OWNER_BEG_ID,
+                        o.is_attempt,
+                        o.is_lead
+                 FROM BEGEHUNGEN b
+                 LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                 LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+                 LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+                 LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+                 {where}
+             )
+        SELECT COUNT(*) AS N_TOTAL,
+               COALESCE(SUM(CASE WHEN OWNER_BEG_ID IS NOT NULL AND is_attempt = 0 AND is_lead = 1 THEN 1 ELSE 0 END), 0) AS N_LEAD,
+               COALESCE(SUM(CASE WHEN OWNER_BEG_ID IS NOT NULL AND is_attempt = 0 AND is_lead = 0 THEN 1 ELSE 0 END), 0) AS N_FOLLOW,
+               COALESCE(SUM(CASE WHEN OWNER_BEG_ID IS NOT NULL AND is_attempt = 1 THEN 1 ELSE 0 END), 0) AS N_ATTEMPTS,
+               COALESCE(SUM(CASE WHEN OWNER_BEG_ID IS NULL THEN 1 ELSE 0 END), 0) AS N_OTHER,
+               COUNT(DISTINCT DATUM) AS N_TAGE,
+               COUNT(DISTINCT WEG_ID) AS N_WEGE,
+               COUNT(DISTINCT GIPFEL_ID) AS N_GIPFEL,
+               COUNT(DISTINCT GEBIET_ID) AS N_GEBIETE,
+               (SELECT COALESCE(SUM(dn.N_NOTIZEN), 0)
+                FROM (SELECT DISTINCT DATUM FROM matched) md
+                JOIN day_notes dn ON dn.DATUM = md.DATUM) AS N_NOTIZEN
+        FROM matched
+        """,
+        role_params + notes_params + filter_params,
+    )
+    return row or {
+        "N_TOTAL": 0,
+        "N_LEAD": 0,
+        "N_FOLLOW": 0,
+        "N_ATTEMPTS": 0,
+        "N_OTHER": 0,
+        "N_TAGE": 0,
+        "N_WEGE": 0,
+        "N_GIPFEL": 0,
+        "N_GEBIETE": 0,
+        "N_NOTIZEN": 0,
+    }
+
+
+@app.get("/api/begehungen/zeit/{year}")
+def get_begehungen_year(
+    year: int,
+    person_id: Optional[int] = None,
+    only_mine: bool = True,
+):
+    date_start, date_end = _year_range(year)
+    with db() as con:
+        owner_id = _owner_id(con)
+        nutzer_id = _owner_nutzer_id(con)
+        role_cte, role_params = owner_role_cte(owner_id)
+        notes_cte, notes_params = _day_notes_cte(con, nutzer_id)
+        conditions, filter_params = _begehungen_filter_sql(
+            owner_id=owner_id,
+            only_mine=only_mine,
+            person_id=person_id,
+            date_start=date_start,
+            date_end=date_end,
+            require_date=True,
+        )
+        where = "WHERE " + " AND ".join(conditions)
+
+        summary = _fetch_temporal_summary(
+            con,
+            role_cte=role_cte,
+            role_params=role_params,
+            notes_cte=notes_cte,
+            notes_params=notes_params,
+            where=where,
+            filter_params=filter_params,
+        )
+        months = rows(
+            con,
+            f"""
+            WITH {role_cte},
+                 {notes_cte},
+                 days_agg AS (
+                     SELECT b.DATUM,
+                            {OWNER_ROLE_COUNT_COLS}
+                     FROM BEGEHUNGEN b
+                     LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                     {where}
+                     GROUP BY b.DATUM
+                 )
+            SELECT CAST(substr(d.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                   CAST(substr(d.DATUM, 6, 2) AS INTEGER) AS MONTH,
+                   SUM(d.N_TOTAL) AS N_TOTAL,
+                   SUM(d.N_LEAD) AS N_LEAD,
+                   SUM(d.N_FOLLOW) AS N_FOLLOW,
+                   SUM(d.N_ATTEMPTS) AS N_ATTEMPTS,
+                   SUM(d.N_OTHER) AS N_OTHER,
+                   COUNT(*) AS N_TAGE,
+                   COALESCE(SUM(dn.N_NOTIZEN), 0) AS N_NOTIZEN
+            FROM days_agg d
+            LEFT JOIN day_notes dn ON dn.DATUM = d.DATUM
+            GROUP BY YEAR, MONTH
+            ORDER BY MONTH DESC
+            """,
+            role_params + notes_params + filter_params,
+        )
+        days = rows(
+            con,
+            f"""
+            WITH {role_cte},
+                 {notes_cte}
+            SELECT b.DATUM,
+                   CAST(substr(b.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                   CAST(substr(b.DATUM, 6, 2) AS INTEGER) AS MONTH,
+                   CAST(substr(b.DATUM, 9, 2) AS INTEGER) AS DAY,
+                   {OWNER_ROLE_COUNT_COLS},
+                   COALESCE(dn.N_NOTIZEN, 0) AS N_NOTIZEN
+            FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            LEFT JOIN day_notes dn ON dn.DATUM = b.DATUM
+            {where}
+            GROUP BY b.DATUM
+            ORDER BY b.DATUM ASC
+            """,
+            role_params + notes_params + filter_params,
+        )
+        return {"YEAR": year, "summary": summary, "months": months, "days": days}
+
+
+@app.get("/api/begehungen/zeit/{year}/{month}")
+def get_begehungen_month(
+    year: int,
+    month: int,
+    person_id: Optional[int] = None,
+    only_mine: bool = True,
+):
+    date_start, date_end = _month_range(year, month)
+    with db() as con:
+        owner_id = _owner_id(con)
+        nutzer_id = _owner_nutzer_id(con)
+        role_cte, role_params = owner_role_cte(owner_id)
+        notes_cte, notes_params = _day_notes_cte(con, nutzer_id)
+        conditions, filter_params = _begehungen_filter_sql(
+            owner_id=owner_id,
+            only_mine=only_mine,
+            person_id=person_id,
+            date_start=date_start,
+            date_end=date_end,
+            require_date=True,
+        )
+        where = "WHERE " + " AND ".join(conditions)
+
+        summary = _fetch_temporal_summary(
+            con,
+            role_cte=role_cte,
+            role_params=role_params,
+            notes_cte=notes_cte,
+            notes_params=notes_params,
+            where=where,
+            filter_params=filter_params,
+        )
+        days = rows(
+            con,
+            f"""
+            WITH {role_cte},
+                 {notes_cte}
+            SELECT b.DATUM,
+                   CAST(substr(b.DATUM, 1, 4) AS INTEGER) AS YEAR,
+                   CAST(substr(b.DATUM, 6, 2) AS INTEGER) AS MONTH,
+                   CAST(substr(b.DATUM, 9, 2) AS INTEGER) AS DAY,
+                   {OWNER_ROLE_COUNT_COLS},
+                   COALESCE(dn.N_NOTIZEN, 0) AS N_NOTIZEN,
+                   GROUP_CONCAT(DISTINCT ge.GEBIET) AS GEBIETE,
+                   GROUP_CONCAT(DISTINCT gp.GIPFEL) AS GIPFEL
+            FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            LEFT JOIN day_notes dn ON dn.DATUM = b.DATUM
+            JOIN WEGE w ON w.ID = b.WEG_ID
+            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            {where}
+            GROUP BY b.DATUM
+            ORDER BY b.DATUM DESC
+            """,
+            role_params + notes_params + filter_params,
+        )
+        return {"YEAR": year, "MONTH": month, "summary": summary, "days": days}
+
+
+@app.get("/api/begehungen/zeit/{year}/{month}/{day}")
+def get_begehungen_day(
+    year: int,
+    month: int,
+    day: int,
+    person_id: Optional[int] = None,
+    only_mine: bool = True,
+):
+    datum = _validate_calendar_day(year, month, day)
+    with db() as con:
+        owner_id = _owner_id(con)
+        nutzer_id = _owner_nutzer_id(con)
+        role_cte, role_params = owner_role_cte(owner_id)
+        notes_cte, notes_params = _day_notes_cte(con, nutzer_id)
+        conditions, filter_params = _begehungen_filter_sql(
+            owner_id=owner_id,
+            only_mine=only_mine,
+            person_id=person_id,
+            exact_date=datum,
+        )
+        where = "WHERE " + " AND ".join(conditions)
+
+        summary = _fetch_temporal_summary(
+            con,
+            role_cte=role_cte,
+            role_params=role_params,
+            notes_cte=notes_cte,
+            notes_params=notes_params,
+            where=where,
+            filter_params=filter_params,
+        )
+
+        tagesnotizen: list[dict] = []
+        if nutzer_id is not None and _has_table(con, "TAGESNOTIZ"):
+            tagesnotizen = rows(
+                con,
+                """
+                SELECT ID, DATUM, NUTZER, TITEL, NOTIZ, PRIVAT, DRUCKEN
+                FROM TAGESNOTIZ
+                WHERE NUTZER = ? AND DATUM = ?
+                ORDER BY ID
+                """,
+                (nutzer_id, datum),
+            )
+            summary["N_NOTIZEN"] = len(tagesnotizen)
+
+        has_posnr = _has_column(con, "BEGEHUNGEN", "POSNR")
+        posnr_select = "b.POSNR" if has_posnr else "NULL AS POSNR"
+        posnr_order = (
+            "CASE WHEN b.POSNR IS NULL THEN 1 ELSE 0 END, b.POSNR, b.ID"
+            if has_posnr
+            else "b.ID"
+        )
+        unscoped_flag = 1 if owner_id is None else 0
+        items = rows(
+            con,
+            f"""
+            WITH {role_cte}
+            SELECT b.ID, b.DATUM, {posnr_select}, b.NOTIZ,
+                   w.WEG, w.ID as WEG_ID,
+                   w.GRDX, g.GRDR as GRAD_TEXT,
+                   gp.GIPFEL, gp.ID as GIPFEL_ID,
+                   ge.GEBIET, ge.ID as GEBIET_ID,
+                   GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
+                   GROUP_CONCAT(DISTINCT bs.STIL) as STIL,
+                   GROUP_CONCAT(DISTINCT bg.ART) as ART,
+                   CASE WHEN o.is_attempt = 1 THEN 1 ELSE 0 END as VERSUCH,
+                   CASE WHEN o.BEGEHUNG_ID IS NOT NULL OR ? = 1 THEN 1 ELSE 0 END as EIGENE,
+                   {OWNER_ROLE_CASE} as OWNER_ROLE
+            FROM BEGEHUNGEN b
+            LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            JOIN WEGE w ON w.ID = b.WEG_ID
+            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+            LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
+            LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
+            LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
+            LEFT JOIN BEGART bg ON bg.ID = s.ART
+            {where}
+            GROUP BY b.ID
+            ORDER BY {posnr_order}
+            """,
+            role_params + [unscoped_flag] + filter_params,
+        )
+        for item in items:
+            item["VERSUCH"] = bool(item["VERSUCH"])
+            item["EIGENE"] = bool(item["EIGENE"])
+
+        return {
+            "DATUM": datum,
+            "YEAR": year,
+            "MONTH": month,
+            "DAY": day,
+            "summary": summary,
+            "tagesnotizen": tagesnotizen,
+            "items": items,
+        }
 
 
 def _fetch_begehung_detail(con, beg_id: int):
@@ -1592,6 +2269,94 @@ def delete_begehung(beg_id: int, force: bool = Query(False)):
         ) from exc
 
 
+# ── Tagesnotizen ─────────────────────────────────────────────────────────────
+
+
+def _fetch_tagesnotiz(con: sqlite3.Connection, notiz_id: int) -> Optional[dict]:
+    return one(
+        con,
+        """
+        SELECT ID, DATUM, NUTZER, TITEL, NOTIZ, PRIVAT, DRUCKEN
+        FROM TAGESNOTIZ
+        WHERE ID = ?
+        """,
+        (notiz_id,),
+    )
+
+
+@app.post("/api/tagesnotizen", status_code=201)
+def create_tagesnotiz(payload: TagesnotizCreatePayload):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            nutzer_id = _owner_nutzer_id(con)
+            if nutzer_id is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No active NUTZER record found; cannot create Tagesnotiz.",
+                )
+            cur = con.execute(
+                """
+                INSERT INTO TAGESNOTIZ (DATUM, NUTZER, TITEL, NOTIZ, PRIVAT, DRUCKEN)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload.DATUM,
+                    nutzer_id,
+                    payload.TITEL,
+                    payload.NOTIZ,
+                    payload.PRIVAT or "F",
+                    payload.DRUCKEN or "F",
+                ),
+            )
+            return _fetch_tagesnotiz(con, cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/tagesnotizen/{notiz_id}")
+def update_tagesnotiz(notiz_id: int, payload: TagesnotizUpdatePayload):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            existing = _fetch_tagesnotiz(con, notiz_id)
+            if not existing:
+                raise HTTPException(status_code=404, detail=f"Tagesnotiz {notiz_id} not found")
+            con.execute(
+                """
+                UPDATE TAGESNOTIZ
+                SET DATUM = ?, TITEL = ?, NOTIZ = ?, PRIVAT = ?, DRUCKEN = ?
+                WHERE ID = ?
+                """,
+                (
+                    payload.DATUM if payload.DATUM is not None else existing["DATUM"],
+                    payload.TITEL,
+                    payload.NOTIZ,
+                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
+                    payload.DRUCKEN if payload.DRUCKEN is not None else existing["DRUCKEN"],
+                    notiz_id,
+                ),
+            )
+            return _fetch_tagesnotiz(con, notiz_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.delete("/api/tagesnotizen/{notiz_id}")
+def delete_tagesnotiz(notiz_id: int):
+    try:
+        with write_db() as con:
+            _ensure_tagesnotiz_writable(con)
+            if not _fetch_tagesnotiz(con, notiz_id):
+                raise HTTPException(status_code=404, detail=f"Tagesnotiz {notiz_id} not found")
+            con.execute("DELETE FROM TAGESNOTIZ WHERE ID = ?", (notiz_id,))
+            return {"deleted": {"TAGESNOTIZ": 1}}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Tagesnotiz due to foreign key constraint: {exc}"
+        ) from exc
+
+
 # ── Statistik ────────────────────────────────────────────────────────────────
 
 @app.get("/api/stats")
@@ -1599,23 +2364,58 @@ def get_stats():
     with db() as con:
         owner_id = _owner_id(con)
         own, p = owner_ascent_filter(owner_id, successful_only=True)
+        role_cte, role_params = owner_role_cte(owner_id)
 
-        # Ascents per year
-        per_year = rows(con, f"""
-            SELECT strftime('%Y', DATUM) as JAHR, COUNT(*) as N
-            FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL AND {own}
-            GROUP BY JAHR ORDER BY JAHR
-        """, p)
+        # Ascents per year (successful owner ascents split by lead/follow)
+        if owner_id is not None:
+            per_year = rows(con, f"""
+                WITH {role_cte}
+                SELECT strftime('%Y', b.DATUM) as JAHR,
+                       COUNT(*) as N,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                WHERE b.DATUM IS NOT NULL AND o.is_attempt = 0
+                GROUP BY JAHR ORDER BY JAHR
+            """, role_params)
+        else:
+            per_year = rows(con, """
+                SELECT strftime('%Y', DATUM) as JAHR,
+                       COUNT(*) as N,
+                       0 as N_LEAD,
+                       0 as N_FOLLOW
+                FROM BEGEHUNGEN b WHERE DATUM IS NOT NULL
+                GROUP BY JAHR ORDER BY JAHR
+            """)
 
-        # Grade distribution of ascents
-        grade_dist = rows(con, f"""
-            SELECT g.GRDR as GRAD, COUNT(*) as N
-            FROM BEGEHUNGEN b
-            JOIN WEGE w ON w.ID = b.WEG_ID
-            JOIN GRADE g ON g.GRDX = w.GRDX
-            WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND {own}
-            GROUP BY w.GRDX ORDER BY w.GRDX
-        """, p)
+        # Grade distribution of ascents (successful owner ascents split by lead/follow)
+        if owner_id is not None:
+            grade_dist = rows(con, f"""
+                WITH {role_cte}
+                SELECT g.GRDR as GRAD,
+                       COUNT(*) as N,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                       COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                JOIN WEGE w ON w.ID = b.WEG_ID
+                JOIN GRADE g ON g.GRDX = w.GRDX
+                WHERE w.GRDX IS NOT NULL AND w.GRDX > 0 AND o.is_attempt = 0
+                GROUP BY w.GRDX ORDER BY w.GRDX
+            """, role_params)
+        else:
+            grade_dist = rows(con, """
+                SELECT g.GRDR as GRAD,
+                       COUNT(*) as N,
+                       0 as N_LEAD,
+                       0 as N_FOLLOW
+                FROM BEGEHUNGEN b
+                JOIN WEGE w ON w.ID = b.WEG_ID
+                JOIN GRADE g ON g.GRDX = w.GRDX
+                WHERE w.GRDX IS NOT NULL AND w.GRDX > 0
+                GROUP BY w.GRDX ORDER BY w.GRDX
+            """)
 
         # Top partners (by ascent count), excluding the owner
         not_owner, p_not_owner = ("s.PERSON_ID <> ?", [owner_id]) if owner_id is not None else ("1 = 1", [])
@@ -1641,20 +2441,45 @@ def get_stats():
         """, p)
 
         # Summary counts
-        summary = one(con, f"""
-            SELECT
-                COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
-                COUNT(DISTINCT b.WEG_ID) as N_WEGE,
-                COUNT(DISTINCT gp.ID) as N_GIPFEL,
-                COUNT(DISTINCT ge.ID) as N_GEBIETE,
-                MIN(b.DATUM) as ERSTE,
-                MAX(b.DATUM) as LETZTE
-            FROM BEGEHUNGEN b
-            LEFT JOIN WEGE w ON w.ID = b.WEG_ID
-            LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
-            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
-            WHERE {own}
-        """, p)
+        if owner_id is not None:
+            summary = one(con, f"""
+                WITH {role_cte}
+                SELECT
+                    COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                    COALESCE(SUM(CASE WHEN o.is_lead = 1 THEN 1 ELSE 0 END), 0) as N_LEAD,
+                    COALESCE(SUM(CASE WHEN o.is_lead = 0 THEN 1 ELSE 0 END), 0) as N_FOLLOW,
+                    (SELECT COUNT(*) FROM BEGEHUNGEN ba
+                     JOIN owner_roles oa ON oa.BEGEHUNG_ID = ba.ID
+                     WHERE oa.is_attempt = 1) as N_ATTEMPTS,
+                    COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                    COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                    COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                    MIN(b.DATUM) as ERSTE,
+                    MAX(b.DATUM) as LETZTE
+                FROM BEGEHUNGEN b
+                JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+                LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+                LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+                WHERE o.is_attempt = 0
+            """, role_params)
+        else:
+            summary = one(con, """
+                SELECT
+                    COUNT(DISTINCT b.ID) as N_BEGEHUNGEN,
+                    0 as N_LEAD,
+                    0 as N_FOLLOW,
+                    0 as N_ATTEMPTS,
+                    COUNT(DISTINCT b.WEG_ID) as N_WEGE,
+                    COUNT(DISTINCT gp.ID) as N_GIPFEL,
+                    COUNT(DISTINCT ge.ID) as N_GEBIETE,
+                    MIN(b.DATUM) as ERSTE,
+                    MAX(b.DATUM) as LETZTE
+                FROM BEGEHUNGEN b
+                LEFT JOIN WEGE w ON w.ID = b.WEG_ID
+                LEFT JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+                LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            """)
 
         return {
             "summary": summary,

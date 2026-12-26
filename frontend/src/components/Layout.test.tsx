@@ -22,6 +22,7 @@ function wegeApi() {
     '/wege/tree': fx.wegTree,
     '/wege/7': fx.wegDetail,
     '/begehungen': fx.page(fx.begehungList),
+    '/begehungen/tree': fx.begehungTree,
   })
 }
 

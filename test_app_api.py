@@ -120,11 +120,23 @@ CREATE TABLE "BEGEHUNGEN" (
     "WEG_ID" INTEGER NOT NULL,
     "DATUM" TEXT,
     "NOTIZ" TEXT,
+    "POSNR" INTEGER,
     "X" TEXT NOT NULL DEFAULT 'F',
     "DU" TEXT NOT NULL DEFAULT 'F',
     "INDATE" TEXT,
     "LASTUPDATE" TEXT,
     FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT
+);
+
+CREATE TABLE "TAGESNOTIZ" (
+    "ID" INTEGER PRIMARY KEY,
+    "DATUM" TEXT NOT NULL,
+    "NUTZER" INTEGER NOT NULL,
+    "NOTIZ" TEXT,
+    "TITEL" TEXT,
+    "DRUCKEN" TEXT NOT NULL DEFAULT 'F',
+    "PRIVAT" TEXT NOT NULL DEFAULT 'F',
+    FOREIGN KEY ("NUTZER") REFERENCES "NUTZER" ("ID") ON DELETE RESTRICT
 );
 
 CREATE TABLE "SEILSCHAFT" (
@@ -700,15 +712,21 @@ def test_owner_endpoint_without_owner(ownerless_client):
 
 def test_stats_count_only_owner_ascents(mixed_client):
     stats = mixed_client.get("/api/stats").json()
-    # 5000, 5003 and 5005 count; 5004 is an owner attempt
+    # 5000 (lead), 5003 (follow) and 5005 (lead) count; 5004 is an owner attempt
     assert stats["summary"] == {
-        "N_BEGEHUNGEN": 3, "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
+        "N_BEGEHUNGEN": 3, "N_LEAD": 2, "N_FOLLOW": 1, "N_ATTEMPTS": 1,
+        "N_WEGE": 2, "N_GIPFEL": 2, "N_GEBIETE": 1,
         "ERSTE": "2023-06-01", "LETZTE": "2026-08-15",
     }
     assert stats["per_year"] == [
-        {"JAHR": "2023", "N": 1}, {"JAHR": "2025", "N": 1}, {"JAHR": "2026", "N": 1},
+        {"JAHR": "2023", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
+        {"JAHR": "2025", "N": 1, "N_LEAD": 0, "N_FOLLOW": 1},
+        {"JAHR": "2026", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
     ]
-    assert stats["grade_dist"] == [{"GRAD": "V", "N": 1}, {"GRAD": "VIIa", "N": 2}]
+    assert stats["grade_dist"] == [
+        {"GRAD": "V", "N": 1, "N_LEAD": 1, "N_FOLLOW": 0},
+        {"GRAD": "VIIa", "N": 2, "N_LEAD": 1, "N_FOLLOW": 1},
+    ]
     assert stats["areas_visited"] == [
         {"GEBIET": "Elbsandstein", "N_BEGEHUNGEN": 3, "N_GIPFEL": 2}
     ]
@@ -1578,6 +1596,375 @@ def test_backup_restore_resets_cached_integrity_state_for_immediate_writes(tmp_p
             r_ok = c.post("/api/gipfel", json={"GEBIET_ID": 10, "GIPFEL": "Bloßstock"})
             assert r_ok.status_code == 201
             assert r_ok.json()["GIPFEL"] == "Bloßstock"
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}
+
+
+# ── Owner Role Classification & Lead/Follow Statistics (#13) ────────────────
+
+
+def test_owner_role_cte_classifies_begart_v_and_ownerless_fallback(tmp_path: Path):
+    db_path = _create_db(tmp_path / "roles.sqlite")
+    con = sqlite3.connect(db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        con.executescript(
+            """
+            INSERT INTO "BEGART" (ID, ART, TEXT, V) VALUES
+                (0, 'Teilnahme', 'Teilnahme', 'F'),
+                (5, 'g.F.', 'geteilte Führung', 'T');
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM) VALUES
+                (5010, 1000, '2024-05-01'),
+                (5011, 1000, '2024-05-02'),
+                (5012, 1000, '2024-05-03'),
+                (5013, 1000, '1890-01-01');
+            -- 5010: g.F. (V='T' in BEGART, even if SEILSCHAFT.V is 'F') -> lead
+            -- 5011: Teilnahme (V='F' in BEGART) -> follow
+            -- 5012: lead attempt (VERSUCH='T') -> attempt
+            -- 5013: third-party only -> other
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V) VALUES
+                (9010, 5010, 1, 5, 1, 'F', 'F'),
+                (9011, 5011, 1, 0, 1, 'F', 'F'),
+                (9012, 5012, 1, 5, NULL, 'T', 'T'),
+                (9013, 5013, 2, 1, NULL, 'F', 'T');
+            """
+        )
+
+        # With owner (person 1): 5000 (lead), 5010 (g.F. -> lead), 5011 (Teilnahme -> follow),
+        # 5012 (attempt), 5013 (other)
+        cte, params = backend.owner_role_cte(1)
+        counts = dict(
+            con.execute(
+                f"""
+                WITH {cte}
+                SELECT {backend.OWNER_ROLE_COUNT_COLS}
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                params,
+            ).fetchone()
+        )
+        assert counts == {
+            "N_TOTAL": 5,
+            "N_LEAD": 2,
+            "N_FOLLOW": 1,
+            "N_ATTEMPTS": 1,
+            "N_OTHER": 1,
+        }
+        assert (
+            counts["N_LEAD"] + counts["N_FOLLOW"] + counts["N_ATTEMPTS"] + counts["N_OTHER"]
+            == counts["N_TOTAL"]
+        )
+
+        roles = {
+            r["ID"]: r["ROLE"]
+            for r in con.execute(
+                f"""
+                WITH {cte}
+                SELECT b.ID, {backend.OWNER_ROLE_CASE} AS ROLE
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                params,
+            ).fetchall()
+        }
+        assert roles == {
+            5000: "lead",
+            5010: "lead",
+            5011: "follow",
+            5012: "attempt",
+            5013: "other",
+        }
+
+        # Owner-less fallback: all ascents classified as 'other'
+        no_cte, no_params = backend.owner_role_cte(None)
+        no_owner_counts = dict(
+            con.execute(
+                f"""
+                WITH {no_cte}
+                SELECT {backend.OWNER_ROLE_COUNT_COLS}
+                FROM BEGEHUNGEN b
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                """,
+                no_params,
+            ).fetchone()
+        )
+        assert no_owner_counts == {
+            "N_TOTAL": 5,
+            "N_LEAD": 0,
+            "N_FOLLOW": 0,
+            "N_ATTEMPTS": 0,
+            "N_OTHER": 5,
+        }
+    finally:
+        con.close()
+
+
+def test_stats_ownerless_keeps_unscoped_totals_with_zero_role_split(ownerless_client):
+    stats = ownerless_client.get("/api/stats").json()
+    assert stats["summary"]["N_BEGEHUNGEN"] == 6
+    assert stats["summary"]["N_LEAD"] == 0
+    assert stats["summary"]["N_FOLLOW"] == 0
+    assert stats["summary"]["N_ATTEMPTS"] == 0
+    assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["per_year"])
+    assert all(r["N_LEAD"] == 0 and r["N_FOLLOW"] == 0 for r in stats["grade_dist"])
+
+
+# ── Temporal Begehungen Read Endpoints & List Toggle (#4) ───────────────────
+
+
+def test_begehungen_list_only_mine_toggle_and_owner_role(mixed_client):
+    # Default: only_mine=true (4 owner ascents, all EIGENE=True)
+    own = mixed_client.get("/api/begehungen").json()
+    assert own["total"] == 4
+    assert [(b["ID"], b["EIGENE"], b["OWNER_ROLE"], b["VERSUCH"]) for b in own["items"]] == [
+        (5000, True, "lead", False),
+        (5003, True, "follow", False),
+        (5004, True, "attempt", True),
+        (5005, True, "lead", False),
+    ]
+
+    # only_mine=false includes the 2 non-owner ascents (1900, 1886)
+    all_rows = mixed_client.get("/api/begehungen", params={"only_mine": "false"}).json()
+    assert all_rows["total"] == 6
+    assert [(b["ID"], b["EIGENE"], b["OWNER_ROLE"]) for b in all_rows["items"]] == [
+        (5000, True, "lead"),
+        (5003, True, "follow"),
+        (5004, True, "attempt"),
+        (5005, True, "lead"),
+        (5002, False, "other"),
+        (5001, False, "other"),
+    ]
+
+    # Combined person_id + year with only_mine=false surfaces historical partner record
+    erika_1886 = mixed_client.get(
+        "/api/begehungen", params={"person_id": 2, "year": 1886, "only_mine": "false"}
+    ).json()
+    assert erika_1886["total"] == 1
+    assert erika_1886["items"][0]["ID"] == 5001
+    assert erika_1886["items"][0]["EIGENE"] is False
+
+
+def test_begehungen_tree_levels_counts_pruning_and_validation(mixed_client):
+    # Add a TAGESNOTIZ on 2025-07-01 (day with 1 owner follow ascent 5003)
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.execute(
+            'INSERT INTO "TAGESNOTIZ" (ID, DATUM, NUTZER, TITEL, NOTIZ) VALUES (1, ?, 1, ?, ?)',
+            ("2025-07-01", "Sommertag", "Top Bedingungen"),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Year level (owner-only default)
+    r_year = mixed_client.get("/api/begehungen/tree", params={"level": "year"})
+    assert r_year.status_code == 200
+    years = r_year.json()["items"]
+    assert [y["YEAR"] for y in years] == [2026, 2025, 2024, 2023]
+    for y in years:
+        assert y["N_LEAD"] + y["N_FOLLOW"] + y["N_ATTEMPTS"] + y["N_OTHER"] == y["N_TOTAL"]
+        assert y["N_OTHER"] == 0
+    by_year = {y["YEAR"]: y for y in years}
+    assert by_year[2025]["N_FOLLOW"] == 1 and by_year[2025]["N_NOTIZEN"] == 1
+    assert by_year[2024]["N_ATTEMPTS"] == 1
+
+    # Year level with only_mine=false includes 1900 and 1886 with N_OTHER=1
+    r_all = mixed_client.get("/api/begehungen/tree", params={"level": "year", "only_mine": "false"})
+    assert r_all.status_code == 200
+    all_years = {y["YEAR"]: y for y in r_all.json()["items"]}
+    assert sorted(all_years.keys(), reverse=True) == [2026, 2025, 2024, 2023, 1900, 1886]
+    assert all_years[1886]["N_OTHER"] == 1 and all_years[1886]["N_TOTAL"] == 1
+
+    # Person filter prunes 2026 (owner solo without Erika)
+    r_person = mixed_client.get("/api/begehungen/tree", params={"level": "year", "person_id": 2})
+    assert [y["YEAR"] for y in r_person.json()["items"]] == [2025, 2024, 2023]
+
+    # Month level
+    r_month = mixed_client.get("/api/begehungen/tree", params={"level": "month", "year": 2025})
+    assert r_month.status_code == 200
+    assert r_month.json()["items"] == [
+        {
+            "YEAR": 2025,
+            "MONTH": 7,
+            "N_TOTAL": 1,
+            "N_LEAD": 0,
+            "N_FOLLOW": 1,
+            "N_ATTEMPTS": 0,
+            "N_OTHER": 0,
+            "N_TAGE": 1,
+            "N_NOTIZEN": 1,
+        }
+    ]
+
+    # Day level
+    r_day = mixed_client.get("/api/begehungen/tree", params={"level": "day", "year": 2025, "month": 7})
+    assert r_day.status_code == 200
+    assert r_day.json()["items"][0]["DATUM"] == "2025-07-01"
+    assert r_day.json()["items"][0]["N_NOTIZEN"] == 1
+    assert r_day.json()["items"][0]["GEBIETE"] == "Elbsandstein"
+
+    # Validation errors & route ordering (tree not shadowed by /{beg_id})
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "decade"}).status_code == 422
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "month"}).status_code == 422
+    assert mixed_client.get("/api/begehungen/tree", params={"level": "day", "year": 2025}).status_code == 422
+    assert mixed_client.get("/api/begehungen/5000").json()["ID"] == 5000
+
+
+def test_begehungen_zeit_year_month_day_posnr_order_and_validation(mixed_client):
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        # Insert 3 ascents on the same day with explicit POSNR + one NULL POSNR to verify ordering:
+        # 5022 (POSNR=1), 5020 (POSNR=3), 5021 (POSNR=2), 5023 (POSNR=NULL)
+        con.executescript(
+            """
+            INSERT INTO "BEGEHUNGEN" (ID, WEG_ID, DATUM, POSNR) VALUES
+                (5020, 1001, '2025-07-10', 3),
+                (5021, 1000, '2025-07-10', 2),
+                (5022, 1001, '2025-07-10', 1),
+                (5023, 1000, '2025-07-10', NULL);
+            INSERT INTO "SEILSCHAFT" (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH) VALUES
+                (9020, 5020, 1, 1, 1, 'F'),
+                (9021, 5021, 1, 2, 1, 'F'),
+                (9022, 5022, 1, 1, 2, 'T'),
+                (9023, 5023, 1, 1, 1, 'F');
+            INSERT INTO "TAGESNOTIZ" (ID, DATUM, NUTZER, TITEL, NOTIZ, PRIVAT) VALUES
+                (10, '2025-07-10', 1, 'Gipfeltag', 'Vier Wege bei bestem Wetter', 'F');
+            """
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Year detail returns summary, active months, and per-day heatmap entries
+    ry = mixed_client.get("/api/begehungen/zeit/2025")
+    assert ry.status_code == 200
+    ydata = ry.json()
+    assert ydata["YEAR"] == 2025
+    assert ydata["summary"]["N_TOTAL"] == 5
+    assert ydata["summary"]["N_LEAD"] == 2
+    assert ydata["summary"]["N_FOLLOW"] == 2
+    assert ydata["summary"]["N_ATTEMPTS"] == 1
+    assert ydata["summary"]["N_TAGE"] == 2
+    assert ydata["summary"]["N_NOTIZEN"] == 1
+    assert [d["DATUM"] for d in ydata["days"]] == ["2025-07-01", "2025-07-10"]
+    assert ydata["days"][1]["N_TOTAL"] == 4 and ydata["days"][1]["N_NOTIZEN"] == 1
+
+    # Month detail
+    rm = mixed_client.get("/api/begehungen/zeit/2025/7")
+    assert rm.status_code == 200
+    mdata = rm.json()
+    assert [d["DATUM"] for d in mdata["days"]] == ["2025-07-10", "2025-07-01"]
+    assert mdata["days"][0]["N_NOTIZEN"] == 1
+
+    # Day detail: POSNR ascending with NULLs last, plus TAGESNOTIZ
+    rd = mixed_client.get("/api/begehungen/zeit/2025/07/10")
+    assert rd.status_code == 200
+    ddata = rd.json()
+    assert ddata["DATUM"] == "2025-07-10"
+    assert [item["ID"] for item in ddata["items"]] == [5022, 5021, 5020, 5023]
+    assert [item["POSNR"] for item in ddata["items"]] == [1, 2, 3, None]
+    assert [item["OWNER_ROLE"] for item in ddata["items"]] == ["attempt", "follow", "lead", "lead"]
+    assert len(ddata["tagesnotizen"]) == 1
+    assert ddata["tagesnotizen"][0]["TITEL"] == "Gipfeltag"
+
+    # Invalid dates -> HTTP 422
+    assert mixed_client.get("/api/begehungen/zeit/0").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2024/13").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2024/02/31").status_code == 422
+    assert mixed_client.get("/api/begehungen/zeit/2025/02/29").status_code == 422
+    # Leap day 2024-02-29 is valid -> HTTP 200 with 0 items
+    r_leap = mixed_client.get("/api/begehungen/zeit/2024/02/29")
+    assert r_leap.status_code == 200 and r_leap.json()["items"] == []
+
+
+# ── Tagesnotiz Write Endpoints ───────────────────────────────────────────────
+
+
+def test_tagesnotiz_crud_happy_path_and_temporal_visibility(client):
+    # Create
+    r_create = client.post(
+        "/api/tagesnotizen",
+        json={"DATUM": "2026-08-15", "TITEL": "Saisonhöhepunkt", "NOTIZ": "Sonniger Tag\nGuter Fels", "PRIVAT": "T"},
+    )
+    assert r_create.status_code == 201
+    created = r_create.json()
+    assert created["DATUM"] == "2026-08-15"
+    assert created["NUTZER"] == 1
+    assert created["TITEL"] == "Saisonhöhepunkt"
+    assert created["NOTIZ"] == "Sonniger Tag\nGuter Fels"
+    assert created["PRIVAT"] == "T"
+    assert created["DRUCKEN"] == "F"
+    nid = created["ID"]
+
+    # Visible in day detail and tree counts immediately
+    day = client.get("/api/begehungen/zeit/2026/08/15").json()
+    assert len(day["tagesnotizen"]) == 1 and day["tagesnotizen"][0]["ID"] == nid
+    assert day["summary"]["N_NOTIZEN"] == 1
+    tree_y = client.get("/api/begehungen/tree", params={"level": "year"}).json()["items"]
+    assert tree_y[0]["N_NOTIZEN"] == 1
+
+    # Update
+    r_upd = client.put(
+        f"/api/tagesnotizen/{nid}",
+        json={"TITEL": "Geändert", "NOTIZ": "Aktualisierte Notiz", "PRIVAT": "F"},
+    )
+    assert r_upd.status_code == 200
+    updated = r_upd.json()
+    assert updated["TITEL"] == "Geändert"
+    assert updated["NOTIZ"] == "Aktualisierte Notiz"
+    assert updated["PRIVAT"] == "F"
+    assert updated["DATUM"] == "2026-08-15"
+
+    # Delete
+    r_del = client.delete(f"/api/tagesnotizen/{nid}")
+    assert r_del.status_code == 200
+    assert r_del.json() == {"deleted": {"TAGESNOTIZ": 1}}
+    assert client.get("/api/begehungen/zeit/2026/08/15").json()["tagesnotizen"] == []
+
+
+def test_tagesnotiz_validation_404_422_and_ownerless(client, ownerless_client):
+    # Invalid date
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-02-30", "TITEL": "x"}).status_code == 422
+    assert client.post("/api/tagesnotizen", json={"DATUM": "15.08.2026", "TITEL": "x"}).status_code == 422
+    # Empty content (both TITEL and NOTIZ missing/whitespace)
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "  ", "NOTIZ": ""}).status_code == 422
+    # Invalid PRIVAT flag
+    assert client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x", "PRIVAT": "Y"}).status_code == 422
+    # Non-existent ID on PUT / DELETE -> 404
+    assert client.put("/api/tagesnotizen/99999", json={"TITEL": "x"}).status_code == 404
+    assert client.delete("/api/tagesnotizen/99999").status_code == 404
+    # Missing NUTZER -> 422
+    r_no_owner = ownerless_client.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "Ohne Nutzer"})
+    assert r_no_owner.status_code == 422
+
+
+def test_tagesnotiz_rejects_unconstrained_schema_with_503(legacy_client, tmp_path: Path):
+    assert legacy_client.post(
+        "/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x"}
+    ).status_code == 503
+
+    # Core tables constrained, but TAGESNOTIZ table missing FK constraint -> 503
+    db_path = _create_db(tmp_path / "no_tn_fk.sqlite", constrained=True)
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            DROP TABLE "TAGESNOTIZ";
+            CREATE TABLE "TAGESNOTIZ" ("ID" INTEGER, "DATUM" TEXT, "NUTZER" INTEGER, "TITEL" TEXT, "NOTIZ" TEXT, "PRIVAT" TEXT, "DRUCKEN" TEXT);
+            """
+        )
+    finally:
+        con.close()
+
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = db_path
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            assert c.post("/api/tagesnotizen", json={"DATUM": "2026-08-15", "TITEL": "x"}).status_code == 503
+            assert c.delete("/api/tagesnotizen/1").status_code == 503
     finally:
         backend.app.state.db_path = prev_db
         backend.app.state._integrity_cache = {}

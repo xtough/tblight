@@ -106,11 +106,14 @@ describe('view search parsers', () => {
     expect(parseWegeSearch({})).toEqual({})
     expect(parseGebieteSearch({ region: 'nope' })).toEqual({})
   })
-  it('parses begehungen search', () => {
-    expect(parseBegehungenSearch({ person: 83, jahr: '2024', page: 1, beg: 5 })).toEqual({
+  it('parses begehungen search including all and view mode', () => {
+    expect(parseBegehungenSearch({ person: 83, jahr: '2024', all: '1', view: 'list', page: 1, beg: 5 })).toEqual({
       person: 83,
       jahr: 2024,
+      all: 1,
+      view: 'list',
       beg: 5,
     })
+    expect(parseBegehungenSearch({ all: '0', view: 'tree' })).toEqual({})
   })
 })
