@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Geographic hierarchy detail APIs and panes expose notable flags, area/group ratings, and group child-friendliness hints, including valid zero ratings. APIs retain raw area rock/scale IDs and compatibility with databases missing optional metadata (#38).
 - Summit detail APIs and panes expose alternate names/types, quality, child-friendliness, coordinates, flags, and closure metadata. Recurring seasonal bounds display localized day/month intervals, including partial and year-crossing ranges; unknown positive status still shows a warning (#38).
-- Ascent detail APIs expose historical route ascent numbering and uncertain-date text; flat ascent and day lists include original route grades without changing filters or ordering (#53).
+- Ascent detail APIs expose historical route ascent numbering and uncertain-date text; flat ascent and day lists display distinct original route grades beside Saxon grades (for example `IV [4-]`), suppressing duplicates without changing filters or ordering (#53).
 - Ascent panes show historical numbering, uncertain-date text, and participant notes on the correct rope-team rows; empty note columns and absent numbering are hidden (#53).
 - Ascent details display live personal successful-ascent and cumulative lead counters, ordered by date and climbing-day position, excluding attempts, foreign records, and undated ascents (#53).
 - Summit details display live personal summit discovery ordinals and successful ascent counts; repeated climbs do not inflate summit ordinals, and undated successes count without inventing a discovery date (#38).

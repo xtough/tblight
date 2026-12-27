@@ -6,7 +6,7 @@ import type {
   TemporalFilterParams,
   TemporalSummary,
 } from '../api/types.ts'
-import { Grade } from '../components/Badges.tsx'
+import { RouteGrade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
@@ -226,7 +226,7 @@ function DayPane({
                     { header: t('col.gebiet'), cell: (b) => orDash(b.GEBIET), className: 'text-dim' },
                     { header: t('col.gipfel'), cell: (b) => orDash(b.GIPFEL) },
                     { header: t('col.weg'), cell: (b) => <strong>{orDash(b.WEG)}</strong> },
-                    { header: t('col.grad'), cell: (b) => <Grade grdx={b.GRDX} text={b.GRAD_TEXT} /> },
+                    { header: t('col.grad'), cell: (b) => <RouteGrade grdx={b.GRDX} text={b.GRAD_TEXT} grdo={b.GRDO} /> },
                     {
                       header: t('col.stil'),
                       cell: (b) =>

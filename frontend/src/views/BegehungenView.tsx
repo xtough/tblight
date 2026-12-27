@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Checkbox, ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { useBegehungen, useOwner, usePersonen } from '../api/queries.ts'
 import type { BegehungListItem, TemporalFilterParams } from '../api/types.ts'
-import { Grade } from '../components/Badges.tsx'
+import { RouteGrade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { usePanelParam } from '../components/DetailPanel.tsx'
 import { FilterBar, PrimaryButton, SelectField } from '../components/FilterBar.tsx'
@@ -185,7 +185,7 @@ function BegehungenList({
               { header: t('col.gebiet'), cell: (b) => orDash(b.GEBIET), className: 'text-dim' },
               { header: t('col.gipfel'), cell: (b) => orDash(b.GIPFEL) },
               { header: t('col.weg'), cell: (b) => <strong>{orDash(b.WEG)}</strong> },
-              { header: t('col.grad'), cell: (b) => <Grade grdx={b.GRDX} text={b.GRAD_TEXT} /> },
+              { header: t('col.grad'), cell: (b) => <RouteGrade grdx={b.GRDX} text={b.GRAD_TEXT} grdo={b.GRDO} /> },
               {
                 header: t('col.stil'),
                 cell: (b) =>

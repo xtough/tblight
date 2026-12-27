@@ -54,6 +54,28 @@ describe('yearOptions', () => {
 })
 
 describe('Begehungen temporal drill-down', () => {
+  it.each(['list', 'day'])('renders distinct, duplicate, empty and standalone original grades in %s mode', async (mode) => {
+    const variants = [
+      { GRDX: 5, GRAD_TEXT: 'IV', GRDO: '4-' },
+      { GRDX: 5, GRAD_TEXT: 'IV', GRDO: 'IV' },
+      { GRDX: 5, GRAD_TEXT: 'IV', GRDO: null },
+      { GRDX: 0, GRAD_TEXT: null, GRDO: '6a' },
+    ]
+    const items = variants.map((grade, i) => ({ ...fx.begehungDayDetail.items[0]!, ...grade, ID: 501 + i, WEG: `Grade test ${i}`, POSNR: i + 1 }))
+    mockApi({
+      '/owner': fx.owner, '/personen': fx.personen, '/begehungen': fx.page(items),
+      '/begehungen/tree': fx.begehungTree, '/begehungen/zeit/2024/5/17': { ...fx.begehungDayDetail, items },
+    })
+    renderApp(mode === 'list' ? '/begehungen?view=list' : '/begehungen/2024/05/17')
+    const table = await screen.findByRole('table', { name: mode === 'list' ? 'Begehungen' : 'Begehungen dieses Tages' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('IV [4-]')
+    expect(rows[1]).toHaveTextContent('IV')
+    expect(rows[1]).not.toHaveTextContent('[IV]')
+    expect(rows[2]).not.toHaveTextContent('[')
+    expect(rows[3]).toHaveTextContent('6a')
+    expect(rows.map((row) => within(row).getByText(/Grade test/).textContent)).toEqual(['Grade test 0', 'Grade test 1', 'Grade test 2', 'Grade test 3'])
+  })
   it('renders temporal tree by default with owner-only toggle checked and lets user toggle all records', async () => {
     const spy = api()
     const user = userEvent.setup()
