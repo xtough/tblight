@@ -2672,9 +2672,9 @@ def test_weg_detail_full_tb6_metadata_and_variant_links(client):
     assert d["W_KKF_TEXT"] == "° *" and d["W_KKF_KLASSIKER"] is True
     assert d["GRAD_KKF_TEXT"] == "VIIa" and d["GRAD_OU_KKF_TEXT"] == "VIIb"
     assert d["GRAD_RP_KKF_TEXT"] is None and d["GRDSP_KKF_TEXT"] is None
-    assert d["lage"] == [{"LAGE": "sonnig"}]
-    assert d["eignung"] == [{"EIGNUNG": "Kinder"}]
-    assert d["info"] == [{"INFO": "sandig"}]
+    assert d["lage"] == [{"ID": 1, "POSNR": None, "LAGE": "sonnig"}]
+    assert d["eignung"] == [{"ID": 2, "POSNR": None, "EIGNUNG": "Kinder"}]
+    assert d["info"] == [{"ID": 1, "POSNR": None, "INFO": "sandig"}]
     assert d["parent_weg"] is None
     assert len(d["varianten"]) == 1
     assert d["varianten"][0]["ID"] == 502
@@ -2773,3 +2773,53 @@ def test_weg_detail_and_lists_survive_minimal_legacy_schema(tmp_path, monkeypatc
         assert d["GRDSP_TEXT"] is None and d["SI_AKZ"] is None and d["AUSRICHTUNG_HR"] is None
         assert d["lage"] == [] and d["eignung"] == [] and d["info"] == []
         assert d["parent_weg"] is None and d["varianten"] == []
+
+
+def test_edit_ready_details_preserve_optional_metadata(client):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            ALTER TABLE LAND ADD COLUMN TYPISCH TEXT;
+            ALTER TABLE REGIONEN ADD COLUMN POSNR INTEGER;
+            ALTER TABLE GEBIETE ADD COLUMN POSNR INTEGER;
+            ALTER TABLE GIPFEL ADD COLUMN POSNR INTEGER;
+            UPDATE LAND SET TYPISCH = 'T' WHERE ID = 1;
+            UPDATE REGIONEN SET POSNR = 7 WHERE ID = 1;
+            UPDATE GEBIETE SET POSNR = 9, X = 'T' WHERE ID = 10;
+            UPDATE GIPFEL SET POSNR = 11 WHERE ID = 100;
+            UPDATE WEGE SET POSNR = 13 WHERE ID = 1000;
+        ''')
+    assert client.get('/api/laender/1').json()['TYPISCH'] == 'T'
+    assert client.get('/api/regionen/1').json()['POSNR'] == 7
+    area = client.get('/api/gebiete/10').json()
+    assert area['POSNR'] == 9 and area['X'] == 'T'
+    assert client.get('/api/gipfel/100').json()['POSNR'] == 11
+    assert client.get('/api/wege/1000').json()['POSNR'] == 13
+    member = client.get('/api/begehungen/5000').json()['seilschaft'][0]
+    assert member['ART_ID'] == 1 and member['STIL_ID'] == 1
+    assert member['ART'] and member['STIL']
+
+
+@pytest.mark.parametrize('missing_lookup', [False, True])
+def test_route_attributes_keep_ids_with_duplicate_or_missing_labels(client, missing_lookup):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            ALTER TABLE VC ADD COLUMN POSNR INTEGER;
+            INSERT INTO C (ID, CHARAKTER) VALUES (71, 'same'), (72, 'same');
+            INSERT INTO VC (ID, WEG_ID, C, POSNR) VALUES
+                (71, 1000, 71, 2), (72, 1000, 72, 1);
+        ''')
+        if missing_lookup:
+            con.execute('DROP TABLE C')
+    refs = client.get('/api/wege/1000').json()['charakter']
+    assert [(r['ID'], r['POSNR']) for r in refs] == [(72, 1), (71, 2)]
+    assert [r['CHARAKTER'] for r in refs] == (['72', '71'] if missing_lookup else ['same', 'same'])
+
+
+def test_edit_ready_missing_optional_columns_and_ids(client):
+    assert client.get('/api/laender/1').json()['TYPISCH'] is None
+    assert client.get('/api/regionen/1').json()['POSNR'] is None
+    assert client.get('/api/gebiete/10').json()['POSNR'] is None
+    assert client.get('/api/gipfel/100').json()['POSNR'] is None
+    for resource in ('laender', 'regionen', 'gebiete', 'gipfelgruppen', 'gipfel', 'wege', 'begehungen'):
+        response = client.get(f'/api/{resource}/999999')
+        assert response.status_code == 200 and response.json() == {}

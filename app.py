@@ -789,7 +789,8 @@ def get_laender():
 @app.get("/api/laender/{land_id}", response_model=LandDetail)
 def get_land_detail(land_id: int):
     with db() as con:
-        land = one(con, "SELECT ID, LAND, NKZ FROM LAND WHERE ID = ?", (land_id,))
+        optional = _optional_columns_sql(con, "LAND", "l", ("TYPISCH",))
+        land = one(con, f"SELECT l.ID, l.LAND, l.NKZ, {optional} FROM LAND l WHERE l.ID = ?", (land_id,))
         if not land:
             return JSONResponse({})
         owner_id = _owner_id(con)
@@ -860,7 +861,7 @@ def get_regionen(land_id: Optional[int] = None):
 @app.get("/api/regionen/{region_id}", response_model=RegionDetail)
 def get_region_detail(region_id: int):
     with db() as con:
-        optional = _optional_columns_sql(con, "REGIONEN", "r", ("B",))
+        optional = _optional_columns_sql(con, "REGIONEN", "r", ("B", "POSNR"))
         region = one(con, f"""
             SELECT r.ID, r.REGION, r.NAME2, r.NOTIZ, r.LAND_ID, l.LAND, {optional}
             FROM REGIONEN r
@@ -939,7 +940,7 @@ def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
 @app.get("/api/gebiete/{gebiet_id}", response_model=GebietDetail)
 def get_gebiet_detail(gebiet_id: int):
     with db() as con:
-        optional = _optional_columns_sql(con, "GEBIETE", "g", ("Q", "B"))
+        optional = _optional_columns_sql(con, "GEBIETE", "g", ("Q", "B", "X", "POSNR"))
         gebiet = one(con, f"""
             SELECT g.ID, g.GEBIET, g.NAME2, g.NOTIZ, g.REGION_ID,
                     r.REGION, r.LAND_ID, l.LAND,
@@ -1942,6 +1943,33 @@ def get_wege_tree(
         return {"level": "wege", "items": items}
 
 
+# Explicit mappings: request/detail collection, join table, lookup key/table/label.
+ROUTE_ATTRIBUTES = {
+    "anforderung": ("VA", "A", "A", "ANFORDERUNG"),
+    "charakter": ("VC", "C", "C", "CHARAKTER"),
+    "eignung": ("VE", "E", "E", "EIGNUNG"),
+    "info": ("VI", "I", "INFO", "INFO"),
+    "lage": ("VL", "L", "LAGE", "LAGE"),
+    "neigung": ("VN", "N", "N", "NEIGUNG"),
+    "sicherung": ("VS", "S", "S", "SIART"),
+}
+
+
+def _route_attribute_refs(con, weg_id: int, mapping: tuple[str, str, str, str]):
+    table, key, lookup, label = mapping
+    if not _has_table(con, table):
+        return []
+    pos = 'j.POSNR' if _has_column(con, table, "POSNR") else "NULL"
+    has_lookup = _has_table(con, lookup) and _has_column(con, lookup, label)
+    label_sql = f'COALESCE(l."{label}", CAST(j."{key}" AS TEXT))' if has_lookup else f'CAST(j."{key}" AS TEXT)'
+    join = f'LEFT JOIN "{lookup}" l ON l.ID = j."{key}"' if has_lookup else ""
+    return rows(con, f'''
+        SELECT j."{key}" AS ID, {pos} AS POSNR, {label_sql} AS "{label}"
+        FROM "{table}" j {join} WHERE j.WEG_ID = ?
+        ORDER BY {pos} IS NULL, {pos}, j.ID
+    ''', (weg_id,))
+
+
 def _fetch_weg_detail(con, weg_id: int):
     existing = _existing_tables(con)
     weg_cols = _table_columns(con, "WEGE")
@@ -2041,41 +2069,8 @@ def _fetch_weg_detail(con, weg_id: int):
         return None
 
     weg["W_KKF_KLASSIKER"] = bool(weg.get("W_KKF_KLASSIKER"))
-    weg["charakter"] = (
-        rows(con, 'SELECT c.CHARAKTER FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?', (weg_id,))
-        if {"VC", "C"} <= existing
-        else []
-    )
-    weg["sicherung"] = (
-        rows(con, "SELECT s.SIART FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?", (weg_id,))
-        if {"VS", "S"} <= existing
-        else []
-    )
-    weg["anforderung"] = (
-        rows(con, "SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?", (weg_id,))
-        if {"VA", "A"} <= existing
-        else []
-    )
-    weg["neigung"] = (
-        rows(con, "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?", (weg_id,))
-        if {"VN", "N"} <= existing
-        else []
-    )
-    weg["lage"] = (
-        rows(con, "SELECT lg.LAGE FROM VL vl JOIN LAGE lg ON lg.ID = vl.L WHERE vl.WEG_ID = ?", (weg_id,))
-        if {"VL", "LAGE"} <= existing
-        else []
-    )
-    weg["eignung"] = (
-        rows(con, 'SELECT e.EIGNUNG FROM VE ve JOIN "E" e ON e.ID = ve.E WHERE ve.WEG_ID = ?', (weg_id,))
-        if {"VE", "E"} <= existing
-        else []
-    )
-    weg["info"] = (
-        rows(con, "SELECT i.INFO FROM VI vi JOIN INFO i ON i.ID = vi.I WHERE vi.WEG_ID = ?", (weg_id,))
-        if {"VI", "INFO"} <= existing
-        else []
-    )
+    for collection, mapping in ROUTE_ATTRIBUTES.items():
+        weg[collection] = _route_attribute_refs(con, weg_id, mapping)
 
     if "VAR_ZU" in weg_cols:
         var_inline_select = (

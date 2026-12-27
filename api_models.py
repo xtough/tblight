@@ -63,6 +63,7 @@ class LandRegionItem(BaseModel):
 
 class LandDetail(BaseModel):
     ID: int
+    TYPISCH: Optional[str] = None
     LAND: str
     NKZ: Optional[str]
     N_REGIONEN: int
@@ -91,6 +92,7 @@ class RegionGebietItem(BaseModel):
 
 class RegionDetail(BaseModel):
     ID: int
+    POSNR: Optional[int] = None
     B: Optional[str] = None
     REGION: str
     NAME2: Optional[str]
@@ -136,6 +138,8 @@ class WegeTreeGruppeItem(BaseModel):
 
 class GebietDetail(BaseModel):
     ID: int
+    POSNR: Optional[int] = None
+    X: Optional[str] = None
     Q: Optional[int] = None
     B: Optional[str] = None
     GESTEIN_ID: Optional[int] = None
@@ -314,6 +318,7 @@ class GipfelWeg(BaseModel):
 
 class GipfelDetail(BaseModel):
     ID: int
+    POSNR: Optional[int] = None
     OWNER_GIPFEL_NR: Optional[int] = None
     OWNER_N_BEGEHUNGEN: Optional[int] = None
     KINDF: Optional[int] = None
@@ -475,31 +480,36 @@ WegeTreeResponse = Annotated[
 ]
 
 
-class WegCharakterTag(BaseModel):
+class RouteAttributeRef(BaseModel):
+    ID: Optional[int] = None
+    POSNR: Optional[int] = None
+
+
+class WegCharakterTag(RouteAttributeRef):
     CHARAKTER: str
 
 
-class WegSicherungTag(BaseModel):
+class WegSicherungTag(RouteAttributeRef):
     SIART: str
 
 
-class WegAnforderungTag(BaseModel):
+class WegAnforderungTag(RouteAttributeRef):
     ANFORDERUNG: str
 
 
-class WegNeigungTag(BaseModel):
+class WegNeigungTag(RouteAttributeRef):
     NEIGUNG: str
 
 
-class WegLageTag(BaseModel):
+class WegLageTag(RouteAttributeRef):
     LAGE: str
 
 
-class WegEignungTag(BaseModel):
+class WegEignungTag(RouteAttributeRef):
     EIGNUNG: str
 
 
-class WegInfoTag(BaseModel):
+class WegInfoTag(RouteAttributeRef):
     INFO: str
 
 
@@ -525,6 +535,7 @@ class WegBegehung(BaseModel):
 
 class WegDetail(BaseModel):
     ID: int
+    POSNR: Optional[int] = None
     WEG_GUID: Optional[str] = None
     GIPFEL_ID: int
     WEG: Optional[str]
