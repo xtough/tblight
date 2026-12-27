@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- End-to-end type-safe API contract between the FastAPI backend and React + TypeScript 7 frontend (#10):
+  - Added explicit Pydantic response models (`api_models.py`) wired onto all `/api/` endpoints in `app.py` (including discriminated-union tree responses, enumerated `level` parameters, and binary OpenAPI media types for `/api/backup`), preserving existing payloads and HTTP 200 `{}` missing-detail behavior.
+  - Added offline OpenAPI 3.1 schema export (`scripts/export_openapi.py`, no server or database file required) and build-time TypeScript code generation (`openapi-typekit`) paired with a typed `fetch` client (`openapi-typekit-fetch`), replacing hand-written API interfaces so backend/frontend contract drift fails `typecheck` and CI automatically.
+  - Updated setup scripts and GitHub Actions CI to export the OpenAPI schema once (`test` uploads the artifact; `frontend` downloads it and runs codegen without installing Python) while keeping all generated files git-ignored.
 - Temporal drill-down of ascents (`Year → Month → Day`) under `/begehungen` with clean path URLs (`/begehungen`, `/begehungen/{year}`, `/begehungen/{year}/{month}`, `/begehungen/{year}/{month}/{day}`), lazy collapsible 3-level tree, interactive timeline breadcrumb, responsive split detail pane, and *Tree | List* toggle (`?view=list`) preserving legacy `/begehungen?jahr={year}` links (#4):
   - Default-on *"Only my ascents"* (*Nur meine Begehungen*) toggle across both Tree and List modes; unchecking (`?all=1`) includes non-owner/historical records visibly marked as *fremd* / *other*.
   - Offline GitHub-style calendar heatmap on the Year detail pane (52/53 weeks × 7 weekdays, 5 intensity levels, localized month/weekday labels via `Intl.DateTimeFormat`, clickable active days navigating directly to the Day view).

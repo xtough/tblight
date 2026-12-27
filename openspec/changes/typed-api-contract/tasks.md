@@ -21,7 +21,7 @@
 
 - [x] 4.1 Update `scripts/setup_env.ps1` and `scripts/setup_env.sh` to run `scripts/export_openapi.py` once using the created venv before `npm run build` (with `TB_SKIP_OPENAPI_EXPORT=1` so export is not duplicated) and verify syntax and local execution path.
 - [x] 4.2 Update `.github/workflows/ci.yml` so the `test` job runs `python scripts/export_openapi.py frontend/src/api/openapi.generated.json` once and uploads it via `actions/upload-artifact`, and the `frontend` job (`needs: test`) downloads the artifact and runs `npm run codegen` before `typecheck`, `lint`, `test`, `build`, and the clean-`git-status` check without installing Python in `frontend`.
-- [ ] 4.3 Update `DEVELOPMENT.md`, `.github/development-journal.md`, and `CHANGELOG.md` to document the OpenAPI contract workflow, `openapi-typekit` + `openapi-typekit-fetch` stack decision, and CI artifact handoff.
+- [x] 4.3 Update `DEVELOPMENT.md`, `.github/development-journal.md`, and `CHANGELOG.md` to document the OpenAPI contract workflow, `openapi-typekit` + `openapi-typekit-fetch` stack decision, and CI artifact handoff.
 
 ## 5. End-to-End Verification
 

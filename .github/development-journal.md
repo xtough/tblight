@@ -6,7 +6,8 @@
 |---|---|
 | Migration | Python, Firebird 2.1 tools (`gbak`, `isql`) — never later versions |
 | Runtime database | SQLite (`TB6.sqlite`) — sole contract between migration and app |
-| Backend | Python, FastAPI, `sqlite3`, uvicorn (`app.py`) |
+| Backend | Python, FastAPI, Pydantic v2 (`api_models.py`), `sqlite3`, uvicorn (`app.py`) |
+| API contract | OpenAPI 3.1 (`scripts/export_openapi.py`) → `openapi-typekit` (codegen) + `openapi-typekit-fetch` (typed client) |
 | Frontend | React 19, TypeScript 7 (native compiler), Vite 8, React Compiler (Babel preset) |
 | Routing / data | TanStack Router (code-based routes, validated search params), TanStack Query |
 | UI components | React Aria Components (unstyled, accessible), CSS Modules + design tokens |
@@ -14,7 +15,7 @@
 | i18n | Own typed message catalogs (`frontend/src/i18n/`), React Aria `I18nProvider`, browser `Intl` |
 | Tests | `pytest` (backend), Vitest + Testing Library + jsdom (frontend) |
 | Lint | oxlint (TypeScript, React, react-hooks, jsx-a11y, vitest rules) |
-| CI | GitHub Actions: `test` (pytest) and `frontend` (typecheck, lint, test, build) |
+| CI | GitHub Actions: `test` (pytest + single OpenAPI export artifact) → `frontend` (`needs: test`; codegen, typecheck, lint, test, build) |
 
 ## Key Decisions
 
@@ -23,8 +24,11 @@
 - **Plain SPA served by FastAPI** — no SSR, no meta-framework, no Node.js at runtime. `py app.py` serves API and UI on one origin; `py app.py --api-only` for frontend development with `npm run dev` (Vite proxies `/api`).
 - **Thin framework layer**: formatting, pagination and search-param parsing live in framework-free TypeScript (`frontend/src/domain/`), unit-tested without React.
 - **All navigation state lives in the URL** (filters, page, open detail panel); opening a detail panel pushes a history entry so browser Back closes it.
-- **No generated files in git** — neither build output (`frontend/dist/`) nor generated sources. Hence code-based routes (no `routeTree.gen.ts`) and a hand-written API client.
-- **TypeScript 7 + hand-written API client**: OpenAPI generators (`openapi-typescript`, `@hey-api/openapi-ts`) and `typescript-eslint` did not support TS 7 at implementation time. End-to-end typed responses (Pydantic response models + codegen) are tracked in issue #10, as is a possible return to ESLint.
+- **No generated files in git** — neither build output (`frontend/dist/`) nor generated sources (`frontend/src/api/openapi.generated.json`, `frontend/src/api/schema.generated.ts`). Hence code-based routes (no `routeTree.gen.ts`) and build-time OpenAPI codegen.
+- **End-to-end typed API contract with `openapi-typekit` + `openapi-typekit-fetch` (#10, Dec 2026)**: Replaces the initial hand-written `frontend/src/api/types.ts` interfaces and manual JSON fetch helpers with Pydantic response models (`api_models.py` + `app.py`) as the single source of truth and build-time OpenAPI 3.1 codegen:
+  - *Why `openapi-typekit` 1.0.0 + `openapi-typekit-fetch` 1.0.0 over alternatives*: Upstream `openapi-typescript` (7.13.0) entered permanent maintenance mode in Sep 2026 (`#2874`) and depends on the TS 5 JS compiler API absent in TypeScript 7. `@hey-api/openapi-ts` has had no stable TS 7 release (`@next` prerelease only, inactive since Sep 2026, generates heavyweight per-operation SDKs, and trips `<0.97.3` semver advisories). Running TS 6 side-by-side with TS 7 adds dual-compiler clutter; full SDK generators (`orval`, `kubb`) are overkill for our thin SPA layer. Between the two TS-7-native `openapi-typescript` successors, `openapi-typekit` 1.0.0 is already stable (vs. `openapi-typesafe` `1.0.0-rc.16`), drops `@redocly/openapi-core` down to 1 runtime dep (`js-yaml`), ships a 0-dep ~3.4 kB gzipped client explicitly CI-tested on `typescript@7.1.2` (`bundler`), and emits the standard `openapi-typescript` `paths`/`components` contract behind `frontend/src/api/` so lock-in is minimal.
+  - *Backward-compatible missing-detail handling & binary routes*: The 7 detail `GET` endpoints return `JSONResponse({})` when an ID is missing, preserving the HTTP 200 `{}` contract required by `web-ui` and tests while keeping clean non-union OpenAPI response schemas. `GET /api/backup` advertises binary media types (`application/zip`, `application/vnd.sqlite3`) and binary download/upload remain simple in `getBlob`/`postBinaryJson` while `POST /api/backup/restore` uses the generated `BackupRestoreResult` type. `client.ts` wraps `createClient<paths>()` with `cleanQuery` (stripping `''`/`null`/`undefined`) and `unwrap` (throwing `ApiError(status, detail)`) so TanStack Query and UI error views stay unchanged.
+  - *Minimalist single-export CI handoff*: `scripts/export_openapi.py` exports `app.app.openapi()` offline without a server or `TB6.sqlite`. In CI, `test` runs it once and uploads `openapi.generated.json` as a workflow artifact; `frontend` (`needs: test`) downloads it and runs `openapi-typekit` only (zero Python setup in `frontend`, zero duplicate export). `oxlint` stays in place while `typescript-eslint` lacks TS 7 support.
 - **Distribution**: (A) local source build with Node.js at setup time — current; (B) committed build output — rejected permanently; (C) prebuilt GitHub Release package — later, issue #9.
 - **Logbook owner = `NUTZER` row with the lowest ID** (owner-scoped-views): TB6's own database-user record, linked to `PERSONEN`. TB6 planned multi-user support (a family sharing one database) but never shipped it. No heuristic such as "person with the most ascents". Without a usable `NUTZER` record every view falls back to unscoped behavior. A progressive multi-user evolution (showing the active user's name without login when only one `NUTZER` exists, adding/promoting `PERSONEN` to `NUTZER` with a UI user switcher, and later optional password/IdP auth) is tracked in issue #34; computing owner flags per request rather than caching them keeps that transition straightforward.
 - **An owner ascent means the owner is in the `SEILSCHAFT`**; counts and statistics only use successful ones (owner's own `VERSUCH='F'`). That's TB6's rule, as seen in its trigger-maintained `COUNT_GIPFELBEST`. Historical first ascents (rope team without the owner, or none) stay reachable in route detail, marked "fremd".
