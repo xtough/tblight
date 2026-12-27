@@ -374,7 +374,13 @@ export function BegehungenView() {
         ) : null}
       </div>
 
-      {panel.id !== undefined ? <BegehungDetailPanel id={panel.id} onClose={panel.close} /> : null}
+      {panel.id !== undefined ? <BegehungDetailPanel key={panel.id} id={panel.id} onClose={panel.close}
+        onDeleted={() => { void navigate({ to: '.', replace: true, search: { ...search, beg: undefined } }) }}
+        onSaved={(record, previous) => {
+          if (selection?.level !== 'day' || record.DATUM === previous.DATUM || !record.DATUM) return
+          const [year, month, day] = record.DATUM.split('-').map(Number)
+          void navigate({ to: temporalPath({ level: 'day', year: year!, month: month!, day: day! }), search: { ...search, beg: record.ID } })
+        }} /> : null}
     </>
   )
 }

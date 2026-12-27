@@ -2,6 +2,7 @@
 export const de = {
   'edit.save': 'Speichern',
   'edit.name': 'Name',
+  'edit.addAscent': '+ Begehung',
   'edit.routeSearch': 'Weg suchen',
   'edit.findRoute': 'Wegsuche anwenden',
   'edit.ropeMember': 'Seilschaftsmitglied',

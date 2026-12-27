@@ -1,6 +1,11 @@
-import { useBegehungDetail } from '../api/queries.ts'
-import type { SeilschaftMember } from '../api/types.ts'
-import type { ReactNode } from 'react'
+import { useBegehungDetail, useDeleteBegehung } from '../api/queries.ts'
+import type { BegehungDetail, SeilschaftMember } from '../api/types.ts'
+import { useState, type ReactNode } from 'react'
+import { Button } from 'react-aria-components'
+import { AscentEditor } from './AscentEditor.tsx'
+import { DeleteControl } from '../components/EditControls.tsx'
+import { isExactDate } from '../domain/ascent-edit.ts'
+import editStyles from '../components/EditControls.module.css'
 import { Grade, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
@@ -8,24 +13,31 @@ import { Empty, QueryView } from '../components/StateViews.tsx'
 import { formatAscentDate, formatCount, orDash, personName } from '../domain/format.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 
-export function BegehungDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
+export function BegehungDetailPanel({ id, onClose, onSaved, onDeleted }: { id: number; onClose: () => void; onSaved?: (record: BegehungDetail, previous: BegehungDetail) => void; onDeleted?: () => void }) {
   const { t, locale } = useI18n()
   const query = useBegehungDetail(id)
   const b = query.data
+  const [editing, setEditing] = useState<BegehungDetail | null>(null)
+  const remove = useDeleteBegehung()
 
   return (
     <DetailPanel
       isOpen
+      actions={editing || !b?.ID ? undefined : <div className={editStyles.actions}>
+        <Button type="button" className={editStyles.button} isDisabled={!isExactDate(b.DATUM)} onPress={() => setEditing(b)}>{t('edit.edit')}</Button>
+        <DeleteControl name={`${b.DATUM ?? b.DU_TEXT ?? ''} · ${b.WEG ?? ''}`} onDelete={(force) => remove.mutateAsync({ id, force })} onDeleted={onDeleted ?? onClose} />
+      </div>}
       onClose={onClose}
       title={b?.ID ? formatAscentDate(b.DATUM, b.DU, b.DU_TEXT, t('begehung.uncertainDate')) : query.isPending ? t('state.loading') : t('begehung.title')}
       subtitle={b?.ID ? `${orDash(b.WEG)} · ${orDash(b.GIPFEL)} · ${orDash(b.GEBIET)}` : undefined}
     >
-      <QueryView query={query}>
+      {editing ? <AscentEditor initial={editing} onCancel={() => setEditing(null)} onSaved={(record) => { const previous = editing; setEditing(null); onSaved?.(record, previous) }} /> : <QueryView query={query}>
         {(beg) =>
           !beg.ID ? (
             <Empty>{t('begehung.notFound')}</Empty>
           ) : (
             <>
+              {!isExactDate(beg.DATUM) ? <p>{t('edit.historicalReadOnly')}</p> : null}
               <DetailSection>
                 <KeyValue
                   items={[
@@ -70,7 +82,7 @@ export function BegehungDetailPanel({ id, onClose }: { id: number; onClose: () =
             </>
           )
         }
-      </QueryView>
+      </QueryView>}
     </DetailPanel>
   )
 }

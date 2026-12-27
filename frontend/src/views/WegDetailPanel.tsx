@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { Button } from 'react-aria-components'
-import { useWegDetail } from '../api/queries.ts'
+import { useOwner, useWegDetail } from '../api/queries.ts'
 import type { WegBegehung, WegDetail, WegVariantRef } from '../api/types.ts'
 import { Grade, RouteGrade, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
@@ -15,6 +15,7 @@ import editStyles from '../components/EditControls.module.css'
 import { RouteEditor } from './RouteEditor.tsx'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import { HierarchyDeleteAction } from './HierarchyDeleteAction.tsx'
+import { AscentEditor } from './AscentEditor.tsx'
 
 function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [[t('col.grad'), <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
@@ -115,6 +116,8 @@ export function WegDetailPanel({
   const navigate = useNavigate()
   const w = query.data
   const [editing, setEditing] = useState<WegDetail | null>(null)
+  const [creatingAscent, setCreatingAscent] = useState(false)
+  const owner = useOwner()
   const subtitleParts = [w?.GIPFEL, w?.GRUPPE, w?.GEBIET, w?.REGION].filter((part): part is string => Boolean(part))
   const locationLine = w?.ID
     ? subtitleParts.length
@@ -134,7 +137,7 @@ export function WegDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => { if (w?.ID) setEditing(w) }}>{t('edit.edit')}</Button>{w?.ID ? <HierarchyDeleteAction entity="weg" id={w.ID} name={w.WEG ?? t('weg.title')} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={editing || creatingAscent ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => setCreatingAscent(true)}>{t('edit.addAscent')}</Button><Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => { if (w?.ID) setEditing(w) }}>{t('edit.edit')}</Button>{w?.ID ? <HierarchyDeleteAction entity="weg" id={w.ID} name={w.WEG ?? t('weg.title')} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
       subtitle={
@@ -146,7 +149,7 @@ export function WegDetailPanel({
         ) : undefined
       }
     >
-      {editing ? <RouteEditor detail={editing} onCancel={() => setEditing(null)} onSaved={(path, moved) => { setEditing(null); if (moved) onMoved?.(path) }} /> : <QueryView query={query}>
+      {creatingAscent ? <AscentEditor routeId={id} ownerId={owner.data?.owner?.ID} onCancel={() => setCreatingAscent(false)} onSaved={(record) => { setCreatingAscent(false); void navigate({ to: '/begehungen', search: { beg: record.ID } }) }} /> : editing ? <RouteEditor detail={editing} onCancel={() => setEditing(null)} onSaved={(path, moved) => { setEditing(null); if (moved) onMoved?.(path) }} /> : <QueryView query={query}>
         {(weg) => {
           if (!weg.ID) return <Empty>{t('weg.notFound')}</Empty>
 

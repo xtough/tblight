@@ -4,6 +4,7 @@ import type { MessageKey } from './de.ts'
 export const en: Record<MessageKey, string> = {
   'edit.save': 'Save',
   'edit.name': 'Name',
+  'edit.addAscent': '+ Ascent',
   'edit.routeSearch': 'Find route',
   'edit.findRoute': 'Apply route search',
   'edit.ropeMember': 'Rope-team member',
