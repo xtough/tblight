@@ -96,16 +96,35 @@ CREATE TABLE "WEGE" (
     "WEG" TEXT NOT NULL,
     "NAME2" TEXT,
     "QW" INTEGER,
+    "SI" INTEGER,
     "GRDX" INTEGER,
     "GRDXOU" INTEGER,
     "GRDXRP" INTEGER,
+    "GRDSP" INTEGER,
     "GRDO" TEXT,
+    "GRDX_HEINI" INTEGER,
+    "GRDXOU_HEINI" INTEGER,
+    "GRDXRP_HEINI" INTEGER,
+    "GRDSP_HEINI" INTEGER,
+    "GRDX_KKF" INTEGER,
+    "GRDXOU_KKF" INTEGER,
+    "GRDXRP_KKF" INTEGER,
+    "GRDSP_KKF" INTEGER,
     "NOTIZ" TEXT,
     "CRUX" TEXT,
     "TIPP" TEXT,
     "BESCHREIBUNG" TEXT,
     "TYP" INTEGER,
+    "STATUS" INTEGER,
+    "W_KKF" INTEGER,
+    "W_HEINI" INTEGER,
     "VAR_ZU" INTEGER,
+    "EB_TEXT" TEXT,
+    "EBEG" INTEGER,
+    "NR" INTEGER,
+    "AUSRICHTUNG" INTEGER,
+    "POSNR" INTEGER,
+    "KEY_TT" INTEGER,
     "B" TEXT NOT NULL DEFAULT 'F',
     "X" TEXT NOT NULL DEFAULT 'F',
     "A_HEINI" TEXT NOT NULL DEFAULT 'F',
@@ -193,6 +212,36 @@ CREATE TABLE "VN" (
     FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT,
     FOREIGN KEY ("N") REFERENCES "N" ("ID") ON DELETE RESTRICT
 );
+CREATE TABLE "GRDSPRUNG" ("ID" INTEGER PRIMARY KEY, "GRDSP" INTEGER, "TEXT" TEXT);
+CREATE TABLE "SI" ("ID" INTEGER PRIMARY KEY, "AKZ" TEXT NOT NULL, "TEXT" TEXT);
+CREATE TABLE "AUSRICHTUNG" ("ID" INTEGER PRIMARY KEY, "HR" TEXT NOT NULL, "HRTEXT" TEXT, "AUSRICHTUNG" TEXT);
+CREATE TABLE "STATUS" ("ID" INTEGER PRIMARY KEY, "STATUS" TEXT);
+CREATE TABLE "WERTUNGHEINI" ("ID" INTEGER PRIMARY KEY, "WHEINI" TEXT, "AZ" TEXT NOT NULL DEFAULT 'F');
+CREATE TABLE "WERTUNGKKF" ("ID" INTEGER PRIMARY KEY, "WKKF" TEXT, "AZ" TEXT NOT NULL DEFAULT 'F', "WERTUNG" INTEGER, "K" TEXT NOT NULL DEFAULT 'F');
+CREATE TABLE "LAGE" ("ID" INTEGER PRIMARY KEY, "LAGE" TEXT NOT NULL);
+CREATE TABLE "E" ("ID" INTEGER PRIMARY KEY, "EIGNUNG" TEXT NOT NULL);
+CREATE TABLE "INFO" ("ID" INTEGER PRIMARY KEY, "INFO" TEXT NOT NULL);
+CREATE TABLE "VL" (
+    "ID" INTEGER PRIMARY KEY,
+    "WEG_ID" INTEGER NOT NULL,
+    "L" INTEGER NOT NULL,
+    FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT,
+    FOREIGN KEY ("L") REFERENCES "LAGE" ("ID") ON DELETE RESTRICT
+);
+CREATE TABLE "VE" (
+    "ID" INTEGER PRIMARY KEY,
+    "WEG_ID" INTEGER NOT NULL,
+    "E" INTEGER NOT NULL,
+    FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT,
+    FOREIGN KEY ("E") REFERENCES "E" ("ID") ON DELETE RESTRICT
+);
+CREATE TABLE "VI" (
+    "ID" INTEGER PRIMARY KEY,
+    "WEG_ID" INTEGER NOT NULL,
+    "I" INTEGER NOT NULL,
+    FOREIGN KEY ("WEG_ID") REFERENCES "WEGE" ("ID") ON DELETE RESTRICT,
+    FOREIGN KEY ("I") REFERENCES "INFO" ("ID") ON DELETE RESTRICT
+);
 """
 
 SEED_SQL = """
@@ -211,6 +260,15 @@ INSERT INTO "C" (ID, CHARAKTER) VALUES (1, 'Riss');
 INSERT INTO "S" (ID, SIART) VALUES (1, 'Ring');
 INSERT INTO "A" (ID, ANFORDERUNG) VALUES (1, 'Ausdauer');
 INSERT INTO "N" (ID, NEIGUNG) VALUES (1, 'senkrecht');
+INSERT INTO "GRDSPRUNG" (ID, GRDSP, TEXT) VALUES (0, NULL, NULL), (1, 1, '1'), (2, 2, '2'), (3, 3, '3');
+INSERT INTO "SI" (ID, AKZ, TEXT) VALUES (-2, '!', 'ungesichert'), (0, '±', 'durchschnittlich gesichert'), (2, '++', 'sehr gut gesichert');
+INSERT INTO "AUSRICHTUNG" (ID, HR, HRTEXT, AUSRICHTUNG) VALUES (4, 'SW', 'Südwesten', 'südwestlich'), (6, 'SO', 'Südosten', 'südöstlich');
+INSERT INTO "STATUS" (ID, STATUS) VALUES (0, 'keine'), (2, 'zeitweilig'), (3, 'Sperrung');
+INSERT INTO "WERTUNGHEINI" (ID, WHEINI, AZ) VALUES (0, NULL, 'F'), (1, '*', 'F'), (2, '**', 'F');
+INSERT INTO "WERTUNGKKF" (ID, WKKF, AZ, WERTUNG, K) VALUES (2, '*', 'F', 2, 'F'), (14, '° *', 'F', 3, 'T');
+INSERT INTO "LAGE" (ID, LAGE) VALUES (1, 'sonnig'), (2, 'schattig');
+INSERT INTO "E" (ID, EIGNUNG) VALUES (1, 'Anfänger'), (2, 'Kinder');
+INSERT INTO "INFO" (ID, INFO) VALUES (1, 'sandig'), (3, 'brüchig');
 INSERT INTO "GIPFEL" (ID, GEBIET_ID, GIPFEL, TYP, H) VALUES (100, 10, 'Falkenstein', 1, 381);
 INSERT INTO "WEGE" (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (1000, 100, 'Alter Weg', 5, 1);
 INSERT INTO "BEGEHUNGEN" (ID, BEG_GUID, WEG_ID, DATUM, NOTIZ) VALUES (5000, 'ABCD1234', 1000, '2026-08-15', 'Klassiker');
@@ -2356,3 +2414,160 @@ def test_personen_writes_reject_unconstrained_personen_table_with_503(legacy_cli
     finally:
         backend.app.state.db_path = prev_db
         backend.app.state._integrity_cache = {}
+
+
+# ── WEGE Detail & Inline Route Metadata Parity (#30) ─────────────────────────
+
+
+def test_weg_detail_full_tb6_metadata_and_variant_links(client):
+    con = sqlite3.connect(backend.get_db_path())
+    try:
+        con.executescript(
+            """
+            INSERT INTO WEGE (
+                ID, GIPFEL_ID, WEG, NAME2, QW, SI, GRDX, GRDXOU, GRDXRP, GRDSP, GRDO,
+                AUSRICHTUNG, STATUS, NR, EB_TEXT, EBEG, KEY_TT,
+                A_HEINI, W_HEINI, GRDX_HEINI, GRDXOU_HEINI, GRDXRP_HEINI, GRDSP_HEINI,
+                A_KKF, W_KKF, GRDX_KKF, GRDXOU_KKF, GRDXRP_KKF, GRDSP_KKF,
+                NOTIZ, B, X, PRIVAT, POSNR
+            ) VALUES (
+                501, 100, 'Talweg', 'Klassischer Talweg', 2, 0, 7, 8, 8, 2, '6+',
+                4, 3, 12, '01.05.1905 O. Schuster', 1905, 4242,
+                'T', 2, 7, 0, 8, 2,
+                'F', 14, 7, 8, 0, 0,
+                'Toller Sandstein, früh einsteigen', 'T', 'T', 'F', 1
+            );
+            INSERT INTO WEGE (
+                ID, GIPFEL_ID, WEG, GRDX, GRDSP, GRDO, VAR_ZU, STATUS, W_HEINI, W_KKF, GRDX_HEINI, POSNR
+            ) VALUES (
+                502, 100, 'Direkte Talwegvariante', 8, 0, '7-', 501, 0, 0, 0, 0, 2
+            );
+            INSERT INTO VL (ID, WEG_ID, L) VALUES (1, 501, 1);
+            INSERT INTO VE (ID, WEG_ID, E) VALUES (1, 501, 2);
+            INSERT INTO VI (ID, WEG_ID, I) VALUES (1, 501, 1);
+            """
+        )
+    finally:
+        con.close()
+
+    # Full parent route with SI=0 (valid!), GRDSP=2, STATUS=3, Heini + KKF Klassiker, tags, child variant
+    r_parent = client.get("/api/wege/501")
+    assert r_parent.status_code == 200
+    d = r_parent.json()
+    assert d["NAME2"] == "Klassischer Talweg"
+    assert d["GRDSP"] == 2 and d["GRDSP_TEXT"] == "2"
+    assert d["SI"] == 0 and d["SI_AKZ"] == "±" and d["SI_TEXT"] == "durchschnittlich gesichert"
+    assert d["AUSRICHTUNG"] == 4 and d["AUSRICHTUNG_HR"] == "SW" and d["AUSRICHTUNG_TEXT"] == "Südwesten"
+    assert d["STATUS"] == 3 and d["STATUS_TEXT"] == "Sperrung"
+    assert d["NR"] == 12
+    assert d["EB_TEXT"] == "01.05.1905 O. Schuster" and d["EBEG"] == 1905
+    assert d["KEY_TT"] == 4242
+    assert d["NOTIZ"] == "Toller Sandstein, früh einsteigen"
+    assert d["B"] == "T" and d["X"] == "T" and d["PRIVAT"] == "F"
+    assert d["A_HEINI"] == "T" and d["W_HEINI_TEXT"] == "**"
+    assert d["GRAD_HEINI_TEXT"] == "VIIa" and d["GRAD_OU_HEINI_TEXT"] is None
+    assert d["GRAD_RP_HEINI_TEXT"] == "VIIb" and d["GRDSP_HEINI_TEXT"] == "2"
+    assert d["W_KKF_TEXT"] == "° *" and d["W_KKF_KLASSIKER"] is True
+    assert d["GRAD_KKF_TEXT"] == "VIIa" and d["GRAD_OU_KKF_TEXT"] == "VIIb"
+    assert d["GRAD_RP_KKF_TEXT"] is None and d["GRDSP_KKF_TEXT"] is None
+    assert d["lage"] == [{"LAGE": "sonnig"}]
+    assert d["eignung"] == [{"EIGNUNG": "Kinder"}]
+    assert d["info"] == [{"INFO": "sandig"}]
+    assert d["parent_weg"] is None
+    assert len(d["varianten"]) == 1
+    assert d["varianten"][0]["ID"] == 502
+    assert d["varianten"][0]["WEG"] == "Direkte Talwegvariante"
+    assert d["varianten"][0]["GRDSP_TEXT"] is None
+    assert d["varianten"][0]["GRDO"] == "7-"
+
+    # Child variant with 0-sentinels (GRDSP=0, STATUS=0, W_HEINI=0, W_KKF=0, GRDX_HEINI=0)
+    r_var = client.get("/api/wege/502")
+    assert r_var.status_code == 200
+    v = r_var.json()
+    assert v["GRDSP_TEXT"] is None
+    assert v["STATUS_TEXT"] is None
+    assert v["W_HEINI_TEXT"] is None
+    assert v["W_KKF_TEXT"] is None and v["W_KKF_KLASSIKER"] is False
+    assert v["GRAD_HEINI_TEXT"] is None
+    assert v["parent_weg"] is not None
+    assert v["parent_weg"]["ID"] == 501 and v["parent_weg"]["WEG"] == "Talweg"
+    assert v["parent_weg"]["GRDSP_TEXT"] == "2" and v["parent_weg"]["GRDO"] == "6+"
+    assert v["varianten"] == []
+
+    # Inline GRDSP_TEXT, GRDO, STATUS_TEXT on GET /api/wege, /api/wege/tree, and /api/gipfel/{id}
+    list_by_id = {w["ID"]: w for w in client.get("/api/wege").json()["items"]}
+    assert list_by_id[501]["GRDSP_TEXT"] == "2" and list_by_id[501]["GRDO"] == "6+"
+    assert list_by_id[501]["STATUS_TEXT"] == "Sperrung"
+    assert list_by_id[502]["GRDSP_TEXT"] is None and list_by_id[502]["STATUS_TEXT"] is None
+
+    tree_by_id = {
+        w["ID"]: w
+        for w in client.get("/api/wege/tree?level=wege&parent_id=100").json()["items"]
+    }
+    assert tree_by_id[501]["GRDSP_TEXT"] == "2" and tree_by_id[501]["GRDO"] == "6+"
+    assert tree_by_id[501]["STATUS_TEXT"] == "Sperrung"
+
+    gipfel_wege = {w["ID"]: w for w in client.get("/api/gipfel/100").json()["wege"]}
+    assert gipfel_wege[501]["GRDSP_TEXT"] == "2" and gipfel_wege[501]["GRDO"] == "6+"
+    assert gipfel_wege[501]["STATUS_TEXT"] == "Sperrung"
+
+
+def test_weg_detail_and_lists_survive_minimal_legacy_schema(tmp_path, monkeypatch):
+    # Pre-#30 minimal DB without GRDSPRUNG, SI, AUSRICHTUNG, STATUS, WERTUNG*, VL/VE/VI, or new WEGE columns
+    db_path = tmp_path / "minimal_wege.sqlite"
+    con = sqlite3.connect(db_path)
+    con.executescript(
+        """
+        CREATE TABLE LAND (ID INTEGER PRIMARY KEY, NKZ TEXT, LAND TEXT);
+        CREATE TABLE REGIONEN (ID INTEGER PRIMARY KEY, REGION TEXT, LAND_ID INTEGER);
+        CREATE TABLE SKALEN (ID INTEGER PRIMARY KEY, SKALA TEXT, AKZ TEXT);
+        CREATE TABLE GEBIETE (ID INTEGER PRIMARY KEY, REGION_ID INTEGER, GEBIET TEXT, SKALA INTEGER);
+        CREATE TABLE GIPFELGRUPPEN (ID INTEGER PRIMARY KEY, GEBIET_ID INTEGER, GRUPPE TEXT);
+        CREATE TABLE GIPFEL (ID INTEGER PRIMARY KEY, GEBIET_ID INTEGER, GRUPPE_ID INTEGER, GIPFEL TEXT, NAME2 TEXT, H INTEGER, GPS_B REAL, GPS_L REAL, TYP INTEGER, NOTIZ TEXT);
+        CREATE TABLE GIPFELTYPEN (ID INTEGER PRIMARY KEY, TYP TEXT);
+        CREATE TABLE GRADE (GRDX INTEGER PRIMARY KEY, GRD TEXT, GRDR TEXT);
+        CREATE TABLE WEGE (ID INTEGER PRIMARY KEY, GIPFEL_ID INTEGER, WEG TEXT, NAME2 TEXT, GRDX INTEGER, GRDXOU INTEGER, GRDXRP INTEGER, QW INTEGER, BESCHREIBUNG TEXT, CRUX TEXT, TIPP TEXT, NOTIZ TEXT);
+        CREATE TABLE PERSONEN (ID INTEGER PRIMARY KEY, NAME TEXT, VORNAME TEXT, SPITZNAME TEXT);
+        CREATE TABLE BEGART (ID INTEGER PRIMARY KEY, ART TEXT, TEXT TEXT, V TEXT);
+        CREATE TABLE BEGSTIL (ID INTEGER PRIMARY KEY, STIL TEXT, TEXT TEXT, BEWERTUNG INTEGER, ORIGINAL TEXT);
+        CREATE TABLE BEGEHUNGEN (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, DATUM TEXT, NOTIZ TEXT, POSNR INTEGER);
+        CREATE TABLE SEILSCHAFT (ID INTEGER PRIMARY KEY, BEGEHUNG_ID INTEGER, PERSON_ID INTEGER, ART INTEGER, STIL INTEGER, VERSUCH TEXT, V TEXT);
+        CREATE TABLE "C" (ID INTEGER PRIMARY KEY, CHARAKTER TEXT);
+        CREATE TABLE S (ID INTEGER PRIMARY KEY, SIART TEXT);
+        CREATE TABLE A (ID INTEGER PRIMARY KEY, ANFORDERUNG TEXT);
+        CREATE TABLE N (ID INTEGER PRIMARY KEY, NEIGUNG TEXT);
+        CREATE TABLE VC (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, C INTEGER);
+        CREATE TABLE VS (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, S INTEGER);
+        CREATE TABLE VA (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, A INTEGER);
+        CREATE TABLE VN (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, N INTEGER);
+        INSERT INTO LAND VALUES (1, 'D', 'Deutschland');
+        INSERT INTO REGIONEN VALUES (1, 'Sachsen', 1);
+        INSERT INTO SKALEN VALUES (1, 'sächsisch', 'sächs.');
+        INSERT INTO GEBIETE VALUES (1, 1, 'Rathen', 1);
+        INSERT INTO GIPFEL VALUES (1, 1, NULL, 'Mönch', NULL, NULL, NULL, NULL, NULL, NULL);
+        INSERT INTO GRADE VALUES (7, 'VIIa', 'VIIa');
+        INSERT INTO WEGE VALUES (1, 1, 'Alter Weg', NULL, 7, NULL, NULL, 2, NULL, NULL, NULL, NULL);
+        """
+    )
+    con.close()
+    monkeypatch.setenv("TB_DB_PATH", str(db_path))
+    with TestClient(backend.app) as c:
+        r_list = c.get("/api/wege")
+        assert r_list.status_code == 200
+        items = r_list.json()["items"]
+        assert items[0]["GRDSP_TEXT"] is None and items[0]["GRDO"] is None and items[0]["STATUS_TEXT"] is None
+
+        r_tree = c.get("/api/wege/tree?level=wege&parent_id=1")
+        assert r_tree.status_code == 200
+        assert r_tree.json()["items"][0]["GRDSP_TEXT"] is None
+
+        r_gip = c.get("/api/gipfel/1")
+        assert r_gip.status_code == 200
+        assert r_gip.json()["wege"][0]["GRDSP_TEXT"] is None
+
+        r_det = c.get("/api/wege/1")
+        assert r_det.status_code == 200
+        d = r_det.json()
+        assert d["GRDSP_TEXT"] is None and d["SI_AKZ"] is None and d["AUSRICHTUNG_HR"] is None
+        assert d["lage"] == [] and d["eignung"] == [] and d["info"] == []
+        assert d["parent_weg"] is None and d["varianten"] == []

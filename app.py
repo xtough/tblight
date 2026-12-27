@@ -1415,6 +1415,40 @@ def get_gipfel(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, params)}
 
 
+def _table_columns(con: sqlite3.Connection, table_name: str) -> set[str]:
+    return {r[1] for r in con.execute(f'PRAGMA table_info("{table_name}")').fetchall()}
+
+
+def _weg_inline_metadata_sql(existing: set[str], weg_cols: set[str]) -> tuple[str, str]:
+    """Build defensive SELECT and JOIN fragments for inline route row metadata."""
+    selects: list[str] = []
+    joins: list[str] = []
+
+    if "GRDSP" in weg_cols:
+        selects.append("w.GRDSP")
+        if "GRDSPRUNG" in existing:
+            selects.append("CASE WHEN w.GRDSP > 0 THEN gsp.TEXT ELSE NULL END as GRDSP_TEXT")
+            joins.append("LEFT JOIN GRDSPRUNG gsp ON gsp.ID = w.GRDSP AND w.GRDSP > 0")
+        else:
+            selects.append("NULL as GRDSP_TEXT")
+    else:
+        selects.append("NULL as GRDSP, NULL as GRDSP_TEXT")
+
+    selects.append("w.GRDO" if "GRDO" in weg_cols else "NULL as GRDO")
+
+    if "STATUS" in weg_cols:
+        selects.append("w.STATUS")
+        if "STATUS" in existing:
+            selects.append("CASE WHEN w.STATUS > 0 THEN st.STATUS ELSE NULL END as STATUS_TEXT")
+            joins.append("LEFT JOIN STATUS st ON st.ID = w.STATUS AND w.STATUS > 0")
+        else:
+            selects.append("NULL as STATUS_TEXT")
+    else:
+        selects.append("NULL as STATUS, NULL as STATUS_TEXT")
+
+    return ", ".join(selects), "\n".join(joins)
+
+
 def _fetch_gipfel_detail(con, gipfel_id: int):
     gipfel = one(con, """
         SELECT gp.*, gg.GRUPPE,
@@ -1432,13 +1466,18 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     if not gipfel:
         return None
     own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
+    existing = _existing_tables(con)
+    weg_cols = _table_columns(con, "WEGE")
+    inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
     wege = rows(con, f"""
         SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
+               {inline_select},
                w.QW, w.NOTIZ, w.CRUX, w.TIPP,
                (SELECT COUNT(*) FROM BEGEHUNGEN b
                 WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN
         FROM WEGE w
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        {inline_joins}
         WHERE w.GIPFEL_ID = ?
         ORDER BY w.GRDX, w.WEG
     """, own_params + [gipfel_id])
@@ -1658,10 +1697,14 @@ def get_wege(
         count_sql = f"SELECT COUNT(*) {_WEG_HIERARCHY_JOINS} {where}"
         total = con.execute(count_sql, params).fetchone()[0]
 
+        existing = _existing_tables(con)
+        weg_cols = _table_columns(con, "WEGE")
+        inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
         sql = f"""
             SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT,
                    w.GRDXOU, gou.GRDR as GRAD_OU_TEXT,
                    w.GRDXRP, grp.GRDR as GRAD_RP_TEXT,
+                   {inline_select},
                    w.QW, w.BESCHREIBUNG, w.CRUX, w.TIPP,
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    gg.ID as GRUPPE_ID, gg.GRUPPE,
@@ -1680,6 +1723,7 @@ def get_wege(
             LEFT JOIN GRADE g ON g.GRDX = w.GRDX
             LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
             LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
+            {inline_joins}
             {where}
             ORDER BY l.LAND, r.REGION, ge.GEBIET,
                      CASE WHEN gg.GRUPPE IS NULL THEN 1 ELSE 0 END, gg.GRUPPE,
@@ -1786,10 +1830,14 @@ def get_wege_tree(
 
         # level == "wege"
         own, own_params = owner_ascent_filter(owner_id, successful_only=True)
+        existing = _existing_tables(con)
+        weg_cols = _table_columns(con, "WEGE")
+        inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
         items = rows(con, f"""
             SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT,
                    w.GRDXOU, gou.GRDR as GRAD_OU_TEXT,
                    w.GRDXRP, grp.GRDR as GRAD_RP_TEXT,
+                   {inline_select},
                    w.QW,
                    (SELECT COUNT(*) FROM BEGEHUNGEN b
                     WHERE b.WEG_ID = w.ID AND {own}) as N_BEGEHUNGEN,
@@ -1803,6 +1851,7 @@ def get_wege_tree(
             LEFT JOIN GRADE g ON g.GRDX = w.GRDX
             LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
             LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
+            {inline_joins}
             WHERE w.GIPFEL_ID = ? {and_where}
             ORDER BY w.GRDX, w.WEG
         """, own_params + [parent_id] + params)
@@ -1810,10 +1859,83 @@ def get_wege_tree(
 
 
 def _fetch_weg_detail(con, weg_id: int):
-    weg = one(con, """
+    existing = _existing_tables(con)
+    weg_cols = _table_columns(con, "WEGE")
+
+    extra_selects: list[str] = []
+    extra_joins: list[str] = []
+
+    if "GRDSP" in weg_cols and "GRDSPRUNG" in existing:
+        extra_selects.append("CASE WHEN w.GRDSP > 0 THEN gsp.TEXT ELSE NULL END as GRDSP_TEXT")
+        extra_joins.append("LEFT JOIN GRDSPRUNG gsp ON gsp.ID = w.GRDSP AND w.GRDSP > 0")
+    else:
+        extra_selects.append("NULL as GRDSP_TEXT")
+
+    if "SI" in weg_cols and "SI" in existing:
+        extra_selects.append("si.AKZ as SI_AKZ, si.TEXT as SI_TEXT")
+        extra_joins.append("LEFT JOIN SI si ON si.ID = w.SI")
+    else:
+        extra_selects.append("NULL as SI_AKZ, NULL as SI_TEXT")
+
+    if "AUSRICHTUNG" in weg_cols and "AUSRICHTUNG" in existing:
+        extra_selects.append("aus.HR as AUSRICHTUNG_HR, aus.HRTEXT as AUSRICHTUNG_TEXT")
+        extra_joins.append("LEFT JOIN AUSRICHTUNG aus ON aus.ID = w.AUSRICHTUNG")
+    else:
+        extra_selects.append("NULL as AUSRICHTUNG_HR, NULL as AUSRICHTUNG_TEXT")
+
+    if "STATUS" in weg_cols and "STATUS" in existing:
+        extra_selects.append("CASE WHEN w.STATUS > 0 THEN st.STATUS ELSE NULL END as STATUS_TEXT")
+        extra_joins.append("LEFT JOIN STATUS st ON st.ID = w.STATUS AND w.STATUS > 0")
+    else:
+        extra_selects.append("NULL as STATUS_TEXT")
+
+    if "W_HEINI" in weg_cols and "WERTUNGHEINI" in existing:
+        extra_selects.append("CASE WHEN w.W_HEINI > 0 THEN wh.WHEINI ELSE NULL END as W_HEINI_TEXT")
+        extra_joins.append("LEFT JOIN WERTUNGHEINI wh ON wh.ID = w.W_HEINI AND w.W_HEINI > 0")
+    else:
+        extra_selects.append("NULL as W_HEINI_TEXT")
+
+    if "W_KKF" in weg_cols and "WERTUNGKKF" in existing:
+        extra_selects.append(
+            "CASE WHEN w.W_KKF > 0 THEN wk.WKKF ELSE NULL END as W_KKF_TEXT, "
+            "CASE WHEN w.W_KKF > 0 AND wk.K = 'T' THEN 1 ELSE 0 END as W_KKF_KLASSIKER"
+        )
+        extra_joins.append("LEFT JOIN WERTUNGKKF wk ON wk.ID = w.W_KKF AND w.W_KKF > 0")
+    else:
+        extra_selects.append("NULL as W_KKF_TEXT, 0 as W_KKF_KLASSIKER")
+
+    for col, alias, out_name in (
+        ("GRDX_HEINI", "gh", "GRAD_HEINI_TEXT"),
+        ("GRDXOU_HEINI", "ghou", "GRAD_OU_HEINI_TEXT"),
+        ("GRDXRP_HEINI", "ghrp", "GRAD_RP_HEINI_TEXT"),
+        ("GRDX_KKF", "gk", "GRAD_KKF_TEXT"),
+        ("GRDXOU_KKF", "gkou", "GRAD_OU_KKF_TEXT"),
+        ("GRDXRP_KKF", "gkrp", "GRAD_RP_KKF_TEXT"),
+    ):
+        if col in weg_cols:
+            extra_selects.append(f"CASE WHEN w.{col} > 0 THEN {alias}.GRDR ELSE NULL END as {out_name}")
+            extra_joins.append(f"LEFT JOIN GRADE {alias} ON {alias}.GRDX = w.{col} AND w.{col} > 0")
+        else:
+            extra_selects.append(f"NULL as {out_name}")
+
+    for col, alias, out_name in (
+        ("GRDSP_HEINI", "gsph", "GRDSP_HEINI_TEXT"),
+        ("GRDSP_KKF", "gspk", "GRDSP_KKF_TEXT"),
+    ):
+        if col in weg_cols and "GRDSPRUNG" in existing:
+            extra_selects.append(f"CASE WHEN w.{col} > 0 THEN {alias}.TEXT ELSE NULL END as {out_name}")
+            extra_joins.append(f"LEFT JOIN GRDSPRUNG {alias} ON {alias}.ID = w.{col} AND w.{col} > 0")
+        else:
+            extra_selects.append(f"NULL as {out_name}")
+
+    extra_select_sql = ",\n               ".join(extra_selects)
+    extra_join_sql = "\n        ".join(extra_joins)
+
+    weg = one(con, f"""
         SELECT w.*, g.GRDR as GRAD_TEXT,
                gou.GRDR as GRAD_OU_TEXT,
                grp.GRDR as GRAD_RP_TEXT,
+               {extra_select_sql},
                gp.GIPFEL, gp.GPS_B, gp.GPS_L, gp.GRUPPE_ID, gg.GRUPPE,
                ge.GEBIET, ge.ID as GEBIET_ID, ge.REGION_ID,
                sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ,
@@ -1828,23 +1950,99 @@ def _fetch_weg_detail(con, weg_id: int):
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
         LEFT JOIN GRADE gou ON gou.GRDX = w.GRDXOU
         LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
+        {extra_join_sql}
         WHERE w.ID = ?
     """, (weg_id,))
     if not weg:
         return None
 
-    weg["charakter"] = rows(con,
-        'SELECT c.CHARAKTER FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?',
-        (weg_id,))
-    weg["sicherung"] = rows(con,
-        "SELECT s.SIART FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?",
-        (weg_id,))
-    weg["anforderung"] = rows(con,
-        "SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?",
-        (weg_id,))
-    weg["neigung"] = rows(con,
-        "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?",
-        (weg_id,))
+    weg["W_KKF_KLASSIKER"] = bool(weg.get("W_KKF_KLASSIKER"))
+    weg["charakter"] = (
+        rows(con, 'SELECT c.CHARAKTER FROM VC vc JOIN "C" c ON c.ID = vc.C WHERE vc.WEG_ID = ?', (weg_id,))
+        if {"VC", "C"} <= existing
+        else []
+    )
+    weg["sicherung"] = (
+        rows(con, "SELECT s.SIART FROM VS vs JOIN S s ON s.ID = vs.S WHERE vs.WEG_ID = ?", (weg_id,))
+        if {"VS", "S"} <= existing
+        else []
+    )
+    weg["anforderung"] = (
+        rows(con, "SELECT a.ANFORDERUNG FROM VA va JOIN A a ON a.ID = va.A WHERE va.WEG_ID = ?", (weg_id,))
+        if {"VA", "A"} <= existing
+        else []
+    )
+    weg["neigung"] = (
+        rows(con, "SELECT n.NEIGUNG FROM VN vn JOIN N n ON n.ID = vn.N WHERE vn.WEG_ID = ?", (weg_id,))
+        if {"VN", "N"} <= existing
+        else []
+    )
+    weg["lage"] = (
+        rows(con, "SELECT lg.LAGE FROM VL vl JOIN LAGE lg ON lg.ID = vl.L WHERE vl.WEG_ID = ?", (weg_id,))
+        if {"VL", "LAGE"} <= existing
+        else []
+    )
+    weg["eignung"] = (
+        rows(con, 'SELECT e.EIGNUNG FROM VE ve JOIN "E" e ON e.ID = ve.E WHERE ve.WEG_ID = ?', (weg_id,))
+        if {"VE", "E"} <= existing
+        else []
+    )
+    weg["info"] = (
+        rows(con, "SELECT i.INFO FROM VI vi JOIN INFO i ON i.ID = vi.I WHERE vi.WEG_ID = ?", (weg_id,))
+        if {"VI", "INFO"} <= existing
+        else []
+    )
+
+    if "VAR_ZU" in weg_cols:
+        var_inline_select = (
+            "w.GRDSP, "
+            + (
+                "CASE WHEN w.GRDSP > 0 THEN gsp.TEXT ELSE NULL END as GRDSP_TEXT"
+                if "GRDSPRUNG" in existing
+                else "NULL as GRDSP_TEXT"
+            )
+            if "GRDSP" in weg_cols
+            else "NULL as GRDSP, NULL as GRDSP_TEXT"
+        )
+        var_gsp_join = (
+            "LEFT JOIN GRDSPRUNG gsp ON gsp.ID = w.GRDSP AND w.GRDSP > 0"
+            if ("GRDSP" in weg_cols and "GRDSPRUNG" in existing)
+            else ""
+        )
+        var_grdo = "w.GRDO" if "GRDO" in weg_cols else "NULL as GRDO"
+        var_order = "w.POSNR, w.GRDX, w.WEG" if "POSNR" in weg_cols else "w.GRDX, w.WEG"
+
+        parent_id = weg.get("VAR_ZU")
+        weg["parent_weg"] = (
+            one(
+                con,
+                f"""
+                SELECT w.ID, w.WEG, w.GRDX, g.GRDR as GRAD_TEXT, {var_inline_select}, {var_grdo}
+                FROM WEGE w
+                LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+                {var_gsp_join}
+                WHERE w.ID = ?
+                """,
+                (parent_id,),
+            )
+            if parent_id is not None and parent_id != weg_id
+            else None
+        )
+        weg["varianten"] = rows(
+            con,
+            f"""
+            SELECT w.ID, w.WEG, w.GRDX, g.GRDR as GRAD_TEXT, {var_inline_select}, {var_grdo}
+            FROM WEGE w
+            LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+            {var_gsp_join}
+            WHERE w.VAR_ZU = ? AND w.ID != ?
+            ORDER BY {var_order}
+            """,
+            (weg_id, weg_id),
+        )
+    else:
+        weg["parent_weg"] = None
+        weg["varianten"] = []
     own, own_params = owner_ascent_filter(_owner_id(con))
     weg["begehungen"] = rows(con, f"""
         SELECT b.ID, b.DATUM, b.NOTIZ,

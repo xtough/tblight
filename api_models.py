@@ -291,6 +291,11 @@ class GipfelWeg(BaseModel):
     GRAD_TEXT: Optional[str]
     GRDXOU: Optional[int]
     GRDXRP: Optional[int]
+    GRDSP: Optional[int] = None
+    GRDSP_TEXT: Optional[str] = None
+    GRDO: Optional[str] = None
+    STATUS: Optional[int] = None
+    STATUS_TEXT: Optional[str] = None
     QW: Optional[int]
     NOTIZ: Optional[str]
     CRUX: Optional[str]
@@ -339,6 +344,11 @@ class WegListItem(BaseModel):
     GRAD_OU_TEXT: Optional[str]
     GRDXRP: Optional[int]
     GRAD_RP_TEXT: Optional[str]
+    GRDSP: Optional[int] = None
+    GRDSP_TEXT: Optional[str] = None
+    GRDO: Optional[str] = None
+    STATUS: Optional[int] = None
+    STATUS_TEXT: Optional[str] = None
     QW: Optional[int]
     BESCHREIBUNG: Optional[str]
     CRUX: Optional[str]
@@ -393,6 +403,11 @@ class WegeTreeWegItem(BaseModel):
     GRAD_OU_TEXT: Optional[str]
     GRDXRP: Optional[int]
     GRAD_RP_TEXT: Optional[str]
+    GRDSP: Optional[int] = None
+    GRDSP_TEXT: Optional[str] = None
+    GRDO: Optional[str] = None
+    STATUS: Optional[int] = None
+    STATUS_TEXT: Optional[str] = None
     QW: Optional[int]
     N_BEGEHUNGEN: int
     CHARAKTER: Optional[str]
@@ -459,6 +474,28 @@ class WegNeigungTag(BaseModel):
     NEIGUNG: str
 
 
+class WegLageTag(BaseModel):
+    LAGE: str
+
+
+class WegEignungTag(BaseModel):
+    EIGNUNG: str
+
+
+class WegInfoTag(BaseModel):
+    INFO: str
+
+
+class WegVariantRef(BaseModel):
+    ID: int
+    WEG: Optional[str]
+    GRDX: Optional[int] = None
+    GRAD_TEXT: Optional[str] = None
+    GRDSP: Optional[int] = None
+    GRDSP_TEXT: Optional[str] = None
+    GRDO: Optional[str] = None
+
+
 class WegBegehung(BaseModel):
     ID: int
     DATUM: Optional[str]
@@ -476,15 +513,29 @@ class WegDetail(BaseModel):
     WEG: Optional[str]
     NAME2: Optional[str] = None
     QW: Optional[int]
+    SI: Optional[int] = None
+    SI_AKZ: Optional[str] = None
+    SI_TEXT: Optional[str] = None
     GRDX: Optional[int]
     GRAD_TEXT: Optional[str]
     GRDXOU: Optional[int]
     GRAD_OU_TEXT: Optional[str]
     GRDXRP: Optional[int]
     GRAD_RP_TEXT: Optional[str]
+    GRDSP: Optional[int] = None
+    GRDSP_TEXT: Optional[str] = None
     GRDO: Optional[str] = None
     SKALA: Optional[str]
     SKALA_AKZ: Optional[str]
+    AUSRICHTUNG: Optional[int] = None
+    AUSRICHTUNG_HR: Optional[str] = None
+    AUSRICHTUNG_TEXT: Optional[str] = None
+    STATUS: Optional[int] = None
+    STATUS_TEXT: Optional[str] = None
+    NR: Optional[int] = None
+    EB_TEXT: Optional[str] = None
+    EBEG: Optional[int] = None
+    KEY_TT: Optional[int] = None
     BESCHREIBUNG: Optional[str]
     CRUX: Optional[str]
     TIPP: Optional[str]
@@ -494,7 +545,28 @@ class WegDetail(BaseModel):
     B: Optional[str] = None
     X: Optional[str] = None
     A_HEINI: Optional[str] = None
+    W_HEINI: Optional[int] = None
+    W_HEINI_TEXT: Optional[str] = None
+    GRDX_HEINI: Optional[int] = None
+    GRAD_HEINI_TEXT: Optional[str] = None
+    GRDXOU_HEINI: Optional[int] = None
+    GRAD_OU_HEINI_TEXT: Optional[str] = None
+    GRDXRP_HEINI: Optional[int] = None
+    GRAD_RP_HEINI_TEXT: Optional[str] = None
+    GRDSP_HEINI: Optional[int] = None
+    GRDSP_HEINI_TEXT: Optional[str] = None
     A_KKF: Optional[str] = None
+    W_KKF: Optional[int] = None
+    W_KKF_TEXT: Optional[str] = None
+    W_KKF_KLASSIKER: bool = False
+    GRDX_KKF: Optional[int] = None
+    GRAD_KKF_TEXT: Optional[str] = None
+    GRDXOU_KKF: Optional[int] = None
+    GRAD_OU_KKF_TEXT: Optional[str] = None
+    GRDXRP_KKF: Optional[int] = None
+    GRAD_RP_KKF_TEXT: Optional[str] = None
+    GRDSP_KKF: Optional[int] = None
+    GRDSP_KKF_TEXT: Optional[str] = None
     PRIVAT: Optional[str] = None
     INDATE: Optional[str] = None
     LASTUPDATE: Optional[str] = None
@@ -513,6 +585,11 @@ class WegDetail(BaseModel):
     sicherung: list[WegSicherungTag]
     anforderung: list[WegAnforderungTag]
     neigung: list[WegNeigungTag]
+    lage: list[WegLageTag]
+    eignung: list[WegEignungTag]
+    info: list[WegInfoTag]
+    parent_weg: Optional[WegVariantRef] = None
+    varianten: list[WegVariantRef]
     begehungen: list[WegBegehung]
 
 
