@@ -117,6 +117,21 @@ The web UI starts in your browser's language if it is German or English, and in 
 
 A prebuilt package that doesn't need Node.js is planned (see issue #9). Until then, the web UI is built locally from source by the setup script.
 
+### Geographic Write API
+
+The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<resource>/<id>`) countries, regions, areas, and summit groups. Responses contain complete detail data (201 for create, 200 for update). Interactive API documentation is available at <http://localhost:8000/docs>.
+
+| Resource | Required fields | Optional metadata |
+|---|---|---|
+| `laender` | `LAND`, `NKZ` | `TYPISCH` |
+| `regionen` | `REGION` | `LAND_ID`, `NAME2`, `B`, `NOTIZ` |
+| `gebiete` | `GEBIET`, `REGION_ID` | `NAME2`, `GESTEIN`, `SKALA`, `Q`, `B`, `NOTIZ` |
+| `gipfelgruppen` | `GRUPPE`, `GEBIET_ID` | `QGR`, `KINDFGR`, `B`, `NOTIZ` |
+
+Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
+
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23: upper hierarchy deletion, append-last/reordering integration, and inline hierarchy/ascent UI forms are not yet delivered.
+
 ### Migration Promotion
 
 `migrate_to_sqlite.py` produces a candidate at `TB6.sqlite.candidate` and runs the

@@ -13,7 +13,7 @@
 - [x] 2.2 Implement country and region POST/PUT with name/NKZ/flag validation and optional region country; verify 201/200 complete detail, 404 updates, nullable parent preservation, and invalid payload/reference no-write tests.
 - [x] 2.3 Implement area and group POST/PUT for all specified metadata and lookups; verify full field round-trip, zero ratings, omission preservation, explicit null clearing, and invalid parent/lookup rollback tests.
 - [x] 2.4 Implement validated re-parenting of regions/areas and atomic occupied-group moves with member summit area consistency; verify descendant IDs, routes/ascents, metadata, and membership survive, and failed subtree moves roll back completely.
-- [ ] 2.5 Document supported upper hierarchy fields and subtree-move semantics in runtime API/usage documentation, `CHANGELOG.md`, and `.github/development-journal.md`; verify examples match exported schemas and describe only implemented behavior.
+- [x] 2.5 Document supported upper hierarchy fields and subtree-move semantics in runtime API/usage documentation, `CHANGELOG.md`, and `.github/development-journal.md`; verify examples match exported schemas and describe only implemented behavior.
 
 ## 3. Complete summit and route writes
 
