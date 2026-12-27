@@ -59,10 +59,13 @@ describe('TagesnotizEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    const [url, init] = fetchMock.mock.calls[0]!
-    expect(String(url)).toBe('/api/tagesnotizen')
-    expect(init?.method).toBe('POST')
-    expect(JSON.parse(String(init?.body))).toEqual({
+    const [input, init] = fetchMock.mock.calls[0]!
+    const reqUrl = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')
+    const method = input instanceof Request ? input.method : init?.method
+    const rawBody = input instanceof Request ? await input.clone().text() : String(init?.body)
+    expect(reqUrl.pathname).toBe('/api/tagesnotizen')
+    expect(method).toBe('POST')
+    expect(JSON.parse(rawBody)).toEqual({
       DATUM: '2024-05-17',
       TITEL: 'Saisonstart',
       NOTIZ: 'Bester Fels',
@@ -80,8 +83,9 @@ describe('TagesnotizEditor', () => {
       PRIVAT: 'F',
       DRUCKEN: 'F',
     }
-    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
-      if (init?.method === 'PUT') {
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const method = input instanceof Request ? input.method : init?.method
+      if (method === 'PUT') {
         return new Response(JSON.stringify({ detail: 'Schema read-only' }), {
           status: 503,
           headers: { 'Content-Type': 'application/json' },
@@ -112,7 +116,10 @@ describe('TagesnotizEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/tagesnotizen/7')
-    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('DELETE')
+    const [delInput, delInit] = fetchMock.mock.calls[1]!
+    const delUrl = new URL(delInput instanceof Request ? delInput.url : String(delInput), 'http://localhost')
+    const delMethod = delInput instanceof Request ? delInput.method : delInit?.method
+    expect(delUrl.pathname).toBe('/api/tagesnotizen/7')
+    expect(delMethod).toBe('DELETE')
   })
 })

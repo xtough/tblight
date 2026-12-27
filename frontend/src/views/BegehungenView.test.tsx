@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
-import { currentUrl, mockApi, renderApp } from '../test/render.tsx'
+import { currentUrl, mockApi, renderApp, requestUrl } from '../test/render.tsx'
 import { yearOptions } from './BegehungenView.tsx'
 
 afterEach(() => {
@@ -71,7 +71,7 @@ describe('Begehungen temporal drill-down', () => {
     expect(await screen.findByText('1906')).toBeInTheDocument()
     expect(
       spy.mock.calls.some(([input]) => {
-        const u = new URL(String(input), 'http://localhost')
+        const u = requestUrl(input)
         return u.pathname === '/api/begehungen/tree' && u.searchParams.get('only_mine') === 'false'
       }),
     ).toBe(true)
@@ -168,7 +168,7 @@ describe('Begehungen list mode (?view=list)', () => {
     await waitFor(() => expect(currentUrl(history)).toBe('/begehungen?person=83&jahr=2024&all=1&view=list'))
     await waitFor(() => {
       const last = spy.mock.calls
-        .map(([input]) => new URL(String(input), 'http://localhost'))
+        .map(([input]) => requestUrl(input))
         .filter((u) => u.pathname === '/api/begehungen')
         .at(-1)!
       expect(last.searchParams.get('person_id')).toBe('83')

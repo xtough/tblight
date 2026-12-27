@@ -1,118 +1,156 @@
-import { getBlob, getJson, postBinaryJson, sendJson } from './client.ts'
+import { apiClient, cleanQuery, getBlob, postBinaryJson, unwrap } from './client.ts'
 import type {
   BackupFormat,
   BackupRestoreResult,
-  BackupStatus,
-  BegehungDetail,
-  BegehungenDayDetail,
-  BegehungenMonthDetail,
   BegehungenParams,
   BegehungenTreeParams,
-  BegehungenTreeResponse,
-  BegehungenYearDetail,
-  BegehungListItem,
-  Gebiet,
-  GebietDetail,
-  GipfelDetail,
-  GipfelListItem,
   GipfelParams,
-  Grade,
-  GruppeDetail,
-  Land,
-  LandDetail,
-  Owner,
-  Page,
-  Person,
-  Region,
-  RegionDetail,
-  Stats,
-  Tagesnotiz,
   TagesnotizCreateInput,
   TagesnotizUpdateInput,
   TemporalFilterParams,
-  WegDetail,
   WegeParams,
   WegeTreeParams,
-  WegeTreeResponse,
-  WegListItem,
 } from './types.ts'
 
 type Signal = AbortSignal | undefined
 
-export const fetchLaender = (signal?: Signal) => getJson<Land[]>('/laender', undefined, signal)
+export const fetchLaender = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/laender', { signal }))
 
-export const fetchLandDetail = (id: number, signal?: Signal) =>
-  getJson<LandDetail>(`/laender/${id}`, undefined, signal)
+export const fetchLandDetail = async (id: number, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/laender/{land_id}', { params: { path: { land_id: id } }, signal }))
 
-export const fetchRegionen = (signal?: Signal) => getJson<Region[]>('/regionen', undefined, signal)
+export const fetchRegionen = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/regionen', { signal }))
 
-export const fetchRegionDetail = (id: number, signal?: Signal) =>
-  getJson<RegionDetail>(`/regionen/${id}`, undefined, signal)
+export const fetchRegionDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/regionen/{region_id}', { params: { path: { region_id: id } }, signal }),
+  )
 
-export const fetchGebiete = (signal?: Signal) => getJson<Gebiet[]>('/gebiete', undefined, signal)
+export const fetchGebiete = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gebiete', { signal }))
 
-export const fetchGebietDetail = (id: number, signal?: Signal) =>
-  getJson<GebietDetail>(`/gebiete/${id}`, undefined, signal)
+export const fetchGebietDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/gebiete/{gebiet_id}', { params: { path: { gebiet_id: id } }, signal }),
+  )
 
-export const fetchGruppeDetail = (id: number, signal?: Signal) =>
-  getJson<GruppeDetail>(`/gipfelgruppen/${id}`, undefined, signal)
+export const fetchGruppeDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/gipfelgruppen/{gruppe_id}', {
+      params: { path: { gruppe_id: id } },
+      signal,
+    }),
+  )
 
-export const fetchGrades = (signal?: Signal) => getJson<Grade[]>('/grade_lookup', undefined, signal)
+export const fetchGrades = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/grade_lookup', { signal }))
 
-export const fetchPersonen = (signal?: Signal) => getJson<Person[]>('/personen', undefined, signal)
+export const fetchPersonen = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/personen', { signal }))
 
-export const fetchOwner = (signal?: Signal) => getJson<Owner>('/owner', undefined, signal)
+export const fetchOwner = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/owner', { signal }))
 
-export const fetchGipfel = (params: GipfelParams, signal?: Signal) =>
-  getJson<Page<GipfelListItem>>('/gipfel', params, signal)
+export const fetchGipfel = async (params: GipfelParams, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gipfel', { params: { query: cleanQuery(params) }, signal }))
 
-export const fetchGipfelDetail = (id: number, signal?: Signal) =>
-  getJson<GipfelDetail>(`/gipfel/${id}`, undefined, signal)
+export const fetchGipfelDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/gipfel/{gipfel_id}', { params: { path: { gipfel_id: id } }, signal }),
+  )
 
-export const fetchWege = (params: WegeParams, signal?: Signal) =>
-  getJson<Page<WegListItem>>('/wege', params, signal)
+export const fetchWege = async (params: WegeParams, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/wege', { params: { query: cleanQuery(params) }, signal }))
 
-export const fetchWegeTree = (params: WegeTreeParams, signal?: Signal) =>
-  getJson<WegeTreeResponse>('/wege/tree', params, signal)
+export const fetchWegeTree = async (params: WegeTreeParams, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/wege/tree', { params: { query: cleanQuery(params) }, signal }))
 
-export const fetchWegDetail = (id: number, signal?: Signal) =>
-  getJson<WegDetail>(`/wege/${id}`, undefined, signal)
+export const fetchWegDetail = async (id: number, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/wege/{weg_id}', { params: { path: { weg_id: id } }, signal }))
 
-export const fetchBegehungen = (params: BegehungenParams, signal?: Signal) =>
-  getJson<Page<BegehungListItem>>('/begehungen', params, signal)
+export const fetchBegehungen = async (params: BegehungenParams, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/begehungen', { params: { query: cleanQuery(params) }, signal }))
 
-export const fetchBegehungenTree = (params: BegehungenTreeParams, signal?: Signal) =>
-  getJson<BegehungenTreeResponse>('/begehungen/tree', params, signal)
+export const fetchBegehungenTree = async (params: BegehungenTreeParams, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/begehungen/tree', { params: { query: cleanQuery(params) }, signal }),
+  )
 
-export const fetchBegehungenYear = (year: number, params?: TemporalFilterParams, signal?: Signal) =>
-  getJson<BegehungenYearDetail>(`/begehungen/zeit/${year}`, params, signal)
+export const fetchBegehungenYear = async (
+  year: number,
+  params?: TemporalFilterParams,
+  signal?: Signal,
+) =>
+  unwrap(
+    await apiClient.GET('/api/begehungen/zeit/{year}', {
+      params: { path: { year }, query: cleanQuery(params) },
+      signal,
+    }),
+  )
 
-export const fetchBegehungenMonth = (year: number, month: number, params?: TemporalFilterParams, signal?: Signal) =>
-  getJson<BegehungenMonthDetail>(`/begehungen/zeit/${year}/${month}`, params, signal)
+export const fetchBegehungenMonth = async (
+  year: number,
+  month: number,
+  params?: TemporalFilterParams,
+  signal?: Signal,
+) =>
+  unwrap(
+    await apiClient.GET('/api/begehungen/zeit/{year}/{month}', {
+      params: { path: { year, month }, query: cleanQuery(params) },
+      signal,
+    }),
+  )
 
-export const fetchBegehungenDay = (
+export const fetchBegehungenDay = async (
   year: number,
   month: number,
   day: number,
   params?: TemporalFilterParams,
   signal?: Signal,
-) => getJson<BegehungenDayDetail>(`/begehungen/zeit/${year}/${month}/${day}`, params, signal)
+) =>
+  unwrap(
+    await apiClient.GET('/api/begehungen/zeit/{year}/{month}/{day}', {
+      params: { path: { year, month, day }, query: cleanQuery(params) },
+      signal,
+    }),
+  )
 
-export const fetchBegehungDetail = (id: number, signal?: Signal) =>
-  getJson<BegehungDetail>(`/begehungen/${id}`, undefined, signal)
+export const fetchBegehungDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/begehungen/{beg_id}', { params: { path: { beg_id: id } }, signal }),
+  )
 
-export const createTagesnotiz = (payload: TagesnotizCreateInput, signal?: Signal) =>
-  sendJson<Tagesnotiz>('POST', '/tagesnotizen', payload, signal)
+export const createTagesnotiz = async (payload: TagesnotizCreateInput, signal?: Signal) =>
+  unwrap(await apiClient.POST('/api/tagesnotizen', { body: payload, signal }))
 
-export const updateTagesnotiz = (id: number, payload: TagesnotizUpdateInput, signal?: Signal) =>
-  sendJson<Tagesnotiz>('PUT', `/tagesnotizen/${id}`, payload, signal)
+export const updateTagesnotiz = async (
+  id: number,
+  payload: TagesnotizUpdateInput,
+  signal?: Signal,
+) =>
+  unwrap(
+    await apiClient.PUT('/api/tagesnotizen/{notiz_id}', {
+      params: { path: { notiz_id: id } },
+      body: payload,
+      signal,
+    }),
+  )
 
-export const deleteTagesnotiz = (id: number, signal?: Signal) =>
-  sendJson<{ deleted: { TAGESNOTIZ: number } }>('DELETE', `/tagesnotizen/${id}`, undefined, signal)
+export const deleteTagesnotiz = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.DELETE('/api/tagesnotizen/{notiz_id}', {
+      params: { path: { notiz_id: id } },
+      signal,
+    }),
+  )
 
-export const fetchStats = (signal?: Signal) => getJson<Stats>('/stats', undefined, signal)
+export const fetchStats = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/stats', { signal }))
 
-export const fetchBackupStatus = (signal?: Signal) => getJson<BackupStatus>('/backup/status', undefined, signal)
+export const fetchBackupStatus = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/backup/status', { signal }))
 
 export const downloadBackup = (format: BackupFormat, signal?: Signal) =>
   getBlob('/backup', { format }, signal)

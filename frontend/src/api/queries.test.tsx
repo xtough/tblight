@@ -49,7 +49,10 @@ describe('query hooks', () => {
     renderHook(() => useGebietDetail(12), { wrapper })
     renderHook(() => useGruppeDetail(40), { wrapper })
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(5))
-    const urls = fetchSpy.mock.calls.map(([input]) => String(input))
+    const urls = fetchSpy.mock.calls.map(([input]) => {
+      const raw = input instanceof Request ? input.url : String(input)
+      return new URL(raw, 'http://localhost').pathname
+    })
     expect(urls).toEqual([
       '/api/owner',
       '/api/laender/34',

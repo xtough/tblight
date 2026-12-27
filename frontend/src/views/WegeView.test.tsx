@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
-import { currentUrl, mockApi, renderApp } from '../test/render.tsx'
+import { currentUrl, mockApi, renderApp, requestUrl } from '../test/render.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -32,12 +32,12 @@ function api(overrides: Parameters<typeof mockApi>[0] = {}) {
 
 const wegeRequests = (spy: ReturnType<typeof api>) =>
   spy
-    .mock.calls.map(([input]) => new URL(String(input), 'http://localhost'))
+    .mock.calls.map(([input]) => requestUrl(input))
     .filter((u) => u.pathname === '/api/wege')
 
 const treeRequests = (spy: ReturnType<typeof api>) =>
   spy
-    .mock.calls.map(([input]) => new URL(String(input), 'http://localhost'))
+    .mock.calls.map(([input]) => requestUrl(input))
     .filter((u) => u.pathname === '/api/wege/tree')
 
 async function choose(user: ReturnType<typeof userEvent.setup>, field: RegExp, option: string) {

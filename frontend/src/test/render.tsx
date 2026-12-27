@@ -7,10 +7,14 @@ import { QueryClient } from '@tanstack/react-query'
 
 export type ApiHandler = unknown | ((url: URL) => unknown)
 
+export function requestUrl(input: RequestInfo | URL): URL {
+  return new URL(input instanceof Request ? input.url : String(input), 'http://localhost')
+}
+
 /** Stub `fetch` for `/api/*`: handlers are keyed by pathname; unknown paths return 404. */
 export function mockApi(handlers: Record<string, ApiHandler>) {
   const fetchSpy = vi.fn<typeof fetch>(async (input) => {
-    const url = new URL(String(input), 'http://localhost')
+    const url = requestUrl(input)
     const key = url.pathname.replace(/^\/api/, '')
     if (!(key in handlers)) {
       return new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404 })

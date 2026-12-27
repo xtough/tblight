@@ -1,3 +1,6 @@
+import { createClient } from 'openapi-typekit-fetch'
+import type { paths } from './schema.generated.ts'
+
 export type QueryValue = string | number | boolean | null | undefined
 
 export class ApiError extends Error {
@@ -13,6 +16,46 @@ export class ApiError extends Error {
 }
 
 export const API_BASE = '/api'
+
+function resolveBaseUrl(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null'
+  ) {
+    return window.location.origin
+  }
+  return 'http://localhost'
+}
+
+export const apiClient = createClient<paths>({
+  baseUrl: resolveBaseUrl(),
+  headers: { Accept: 'application/json' },
+  fetch: (request) => globalThis.fetch(request),
+})
+
+export function cleanQuery<T extends Record<string, unknown>>(params?: T): T {
+  const cleaned: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value === undefined || value === null || value === '') continue
+    cleaned[key] = value
+  }
+  return cleaned as T
+}
+
+function extractDetail(error: unknown): unknown {
+  if (error !== null && typeof error === 'object' && 'detail' in error) {
+    return (error as { detail?: unknown }).detail
+  }
+  return error
+}
+
+export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
+  if (result.error !== undefined || !result.response.ok) {
+    throw new ApiError(result.response.status, extractDetail(result.error))
+  }
+  return result.data as T
+}
 
 export function buildUrl(path: string, params?: object): string {
   const search = new URLSearchParams()
@@ -31,15 +74,6 @@ async function readDetail(response: Response): Promise<unknown> {
   } catch {
     return text
   }
-}
-
-export async function getJson<T>(path: string, params?: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(buildUrl(path, params), {
-    headers: { Accept: 'application/json' },
-    signal,
-  })
-  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
-  return (await response.json()) as T
 }
 
 function parseFilename(contentDisposition: string | null): string | null {
@@ -76,24 +110,6 @@ export async function postBinaryJson<T>(
       'Content-Type': contentType,
     },
     body,
-    signal,
-  })
-  if (!response.ok) throw new ApiError(response.status, await readDetail(response))
-  return (await response.json()) as T
-}
-
-export async function sendJson<T>(
-  method: 'POST' | 'PUT' | 'DELETE',
-  path: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const response = await fetch(buildUrl(path), {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   })
   if (!response.ok) throw new ApiError(response.status, await readDetail(response))

@@ -58,8 +58,8 @@ export function page<T>(items: T[], pageNo = 1, total = items.length, pageSize =
 }
 
 export const gipfelList: GipfelListItem[] = [
-  { ID: 88, GIPFEL: 'Schrammtorwächter', NAME2: 'Wächter', H: 410, GEBIET: 'Schrammsteine', GEBIET_ID: 12, GIPFELTYP: 'Gipfel', N_WEGE: 2, N_BEGEHUNGEN: 5 },
-  { ID: 89, GIPFEL: 'Falkenstein', NAME2: null, H: null, GEBIET: 'Schrammsteine', GEBIET_ID: 12, GIPFELTYP: null, N_WEGE: 40, N_BEGEHUNGEN: 12 },
+  { ID: 88, GIPFEL: 'Schrammtorwächter', NAME2: 'Wächter', H: 410, GPS_B: null, GPS_L: null, GEBIET: 'Schrammsteine', GEBIET_ID: 12, GIPFELTYP: 'Gipfel', N_WEGE: 2, N_BEGEHUNGEN: 5 },
+  { ID: 89, GIPFEL: 'Falkenstein', NAME2: null, H: null, GPS_B: null, GPS_L: null, GEBIET: 'Schrammsteine', GEBIET_ID: 12, GIPFELTYP: null, N_WEGE: 40, N_BEGEHUNGEN: 12 },
 ]
 
 export const landDetail: LandDetail = {
@@ -141,17 +141,18 @@ export const gipfelDetail: GipfelDetail = {
   REGION: 'Sächsische Schweiz',
   LAND_ID: 34,
   LAND: 'Deutschland',
+  GIPFELTYP: 'Gipfel',
   H: 410,
   NOTIZ: 'Aussichtsreich',
   wege: [
-    { ID: 7, WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', QW: 2, N_BEGEHUNGEN: 3 },
-    { ID: 8, WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', QW: 0, N_BEGEHUNGEN: 2 },
+    { ID: 7, WEG: 'Alter Weg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', GRDXOU: null, GRDXRP: null, QW: 2, NOTIZ: null, CRUX: null, TIPP: null, N_BEGEHUNGEN: 3 },
+    { ID: 8, WEG: 'Westkante', NAME2: null, GRDX: 9, GRAD_TEXT: 'VIIb', GRDXOU: null, GRDXRP: null, QW: 0, NOTIZ: null, CRUX: null, TIPP: null, N_BEGEHUNGEN: 2 },
   ],
 }
 
 export const wegList: WegListItem[] = [
-  { ID: 7, WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', QW: 2, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
-  { ID: 8, WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', QW: 0, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
+  { ID: 7, WEG: 'Alter Weg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', GRDXOU: null, GRAD_OU_TEXT: null, GRDXRP: null, GRAD_RP_TEXT: null, QW: 2, BESCHREIBUNG: null, CRUX: null, TIPP: null, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GRUPPE_ID: null, GRUPPE: null, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
+  { ID: 8, WEG: 'Westkante', NAME2: null, GRDX: 9, GRAD_TEXT: 'VIIb', GRDXOU: null, GRAD_OU_TEXT: null, GRDXRP: null, GRAD_RP_TEXT: null, QW: 0, BESCHREIBUNG: null, CRUX: null, TIPP: null, GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GRUPPE_ID: null, GRUPPE: null, GEBIET: 'Schrammsteine', GEBIET_ID: 12, REGION_ID: 1, REGION: 'Sächsische Schweiz', LAND_ID: 34, LAND: 'Deutschland', N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
 ]
 
 export function wegTree(url: URL): WegeTreeResponse {
@@ -180,15 +181,15 @@ export function wegTree(url: URL): WegeTreeResponse {
         return {
           level: 'wege',
           items: [
-            { ID: 9, WEG: 'Turnerweg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', QW: 3, N_BEGEHUNGEN: 1, CHARAKTER: 'Kamin', SICHERUNG: null },
+            { ID: 9, WEG: 'Turnerweg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', GRDXOU: null, GRAD_OU_TEXT: null, GRDXRP: null, GRAD_RP_TEXT: null, QW: 3, N_BEGEHUNGEN: 1, CHARAKTER: 'Kamin', SICHERUNG: null },
           ],
         }
       }
       return {
         level: 'wege',
         items: [
-          { ID: 7, WEG: 'Alter Weg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', QW: 2, N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
-          { ID: 8, WEG: 'Westkante', NAME2: null, GRDX: 9, GRAD_TEXT: 'VIIb', QW: 0, N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
+          { ID: 7, WEG: 'Alter Weg', NAME2: null, GRDX: 5, GRAD_TEXT: 'IV', GRDXOU: null, GRAD_OU_TEXT: null, GRDXRP: null, GRAD_RP_TEXT: null, QW: 2, N_BEGEHUNGEN: 3, CHARAKTER: 'Kamin, Riss', SICHERUNG: 'Ring' },
+          { ID: 8, WEG: 'Westkante', NAME2: null, GRDX: 9, GRAD_TEXT: 'VIIb', GRDXOU: null, GRAD_OU_TEXT: null, GRDXRP: null, GRAD_RP_TEXT: null, QW: 0, N_BEGEHUNGEN: 2, CHARAKTER: null, SICHERUNG: null },
         ],
       }
     default:
@@ -227,16 +228,16 @@ export const wegDetail: WegDetail = {
   anforderung: [{ ANFORDERUNG: 'Ausdauer' }],
   neigung: [{ NEIGUNG: 'senkrecht' }],
   begehungen: [
-    { ID: 501, DATUM: '2024-05-17', PARTNER: 'Erika Berg, Max Muster', STIL: 'af', EIGENE: true },
-    { ID: 17, DATUM: '1906-04-01', PARTNER: 'Oscar Schuster', STIL: null, EIGENE: false },
+    { ID: 501, DATUM: '2024-05-17', NOTIZ: null, PARTNER: 'Erika Berg, Max Muster', STIL: 'af', ART: 'Vorstieg', EIGENE: true },
+    { ID: 17, DATUM: '1906-04-01', NOTIZ: null, PARTNER: 'Oscar Schuster', STIL: null, ART: null, EIGENE: false },
   ],
 }
 
 export const owner: Owner = { owner: { ID: 83, NAME: 'Muster', VORNAME: 'Max', SPITZNAME: null } }
 
 export const begehungList: BegehungListItem[] = [
-  { ID: 501, DATUM: '2024-05-17', WEG: 'Alter Weg', GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: 'Erika Berg,Max Muster', STIL: 'af', VERSUCH: false, EIGENE: true, OWNER_ROLE: 'lead' },
-  { ID: 502, DATUM: '2024-04-01', WEG: 'Westkante', GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GEBIET: 'Schrammsteine', PARTNER: null, STIL: null, VERSUCH: true, EIGENE: true, OWNER_ROLE: 'attempt' },
+  { ID: 501, DATUM: '2024-05-17', NOTIZ: null, WEG: 'Alter Weg', WEG_ID: 7, GRDX: 5, GRAD_TEXT: 'IV', GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, PARTNER: 'Erika Berg,Max Muster', STIL: 'af', VERSUCH: false, EIGENE: true, OWNER_ROLE: 'lead' },
+  { ID: 502, DATUM: '2024-04-01', NOTIZ: null, WEG: 'Westkante', WEG_ID: 8, GRDX: 9, GRAD_TEXT: 'VIIb', GIPFEL: 'Schrammtorwächter', GIPFEL_ID: 88, GEBIET: 'Schrammsteine', GEBIET_ID: 12, PARTNER: null, STIL: null, VERSUCH: true, EIGENE: true, OWNER_ROLE: 'attempt' },
 ]
 
 export function begehungTree(url: URL): BegehungenTreeResponse {
@@ -358,6 +359,7 @@ export const begehungDayDetail: BegehungenDayDetail = {
 
 export const begehungDetail: BegehungDetail = {
   ID: 501,
+  WEG_ID: 7,
   DATUM: '2024-05-17',
   WEG: 'Alter Weg',
   GIPFEL: 'Schrammtorwächter',
@@ -367,8 +369,8 @@ export const begehungDetail: BegehungDetail = {
   GRAD_TEXT: 'IV',
   NOTIZ: 'Schönes Wetter',
   seilschaft: [
-    { ID: 1, VORNAME: 'Max', NAME: 'Muster', SPITZNAME: null, ART: 'Vorstieg', STIL: 'af', GRDXBEG: 5, GRAD_BEG_TEXT: 'IV' },
-    { ID: 2, VORNAME: 'Erika', NAME: 'Berg', SPITZNAME: 'Riki', ART: 'Nachstieg', STIL: null, GRDXBEG: null, GRAD_BEG_TEXT: null },
+    { ID: 1, PERSON_ID: 83, ART_ID: 1, STIL_ID: 1, VERSUCH: 'F', V: 'T', POSNR: 1, NOTIZ: null, VORNAME: 'Max', NAME: 'Muster', SPITZNAME: null, ART: 'Vorstieg', STIL: 'af', GRDXBEG: 5, GRAD_BEG_TEXT: 'IV' },
+    { ID: 2, PERSON_ID: 5, ART_ID: 2, STIL_ID: null, VERSUCH: 'F', V: 'F', POSNR: 2, NOTIZ: null, VORNAME: 'Erika', NAME: 'Berg', SPITZNAME: 'Riki', ART: 'Nachstieg', STIL: null, GRDXBEG: null, GRAD_BEG_TEXT: null },
   ],
 }
 
