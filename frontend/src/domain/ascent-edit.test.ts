@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
-import { ascentPayload, initialTeam, isExactDate, localDate, newPartner, suggestedGrade, teamPayload } from './ascent-edit.ts'
+import { ascentPayload, initialTeam, isExactDate, localDate, newPartner, repeatTeam, suggestedGrade, teamPayload } from './ascent-edit.ts'
 
 describe('ascent edit conversion', () => {
+  it('repeats identities, roles, styles, attempts and order but strips notes and overrides', () => {
+    const detail = { ...fx.begehungDetail, seilschaft: fx.begehungDetail.seilschaft.toReversed().map((row) => ({ ...row, VERSUCH: 'T', NOTIZ: 'Do not copy' })) }
+    const team = repeatTeam(detail)
+    expect(team.map((row) => [row.person, row.role, row.style, row.attempt])).toEqual([['5', '2', '', true], ['83', '1', '1', true]])
+    expect(team.every((row) => row.note === '' && row.grade === '' && !row.override)).toBe(true)
+    expect(detail.seilschaft[0]!.NOTIZ).toBe('Do not copy')
+  })
   it('validates exact calendar dates including years below 100', () => {
     for (const value of ['0001-01-01', '0099-12-31', '2000-02-29', '2024-02-29', '9999-12-31']) expect(isExactDate(value)).toBe(true)
     for (const value of [null, '', '2025', '2025-02-29', '1900-02-29', '2025-04-31', '0000-01-01']) expect(isExactDate(value)).toBe(false)

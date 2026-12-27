@@ -5,6 +5,7 @@ import { queries, useCreateBegehung, useUpdateBegehung } from '../api/queries.ts
 import type { BegehungDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { useAscentSession } from '../components/AscentSession.tsx'
 import styles from '../components/EditControls.module.css'
 import { ascentPayload, initialTeam, isExactDate, localDate, newPartner, suggestedGrade, type DraftPartner } from '../domain/ascent-edit.ts'
 import { personName } from '../domain/format.ts'
@@ -15,6 +16,7 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
   initial?: BegehungDetail; routeId?: number; date?: string; ownerId?: number | null; onCancel: () => void; onSaved: (record: BegehungDetail) => void
 }) {
   const { t } = useI18n()
+  const session = useAscentSession()
   const qc = useQueryClient()
   const create = useCreateBegehung()
   const update = useUpdateBegehung()
@@ -44,6 +46,7 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
       const payload = ascentPayload(values.route, values.date, values.note, values.gez, values.team, baseline, initial !== undefined)
       const result = initial ? await update.mutateAsync({ id: initial.ID, payload }) : await create.mutateAsync(payload)
       qc.setQueryData(['begehungen', 'detail', result.ID], result)
+      session.remember(result)
       guard.acceptChanges()
       onSaved(result)
     } catch (failure) { setError(failure) }
@@ -62,6 +65,11 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
         <Button type="button" className={styles.button} isDisabled={page * 50 >= routes.data.total} onPress={() => setPage(page + 1)}>{t('pager.next')}</Button>
       </div> : null}
       <label className={styles.field}>{t('col.datum')}<input type="date" required readOnly={readOnlyDate} value={values.date} onChange={(e) => setValues((old) => ({ ...old, date: e.target.value }))} /></label>
+      <div className={styles.actions}>
+        <Button type="button" className={styles.button} isDisabled={readOnlyDate} onPress={() => setValues((old) => ({ ...old, date: localDate() }))}>{t('edit.today')}</Button>
+        <Button type="button" className={styles.button} isDisabled={readOnlyDate || session.last === null} onPress={() => { if (session.last) setValues((old) => ({ ...old, date: session.last!.date })) }}>{t('edit.lastDate')}</Button>
+        <Button type="button" className={styles.button} isDisabled={session.last === null} onPress={() => { if (session.last) setValues((old) => ({ ...old, team: session.last!.team.map((row) => ({ ...row })) })) }}>{t('edit.repeatTeam')}</Button>
+      </div>
       {readOnlyDate ? <p>{initial.DU_TEXT || t('edit.uncertainReadOnly')}</p> : null}
       <label className={styles.field}>{t('begehung.routeNumber')}<input type="number" min={0} max={99} value={values.gez} onChange={(e) => setValues((old) => ({ ...old, gez: e.target.value }))} /></label>
       <label className={styles.field}>{t('detail.note')}<textarea value={values.note} onChange={(e) => setValues((old) => ({ ...old, note: e.target.value }))} /></label>

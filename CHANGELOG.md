@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Ascent forms offer Today, Last used date, and Repeat last rope team. Successful choices are shared across route/day entry points until reload; repeated teams omit notes and manual grades (#23).
 - Ascents can now be logged from route or climbing-day detail and edited or safely deleted through their existing detail links. Both entry points share date, route, numbering, note, and rope-team validation; writes refresh related views and preserve draft protection (#23).
 - Geographic detail panes now require recoverable two-step deletion confirmation and select a surviving parent afterward. Unsaved edit/create drafts are protected during pane closing, replacement, navigation, browser Back/Forward, and unload; pending writes cannot be discarded, and read-query refetch failures no longer unmount drafts (#23).
 - Route detail editing now exposes scalar metadata, both guidebooks, and all seven attribute collections with raw-ID selection and explicit clearing. Parent summit choices are paginated and unfiltered by route content; unresolved values and untouched collections remain preserved (#23).

@@ -26,6 +26,10 @@ export function initialTeam(detail: BegehungDetail | undefined, owner?: number |
     grade: row.GRDXBEG == null ? '' : String(row.GRDXBEG), override: true })) : owner == null ? [] : [newPartner('owner', owner)]
 }
 
+export function repeatTeam(detail: BegehungDetail): DraftPartner[] {
+  return initialTeam(detail).map((row, index) => ({ ...row, key: `repeat-${index}`, note: '', grade: '', override: false }))
+}
+
 export function suggestedGrade(route: WegDetail | undefined, evaluation: number | null | undefined): number | null {
   const grade = evaluation === 2 ? route?.GRDXOU : evaluation === 3 ? route?.GRDXRP : route?.GRDX
   if (grade != null && grade > 0) return grade
