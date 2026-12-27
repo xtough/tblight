@@ -27,4 +27,3 @@ export function OrderedDraftList<T>({ items, itemKey, textValue, label, disabled
     {items.map((item) => <TreeItem key={itemKey(item)} id={itemKey(item)} textValue={textValue(item)}><TreeItemContent><DragHandle name={textValue(item)} disabled={disabled} />{children(item)}</TreeItemContent></TreeItem>)}
   </Tree></>
 }
-
