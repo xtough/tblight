@@ -20,6 +20,7 @@
 ## Key Decisions
 
 - **`TB6.sqlite` is the only contract** between migration and app; `app.py` never imports migration code.
+- **Dependabot maintenance**: `.github/dependabot.yml` checks root Python requirements, `/frontend` npm manifests/lockfile, and GitHub Actions weekly on Mondays. Minor/patch version updates are grouped per ecosystem to reduce PR noise; major updates remain individual for review. Security updates use separate groups and are not tied to the weekly version-update schedule. GitHub alerts and automated security updates are enabled; no auto-merge is configured.
 - **React over Svelte** (Dec 2026): React's core API has been stable since hooks, governance sits with the React Foundation, the ecosystem is ~25x larger, and AI coding agents generate it most reliably. Svelte was rejected mainly for API churn (Svelte 5.62 deprecations point to a breaking Svelte 6; SvelteKit 3.0 had 20+ breaking changes).
 - **Plain SPA served by FastAPI** — no SSR, no meta-framework, no Node.js at runtime. `py app.py` serves API and UI on one origin; `py app.py --api-only` for frontend development with `npm run dev` (Vite proxies `/api`).
 - **Thin framework layer**: formatting, pagination and search-param parsing live in framework-free TypeScript (`frontend/src/domain/`), unit-tested without React.
