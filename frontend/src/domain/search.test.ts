@@ -5,11 +5,13 @@ import {
   optInt,
   optNodeKey,
   optPage,
+  optPersonenSort,
   optText,
   optWegeView,
   parseBegehungenSearch,
   parseGebieteSearch,
   parseNodeKey,
+  parsePersonenSearch,
   parseWegeSearch,
 } from './search.ts'
 
@@ -115,5 +117,22 @@ describe('view search parsers', () => {
       beg: 5,
     })
     expect(parseBegehungenSearch({ all: '0', view: 'tree' })).toEqual({})
+  })
+  it('parses personen search with q, partners, sort, person and beg', () => {
+    expect(optPersonenSort('count')).toBe('count')
+    expect(optPersonenSort('recent')).toBe('recent')
+    expect(optPersonenSort('name')).toBeUndefined()
+    expect(optPersonenSort('bad')).toBeUndefined()
+
+    expect(
+      parsePersonenSearch({ q: ' Riki ', partners: '1', sort: 'recent', person: '5', beg: 501 }),
+    ).toEqual({
+      q: 'Riki',
+      partners: 1,
+      sort: 'recent',
+      person: 5,
+      beg: 501,
+    })
+    expect(parsePersonenSearch({ partners: '0', sort: 'name', person: 0, beg: -1 })).toEqual({})
   })
 })

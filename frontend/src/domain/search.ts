@@ -106,6 +106,21 @@ export interface BegehungenSearch {
   beg?: number
 }
 
+export type PersonenSort = 'name' | 'count' | 'recent'
+
+/** Sort mode for /personen; 'name' is the default and is omitted from the URL. */
+export function optPersonenSort(value: unknown): 'count' | 'recent' | undefined {
+  return value === 'count' || value === 'recent' ? value : undefined
+}
+
+export interface PersonenSearch {
+  q?: string
+  partners?: 1
+  sort?: 'count' | 'recent'
+  person?: number
+  beg?: number
+}
+
 type Raw = Record<string, unknown>
 
 export const parseGebieteSearch = (s: Raw): GebieteSearch =>
@@ -141,5 +156,13 @@ export const parseBegehungenSearch = (s: Raw): BegehungenSearch => ({
   all: optFlag(s.all),
   view: optWegeView(s.view),
   page: optPage(s.page),
+  beg: optInt(s.beg),
+})
+
+export const parsePersonenSearch = (s: Raw): PersonenSearch => ({
+  q: optText(s.q),
+  partners: optFlag(s.partners),
+  sort: optPersonenSort(s.sort),
+  person: optInt(s.person),
   beg: optInt(s.beg),
 })

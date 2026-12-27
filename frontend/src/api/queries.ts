@@ -4,6 +4,7 @@ import type {
   BegehungenParams,
   BegehungenTreeParams,
   GipfelParams,
+  PersonInput,
   TagesnotizCreateInput,
   TagesnotizUpdateInput,
   TemporalFilterParams,
@@ -34,6 +35,11 @@ export const queries = {
     queryOptions({ queryKey: ['grades'], queryFn: ({ signal }) => api.fetchGrades(signal), ...STATIC_LOOKUP }),
   personen: () =>
     queryOptions({ queryKey: ['personen'], queryFn: ({ signal }) => api.fetchPersonen(signal), ...STATIC_LOOKUP }),
+  personDetail: (id: number) =>
+    queryOptions({
+      queryKey: ['personen', 'detail', id],
+      queryFn: ({ signal }) => api.fetchPersonDetail(id, signal),
+    }),
   gipfel: (params: GipfelParams) =>
     queryOptions({ queryKey: ['gipfel', params], queryFn: ({ signal }) => api.fetchGipfel(params, signal) }),
   gipfelDetail: (id: number) =>
@@ -97,6 +103,7 @@ export const useGebietDetail = (id: number) => useQuery(queries.gebietDetail(id)
 export const useGruppeDetail = (id: number) => useQuery(queries.gruppeDetail(id))
 export const useGrades = () => useQuery(queries.grades())
 export const usePersonen = () => useQuery(queries.personen())
+export const usePersonDetail = (id: number) => useQuery(queries.personDetail(id))
 export const useGipfel = (params: GipfelParams) => useQuery(queries.gipfel(params))
 export const useGipfelDetail = (id: number) => useQuery(queries.gipfelDetail(id))
 export const useWege = (params: WegeParams) => useQuery(queries.wege(params))
@@ -142,5 +149,36 @@ export function useDeleteTagesnotiz() {
       void qc.invalidateQueries({ queryKey: ['begehungen', 'zeit'] })
       void qc.invalidateQueries({ queryKey: ['begehungen', 'tree'] })
     },
+  })
+}
+
+function invalidatePersonRelated(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ['personen'] })
+  void qc.invalidateQueries({ queryKey: ['owner'] })
+  void qc.invalidateQueries({ queryKey: ['begehungen'] })
+  void qc.invalidateQueries({ queryKey: ['stats'] })
+}
+
+export function useCreatePerson() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: PersonInput) => api.createPerson(payload),
+    onSuccess: () => invalidatePersonRelated(qc),
+  })
+}
+
+export function useUpdatePerson() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: PersonInput }) => api.updatePerson(id, payload),
+    onSuccess: () => invalidatePersonRelated(qc),
+  })
+}
+
+export function useDeletePerson() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, force = false }: { id: number; force?: boolean }) => api.deletePerson(id, force),
+    onSuccess: () => invalidatePersonRelated(qc),
   })
 }

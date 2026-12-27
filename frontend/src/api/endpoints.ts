@@ -5,6 +5,7 @@ import type {
   BegehungenParams,
   BegehungenTreeParams,
   GipfelParams,
+  PersonInput,
   TagesnotizCreateInput,
   TagesnotizUpdateInput,
   TemporalFilterParams,
@@ -49,6 +50,34 @@ export const fetchGrades = async (signal?: Signal) =>
 
 export const fetchPersonen = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/personen', { signal }))
+
+export const fetchPersonDetail = async (id: number, signal?: Signal) =>
+  unwrap(
+    await apiClient.GET('/api/personen/{person_id}', {
+      params: { path: { person_id: id } },
+      signal,
+    }),
+  )
+
+export const createPerson = async (payload: PersonInput, signal?: Signal) =>
+  unwrap(await apiClient.POST('/api/personen', { body: payload, signal }))
+
+export const updatePerson = async (id: number, payload: PersonInput, signal?: Signal) =>
+  unwrap(
+    await apiClient.PUT('/api/personen/{person_id}', {
+      params: { path: { person_id: id } },
+      body: payload,
+      signal,
+    }),
+  )
+
+export const deletePerson = async (id: number, force = false, signal?: Signal) =>
+  unwrap(
+    await apiClient.DELETE('/api/personen/{person_id}', {
+      params: { path: { person_id: id }, query: force ? { force: true } : undefined },
+      signal,
+    }),
+  )
 
 export const fetchOwner = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/owner', { signal }))

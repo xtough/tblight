@@ -31,6 +31,11 @@ export type GruppeDetail = Schemas['GruppeDetail']
 
 export type Grade = Schemas['Grade']
 export type Person = Schemas['Person']
+export type PersonTopArea = Schemas['PersonTopArea']
+export type PersonSummary = Schemas['PersonSummary']
+export type PersonBegehung = Schemas['PersonBegehung']
+export type PersonDetail = Schemas['PersonDetail']
+export type PersonInput = Schemas['PersonPayload']
 export type OwnerPerson = Schemas['OwnerPerson']
 export type Owner = Schemas['OwnerResponse']
 
