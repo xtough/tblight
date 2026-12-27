@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../i18n/LocaleProvider.tsx'
 import { HierarchyBreadcrumb } from '../components/HierarchyBreadcrumb.tsx'
 import { buildBreadcrumbSegments, type BreadcrumbSegment } from '../domain/hierarchy.ts'
 import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
@@ -17,17 +18,56 @@ function renderPane(
   selected: ParsedNodeKey,
   onSelect = vi.fn<(level: HierarchyLevel, id: number) => void>(),
   onClose = vi.fn<() => void>(),
+  lang: 'de' | 'en' = 'de',
 ) {
   const client = testQueryClient()
   render(
     <QueryClientProvider client={client}>
+      <LocaleProvider initialLang={lang}>
       <HierarchyDetailPane selected={selected} mode="inline" onSelect={onSelect} onClose={onClose} />
+      </LocaleProvider>
     </QueryClientProvider>,
   )
   return { onSelect, onClose }
 }
 
 describe('HierarchyDetailPane', () => {
+  it.each(['de', 'en'] as const)('shows upper hierarchy ratings and flags in %s without translating hints', async (lang) => {
+    mockApi({ '/gipfelgruppen/40': { ...fx.gruppeDetail, QGR: 2, KINDFGR: 0, KINDFGR_HINT: 'Kinder möglich', B: 'T' } })
+    const { onSelect } = renderPane({ level: 'gruppe', id: 40 }, undefined, undefined, lang)
+    const aside = await screen.findByRole('complementary', { name: 'Gruppe am Falkenstein' })
+    expect(aside).toHaveTextContent('★★')
+    expect(screen.getByTitle('Kinder möglich')).toHaveTextContent('~')
+    expect(aside).toHaveTextContent(lang === 'de' ? 'Kinderfreundlichkeit' : 'Child-friendliness')
+    expect(aside).toHaveTextContent(lang === 'de' ? 'bedeutend' : 'notable')
+    await userEvent.setup().click(await screen.findByText('Falkenstein'))
+    expect(onSelect).toHaveBeenCalledWith('gipfel', 89)
+  })
+
+  it.each(['de', 'en'] as const)('shows area quality zero and its notable flag in %s', async (lang) => {
+    mockApi({ '/gebiete/12': { ...fx.gebietDetail, Q: 0, B: 'T' } })
+    renderPane({ level: 'gebiet', id: 12 }, undefined, undefined, lang)
+    const aside = await screen.findByRole('complementary', { name: 'Schrammsteine' })
+    expect(aside).toHaveTextContent('~')
+    expect(aside).toHaveTextContent(lang === 'de' ? 'Qualität' : 'Quality')
+    expect(aside).toHaveTextContent(lang === 'de' ? 'bedeutend' : 'notable')
+  })
+
+  it.each(['de', 'en'] as const)('shows a notable region in %s', async (lang) => {
+    mockApi({ '/regionen/1': { ...fx.regionDetail, B: 'T' } })
+    renderPane({ level: 'region', id: 1 }, undefined, undefined, lang)
+    const aside = await screen.findByRole('complementary', { name: 'Sächsische Schweiz' })
+    expect(aside).toHaveTextContent(lang === 'de' ? 'bedeutend' : 'notable')
+  })
+
+  it('hides absent group metadata and inactive flags', async () => {
+    mockApi({ '/gipfelgruppen/40': fx.gruppeDetail })
+    renderPane({ level: 'gruppe', id: 40 })
+    const aside = await screen.findByRole('complementary', { name: 'Gruppe am Falkenstein' })
+    expect(aside).not.toHaveTextContent('Kinderfreundlichkeit')
+    expect(aside).not.toHaveTextContent('Qualität')
+    expect(aside).not.toHaveTextContent('bedeutend')
+  })
   it('renders Land detail and navigates to clicked child Region', async () => {
     const user = userEvent.setup()
     mockApi({ '/laender/34': fx.landDetail })

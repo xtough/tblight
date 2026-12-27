@@ -13,11 +13,11 @@ import type {
   RegionGebietItem,
   WegeTreeGruppeItem,
 } from '../api/types.ts'
-import { Tag } from '../components/Badges.tsx'
+import { Rating, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
-import { formatCount } from '../domain/format.ts'
+import { formatCount, qualityLabel } from '../domain/format.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
@@ -132,6 +132,7 @@ function RegionDetailPane({
                     [t('col.begehungen'), fmt(region.N_BEGEHUNGEN)],
                   ]}
                 />
+                {region.B === 'T' ? <Tag>{t('weg.flagNotable')}</Tag> : null}
               </DetailSection>
 
               {region.NOTIZ ? (
@@ -236,6 +237,7 @@ function GebietDetailPane({
                 <KeyValue
                   items={[
                     ...(gebiet.NAME2 ? [[t('detail.altName'), gebiet.NAME2] as [string, ReactNode]] : []),
+                    ...(gebiet.Q != null ? [[t('col.quality'), <Rating key="quality" value={gebiet.Q} hint={qualityLabel(gebiet.Q, t)} />] as [string, ReactNode]] : []),
                     ...(gebiet.GESTEIN ? [[t('detail.rockType'), gebiet.GESTEIN] as [string, ReactNode]] : []),
                     ...(gebiet.SKALA || gebiet.SKALA_AKZ
                       ? [[t('detail.scale'), gebiet.SKALA || gebiet.SKALA_AKZ] as [string, ReactNode]]
@@ -245,6 +247,7 @@ function GebietDetailPane({
                     [t('col.begehungen'), fmt(gebiet.N_BEGEHUNGEN)],
                   ]}
                 />
+                {gebiet.B === 'T' ? <Tag>{t('weg.flagNotable')}</Tag> : null}
               </DetailSection>
 
               {gebiet.NOTIZ ? (
@@ -322,11 +325,14 @@ function GruppeDetailPane({
               <DetailSection title={t('detail.overview')}>
                 <KeyValue
                   items={[
+                    ...(gruppe.QGR != null ? [[t('col.quality'), <Rating key="quality" value={gruppe.QGR} hint={qualityLabel(gruppe.QGR, t)} />] as [string, ReactNode]] : []),
+                    ...(gruppe.KINDFGR != null ? [[t('detail.childFriendly'), <Rating key="children" value={gruppe.KINDFGR} hint={gruppe.KINDFGR_HINT} />] as [string, ReactNode]] : []),
                     [t('col.gipfelCount'), fmt(gruppe.N_GIPFEL)],
                     [t('col.routen'), fmt(gruppe.N_WEGE)],
                     [t('col.begehungen'), fmt(gruppe.N_BEGEHUNGEN)],
                   ]}
                 />
+                {gruppe.B === 'T' ? <Tag>{t('weg.flagNotable')}</Tag> : null}
               </DetailSection>
 
               {gruppe.NOTIZ ? (
