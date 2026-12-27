@@ -130,7 +130,7 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23: upper hierarchy deletion, append-last/reordering integration, and inline hierarchy/ascent UI forms are not yet delivered.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23: upper hierarchy deletion and inline hierarchy/ascent UI forms are not yet delivered.
 
 ### Summit and Route Write APIs
 
@@ -156,13 +156,34 @@ Omitting a collection preserves its rows; `[]` clears it; explicit `null`, dupli
 
 ### Ascent Write API
 
-`POST /api/begehungen` / `PUT /api/begehungen/<id>` require `WEG_ID` and a valid exact `YYYY-MM-DD` `DATUM`. Optional fields include `NOTIZ`, historical route ascent number `GEZ` (`null`/`0` unset, `1..99` numbered), and `POSNR`. Position assignment/reorder integration is still pending. Stored uncertain-date fields (`DU`/`DU_TEXT`), TB5 metadata, and source GUIDs are read-only and preserved by ordinary updates. Historical records without a valid exact date cannot be saved through this strict-date API; no fuzzy-date editor or conversion is provided.
+`POST /api/begehungen` / `PUT /api/begehungen/<id>` require `WEG_ID` and a valid exact `YYYY-MM-DD` `DATUM`. Optional fields include `NOTIZ`, historical route ascent number `GEZ` (`null`/`0` unset, `1..99` numbered), and `POSNR` (unchanged positions only on ordinary updates; use reorder to move). Stored uncertain-date fields (`DU`/`DU_TEXT`), TB5 metadata, and source GUIDs are read-only and preserved by ordinary updates. Historical records without a valid exact date cannot be saved through this strict-date API; no fuzzy-date editor or conversion is provided.
 
 `seilschaft` is an ordered participant list: each member requires `PERSON_ID` and role ID `ART`, and can include style ID `STIL`, attempt flag `VERSUCH` (`T`/`F`), participant `NOTIZ`, `POSNR`, and `GRDXBEG`. Omitting the list on update preserves existing members; supplying a list replaces them atomically; `[]` clears participants without deleting the ascent.
 
 The backend derives member `V` from `BEGART.V`, even if a conflicting flag is sent. An omitted `GRDXBEG` derives from the route and style: no style/`af` uses base `GRDX`, `af (o.U.)` uses `GRDXOU`, and `RP`/`flash`/`o.s.` uses `GRDXRP`, with base fallback when the style-specific grade is unset. Without a usable Saxon grade the result is null, not a conversion of `GRDO`. An explicit valid grade overrides derivation; explicit null remains null. Attempts stay attempts. Invalid references or a later participant failure roll back the whole ascent/team write.
 
 This implements write-time derivation for #23, not #5's deferred statistics enhancements, #3's ranked partner picker, or #31's multi-pitch editor. Dual-entry-point ascent UI forms and quick-logging helpers remain pending.
+
+### Stored Ordering and Reorder API
+
+Geographic siblings use existing `POSNR` ascending, nulls last, then ID. Countries and summit groups have no position column and remain alphabetical; area children keep groups first, then ungrouped summits. Flat routes retain hierarchy grouping instead of comparing positions from unrelated parents. Ascent lists are newest-date-first with ascending day order; participants use ascent-scoped order. Supported databases without optional position columns retain their legacy read order.
+
+New positioned records and parent/group/date moves append last among **all** destination siblings, including records hidden by filters or pagination. Null-position siblings are normalized without changing their relative order. Creation ignores client-supplied numeric positions; explicit team replacement uses the submitted list order. Ordinary edits preserve position.
+
+`POST /api/<resource>/reorder` accepts `id`, `anchor_id`, and `placement` (`before`/`after`), plus the following scope:
+
+| Resource | Scope |
+|---|---|
+| `regionen` | `parent_id`: country ID, or `null` for countryless regions |
+| `gebiete` | `parent_id`: region ID |
+| `gipfel` | `parent_id`: area ID; `gruppe_id`: group ID or `null` for ungrouped summits |
+| `wege` | `parent_id`: summit ID |
+| `begehungen` | `datum`: exact ISO date, across all routes and owners |
+| `seilschaft` | `parent_id`: ascent ID |
+
+For example, move route 12 before route 10 in summit 3: `POST /api/wege/reorder` with `{"id":12,"anchor_id":10,"placement":"before","parent_id":3}`. Both records must belong to that scope. The response contains `entity`, committed `ordered_ids`, and scope fields. The server updates the complete scope atomically, preserving hidden siblings, metadata, and IDs. Missing targets return 404, self/cross-scope/invalid-date requests 422, and unavailable write schema 503. Reordering is not re-parenting. Failed updates roll back; refreshed live ascent/lead counters and summit discovery ordinals follow the new day order without changing totals or historical numbering.
+
+Drag-and-drop UI wiring remains pending; the APIs and default stored read ordering are implemented.
 
 ### Migration Promotion
 
