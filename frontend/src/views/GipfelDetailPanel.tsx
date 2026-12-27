@@ -1,6 +1,6 @@
 import { useGipfelDetail } from '../api/queries.ts'
 import type { GipfelWeg } from '../api/types.ts'
-import { Grade } from '../components/Badges.tsx'
+import { RouteGrade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { DetailPanel, DetailSection, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
@@ -50,7 +50,12 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Pr
                   onRowClick={(w) => onOpenWeg(w.ID)}
                   columns={[
                     { header: t('col.weg'), cell: (w) => w.WEG },
-                    { header: t('col.grad'), cell: (w) => <Grade grdx={w.GRDX} text={w.GRAD_TEXT} /> },
+                    {
+                      header: t('col.grad'),
+                      cell: (w) => (
+                        <RouteGrade grdx={w.GRDX} text={w.GRAD_TEXT} grdspText={w.GRDSP_TEXT} grdo={w.GRDO} />
+                      ),
+                    },
                     {
                       header: t('col.quality'),
                       cell: (w) => (

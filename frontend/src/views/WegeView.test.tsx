@@ -446,4 +446,55 @@ describe('Wege view', () => {
     const foreign = within(table).getByText('1906-04-01').closest('tr')!
     expect(within(foreign).getByText('other')).toHaveClass('tag')
   })
+
+  it('omits empty guidebook/closure/variant/note sections and renders inline GRDSP & GRDO in list and tree', async () => {
+    api({
+      '/wege': fx.page([
+        { ...fx.wegList[0]!, GRDSP: 2, GRDSP_TEXT: '2', GRDO: '4-' },
+        { ...fx.wegList[1]!, GRDX: 0, GRAD_TEXT: null, GRDSP: 3, GRDSP_TEXT: '3', GRDO: null },
+      ]),
+      '/wege/tree': (url: URL) => {
+        if (url.searchParams.get('level') === 'wege') {
+          return {
+            level: 'wege',
+            items: [
+              {
+                ID: 7,
+                WEG: 'Alter Weg',
+                NAME2: null,
+                GRDX: 5,
+                GRAD_TEXT: 'IV',
+                GRDXOU: null,
+                GRAD_OU_TEXT: null,
+                GRDXRP: null,
+                GRAD_RP_TEXT: null,
+                GRDSP: 2,
+                GRDSP_TEXT: '2',
+                GRDO: '4-',
+                STATUS: 0,
+                STATUS_TEXT: null,
+                QW: 2,
+                N_BEGEHUNGEN: 3,
+                CHARAKTER: null,
+                SICHERUNG: null,
+              },
+            ],
+          }
+        }
+        return fx.wegTree(url)
+      },
+    })
+    const { history } = renderApp('/wege?view=list&sel=weg%3A7')
+
+    const table = await screen.findByRole('table', { name: 'Wege' })
+    expect(table).toHaveTextContent('2 / IV [4-]')
+    expect(within(table).getByText('Westkante').closest('tr')!).toHaveTextContent('3')
+
+    const pane = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    expect(pane).not.toHaveTextContent('Kletterführer')
+    expect(pane).not.toHaveTextContent('Varianten')
+    expect(pane).not.toHaveTextContent('Notiz')
+    expect(within(pane).queryByRole('status')).toBeNull()
+    expect(currentUrl(history)).toBe('/wege?view=list&sel=weg%3A7')
+  })
 })

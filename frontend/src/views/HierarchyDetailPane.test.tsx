@@ -86,6 +86,92 @@ describe('HierarchyDetailPane', () => {
     await user.click(await screen.findByText('Alter Weg'))
     expect(onSelect).toHaveBeenCalledWith('weg', 7)
   })
+
+  it('renders Gipfel routes with inline jump and original grades', async () => {
+    mockApi({
+      '/gipfel/88': {
+        ...fx.gipfelDetail,
+        wege: [
+          { ...fx.gipfelDetail.wege[0]!, GRDSP: 2, GRDSP_TEXT: '2', GRDO: '4-' },
+          { ...fx.gipfelDetail.wege[1]!, GRDX: 0, GRAD_TEXT: null, GRDSP: 3, GRDSP_TEXT: '3', GRDO: null },
+        ],
+      },
+    })
+    renderPane({ level: 'gipfel', id: 88 })
+
+    const aside = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    expect(aside).toHaveTextContent('2 / IV [4-]')
+    expect(aside).toHaveTextContent('3')
+  })
+
+  it('renders full TB6 WegDetail metadata and navigates on parent/variant clicks', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      '/wege/7': {
+        ...fx.wegDetail,
+        NAME2: 'Klassiker am Turm',
+        GRDSP: 2,
+        GRDSP_TEXT: '2',
+        SI: 0,
+        SI_AKZ: '±',
+        SI_TEXT: 'durchschnittlich gesichert',
+        AUSRICHTUNG: 4,
+        AUSRICHTUNG_HR: 'SW',
+        AUSRICHTUNG_TEXT: 'Südwesten',
+        STATUS: 3,
+        STATUS_TEXT: 'Sperrung',
+        NR: 14,
+        EB_TEXT: '1905 O. Schuster',
+        B: 'T',
+        X: 'T',
+        PRIVAT: 'F',
+        A_HEINI: 'T',
+        W_HEINI: 2,
+        W_HEINI_TEXT: '**',
+        GRAD_HEINI_TEXT: 'V',
+        GRAD_RP_HEINI_TEXT: 'VI',
+        A_KKF: 'F',
+        W_KKF: 14,
+        W_KKF_TEXT: '° *',
+        W_KKF_KLASSIKER: true,
+        GRAD_KKF_TEXT: 'V',
+        NOTIZ: 'Persönliche Routennotiz',
+        lage: [{ LAGE: 'sonnig' }],
+        eignung: [{ EIGNUNG: 'Kinder' }],
+        info: [{ INFO: 'sandig' }],
+        parent_weg: { ID: 100, WEG: 'Hauptweg', GRDX: 5, GRAD_TEXT: 'IV', GRDSP: null, GRDSP_TEXT: null, GRDO: null },
+        varianten: [
+          { ID: 101, WEG: 'Direkte Ausstiegsvariante', GRDX: 9, GRAD_TEXT: 'VIIb', GRDSP: 1, GRDSP_TEXT: '1', GRDO: null },
+        ],
+      },
+    })
+
+    const { onSelect } = renderPane({ level: 'weg', id: 7 })
+    const aside = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    expect(aside).toHaveTextContent('Klassiker am Turm')
+    expect(screen.getByRole('status')).toHaveTextContent('Sperrung')
+    expect(aside).toHaveTextContent('bedeutend')
+    expect(aside).toHaveTextContent('markiert')
+    expect(aside).not.toHaveTextContent('privat')
+    expect(aside).toHaveTextContent('Sprung')
+    expect(aside).toHaveTextContent('± durchschnittlich gesichert')
+    expect(aside).toHaveTextContent('1905 O. Schuster')
+    expect(aside).toHaveTextContent('14')
+    expect(aside).toHaveTextContent('Kletterführer')
+    expect(aside).toHaveTextContent('! · ** · V RP VI')
+    expect(aside).toHaveTextContent('° * (Klassiker) · V')
+    expect(aside).toHaveTextContent('SW (Südwesten)')
+    expect(aside).toHaveTextContent('sonnig')
+    expect(aside).toHaveTextContent('Kinder')
+    expect(aside).toHaveTextContent('sandig')
+    expect(aside).toHaveTextContent('Persönliche Routennotiz')
+
+    await user.click(screen.getByRole('button', { name: /Hauptweg/ }))
+    expect(onSelect).toHaveBeenCalledWith('weg', 100)
+
+    await user.click(screen.getByRole('button', { name: /Direkte Ausstiegsvariante/ }))
+    expect(onSelect).toHaveBeenCalledWith('weg', 101)
+  })
 })
 
 describe('HierarchyBreadcrumb', () => {

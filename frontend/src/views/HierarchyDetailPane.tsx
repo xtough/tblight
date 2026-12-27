@@ -378,7 +378,14 @@ export function HierarchyDetailPane({
         />
       )
     case 'weg':
-      return <WegDetailPanel id={selected.id} mode={mode} onClose={onClose} />
+      return (
+        <WegDetailPanel
+          id={selected.id}
+          mode={mode}
+          onClose={onClose}
+          onSelectWeg={(wegId) => onSelect('weg', wegId)}
+        />
+      )
   }
 }
 

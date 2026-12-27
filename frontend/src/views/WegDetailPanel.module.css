@@ -1,0 +1,73 @@
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.closureBadge {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.14rem 0.5rem;
+  border-radius: 3px;
+  background: rgba(233, 69, 96, 0.16);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+.flagBadge {
+  display: inline-block;
+  font-size: 0.74rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 3px;
+  background: var(--surface2);
+  border: 1px solid var(--accent2);
+  color: var(--accent2);
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+}
+
+.tagRow:first-child {
+  margin-top: 0;
+}
+
+.variantList {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.variantBtn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  padding: 0.3rem 0.55rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.variantBtn:hover {
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+
+.noteText {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
