@@ -3177,7 +3177,16 @@ def _fetch_begehung_detail(con, beg_id: int):
 
 
 def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry]) -> None:
+    route = one(con, '''SELECT w.GRDX, w.GRDXOU, w.GRDXRP FROM WEGE w
+                       JOIN BEGEHUNGEN b ON b.WEG_ID = w.ID WHERE b.ID = ?''', (beg_id,))
     for idx, entry in enumerate(entries, start=1):
+        _check_reference(con, "PERSONEN", entry.PERSON_ID, "PERSON_ID")
+        _check_reference(con, "BEGART", entry.ART, "ART")
+        _check_reference(con, "BEGSTIL", entry.STIL, "STIL")
+        role = one(con, "SELECT V FROM BEGART WHERE ID = ?", (entry.ART,))
+        style = one(con, "SELECT BEWERTUNG FROM BEGSTIL WHERE ID = ?", (entry.STIL,)) if entry.STIL is not None else None
+        grade = entry.GRDXBEG if "GRDXBEG" in entry.model_fields_set else _derive_ascent_grade(route, style)
+        _check_grades_exist(con, {"GRDXBEG": grade})
         con.execute(
             """
             INSERT INTO SEILSCHAFT (
@@ -3190,12 +3199,21 @@ def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry])
                 entry.ART,
                 entry.STIL,
                 entry.VERSUCH,
-                entry.V,
+                "T" if role["V"] == "T" else "F",
                 entry.POSNR if entry.POSNR is not None else idx,
                 entry.NOTIZ,
-                entry.GRDXBEG,
+                grade,
             ),
         )
+
+
+def _derive_ascent_grade(route: dict, style: Optional[dict]) -> Optional[int]:
+    field = {2: "GRDXOU", 3: "GRDXRP"}.get((style or {}).get("BEWERTUNG"), "GRDX")
+    candidate = route.get(field)
+    if candidate is not None and candidate > 0:
+        return candidate
+    base = route.get("GRDX")
+    return base if base is not None and base > 0 else None
 
 
 @app.get("/api/begehungen/{beg_id}", response_model=BegehungDetail)

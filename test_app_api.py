@@ -3282,3 +3282,49 @@ def test_ascent_minimal_schema_preserves_omitted_team(client):
     response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01'})
     assert response.status_code == 200 and len(response.json()['seilschaft']) == 1
     assert client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'GEZ': 1}).status_code == 503
+
+
+@pytest.mark.parametrize('style,expected', [(None, 7), (1, 7), (2, 8), (3, 9), (11, 9), (13, 9)])
+def test_ascent_grade_derives_from_style_and_role(client, style, expected):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            INSERT OR IGNORE INTO GRADE (GRDX, GRDR) VALUES (9, 'VIIc');
+            INSERT OR REPLACE INTO BEGSTIL (ID, STIL, BEWERTUNG) VALUES
+                (1, 'af', 1), (2, 'af (o.U.)', 2), (3, 'RP', 3), (11, 'flash', 3), (13, 'o.s.', 3);
+            UPDATE WEGE SET GRDX = 7, GRDXOU = 8, GRDXRP = 9 WHERE ID = 1000;
+        ''')
+    response = client.post('/api/begehungen', json={'WEG_ID': 1000, 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 1, 'STIL': style, 'V': 'F', 'VERSUCH': 'T', 'NOTIZ': 'Keep'}]})
+    assert response.status_code == 201
+    member = response.json()['seilschaft'][0]
+    assert member['GRDXBEG'] == expected and member['V'] == 'T'
+    assert member['VERSUCH'] == 'T' and member['NOTIZ'] == 'Keep'
+
+
+@pytest.mark.parametrize('base,specific,expected', [(7, None, 7), (7, 0, 7), (None, None, None), (0, 0, None)])
+def test_ascent_grade_missing_specific_or_saxon_grade_fallback(client, base, specific, expected):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE BEGSTIL SET BEWERTUNG = 3 WHERE ID = 2')
+        con.execute('UPDATE WEGE SET GRDX = ?, GRDXRP = ?, GRDO = ? WHERE ID = 1000', (base, specific, '6a'))
+    response = client.post('/api/begehungen', json={'WEG_ID': 1000, 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 2, 'STIL': 2, 'V': 'T'}]})
+    assert response.status_code == 201
+    member = response.json()['seilschaft'][0]
+    assert member['GRDXBEG'] == expected and member['V'] == 'F'
+
+
+@pytest.mark.parametrize('grade', [8, None])
+def test_ascent_grade_explicit_override_or_null_is_preserved(client, grade):
+    response = client.post('/api/begehungen', json={'WEG_ID': 1000, 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 1, 'GRDXBEG': grade}]})
+    assert response.status_code == 201 and response.json()['seilschaft'][0]['GRDXBEG'] == grade
+
+
+def test_ascent_invalid_grade_override_rolls_back_creation(client):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute('SELECT COUNT(*) FROM BEGEHUNGEN').fetchone()[0]
+    response = client.post('/api/begehungen', json={'WEG_ID': 1000, 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 1, 'GRDXBEG': 99999}]})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM BEGEHUNGEN').fetchone()[0] == before
