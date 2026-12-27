@@ -67,7 +67,7 @@
 
 ## 9. Accessible drag-and-drop wiring
 
-- [ ] 9.1 Add framework-free event-key/scope/anchor conversion helpers; verify mixed node types, grouped/ungrouped scopes, filtered/paginated anchors, invalid self/cross-scope targets, and single-item reorder payloads in domain unit tests.
+- [x] 9.1 Add framework-free event-key/scope/anchor conversion helpers; verify mixed node types, grouped/ungrouped scopes, filtered/paginated anchors, invalid self/cross-scope targets, and single-item reorder payloads in domain unit tests.
 - [ ] 9.2 Wire React Aria Tree drag handles/drop indicators and same-scope onReorder into geographic branches; verify selected/expanded keys remain stable, countries/groups cannot reorder, and failed persistence retains committed order using keyboard interaction/view tests.
 - [ ] 9.3 Add a narrow React Aria ordered table/list wrapper for reorderable parent children and flat route siblings without altering unrelated DataTable users; verify valid anchor moves in paginated/filtered results, rejected cross-parent moves, and pointer handles not activating row navigation.
 - [ ] 9.4 Wire day ascent and draft/persisted participant drag-and-drop using the shared primitives; verify cross-day rejection, draft-only reorder until save, persisted participant ID preservation, and related live-detail cache refresh in frontend tests.

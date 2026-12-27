@@ -115,6 +115,8 @@ npm run test        # Vitest + Testing Library
 npm run build       # production build into frontend/dist/
 ```
 
+When running the frontend suite alongside other heavy work on Windows, use `npm run test -- --maxWorkers=2` to bound jsdom worker contention. This changes scheduling only, not assertions or timeouts; the full suite passed with bounded workers after an unbounded concurrent run hit timing failures.
+
 ### OpenAPI Contract & Code Generation
 
 `app.py` and `api_models.py` are the single source of truth for all `/api/` request parameters, request bodies, and response shapes:
