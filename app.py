@@ -639,6 +639,13 @@ class WegPayload(BaseModel):
     GRDXOU_KKF: Optional[int] = None
     GRDXRP_KKF: Optional[int] = None
     GRDSP_KKF: Optional[int] = None
+    anforderung: Optional[list[int]] = None
+    charakter: Optional[list[int]] = None
+    eignung: Optional[list[int]] = None
+    info: Optional[list[int]] = None
+    lage: Optional[list[int]] = None
+    neigung: Optional[list[int]] = None
+    sicherung: Optional[list[int]] = None
 
     @field_validator("WEG")
     @classmethod
@@ -2269,6 +2276,31 @@ def _route_attribute_refs(con, weg_id: int, mapping: tuple[str, str, str, str]):
     ''', (weg_id,))
 
 
+def _extract_route_attributes(con, data: dict) -> dict[str, list[int]]:
+    collections = {}
+    for name, (table, key, lookup, _) in ROUTE_ATTRIBUTES.items():
+        if name not in data:
+            continue
+        ids = data.pop(name)
+        if ids is None or len(set(ids)) != len(ids):
+            raise HTTPException(status_code=422, detail=f"{name} must be a list of unique lookup IDs")
+        _ensure_table_writable(con, table, ("WEG_ID", key, "POSNR"), (
+            ("WEG_ID", "WEGE", "ID"), (key, lookup, "ID"),
+        ))
+        for lookup_id in ids:
+            _check_reference(con, lookup, lookup_id, name)
+        collections[name] = ids
+    return collections
+
+
+def _replace_route_attributes(con, weg_id: int, collections: dict[str, list[int]]) -> None:
+    for name, ids in collections.items():
+        table, key, _, _ = ROUTE_ATTRIBUTES[name]
+        con.execute(f'DELETE FROM "{table}" WHERE WEG_ID = ?', (weg_id,))
+        con.executemany(f'INSERT INTO "{table}" (WEG_ID, "{key}", POSNR) VALUES (?, ?, ?)',
+                        [(weg_id, lookup_id, pos) for pos, lookup_id in enumerate(ids, 1)])
+
+
 def _fetch_weg_detail(con, weg_id: int):
     existing = _existing_tables(con)
     weg_cols = _table_columns(con, "WEGE")
@@ -2453,11 +2485,13 @@ def create_weg(payload: WegPayload):
     try:
         with write_db() as con:
             data = payload.model_dump(exclude_unset=True)
+            collections = _extract_route_attributes(con, data)
             for field in ("B", "X", "A_HEINI", "A_KKF"):
                 data.setdefault(field, "F")
             data.update(PRIVAT=data.get("PRIVAT") or "F", INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
             _validate_weg_data(con, data)
             new_id = _persist_record(con, "WEGE", data)
+            _replace_route_attributes(con, new_id, collections)
             return _fetch_weg_detail(con, new_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -2473,11 +2507,13 @@ def update_weg(weg_id: int, payload: WegPayload):
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
             data = payload.model_dump(exclude_unset=True)
+            collections = _extract_route_attributes(con, data)
             if data.get("PRIVAT", "F") is None:
                 data.pop("PRIVAT")
             data["LASTUPDATE"] = _now_tb_timestamp()
             _validate_weg_data(con, data)
             _persist_record(con, "WEGE", data, weg_id)
+            _replace_route_attributes(con, weg_id, collections)
             return _fetch_weg_detail(con, weg_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc

@@ -3151,3 +3151,63 @@ def test_route_scalar_invalid_update_rolls_back(client, field, value):
     assert response.status_code == 422
     with sqlite3.connect(backend.get_db_path()) as con:
         assert con.execute('SELECT * FROM WEGE WHERE ID = 1000').fetchone() == before
+
+
+def _canonical_summit(client):
+    region = _canonical_region(client)
+    area = client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    summit = client.post('/api/gipfel', json={'GIPFEL': 'Summit', 'GEBIET_ID': area['ID']})
+    assert summit.status_code == 201
+    return summit.json()
+
+
+def _attribute_ids():
+    with sqlite3.connect(backend.get_db_path()) as con:
+        return {name: [row[0] for row in con.execute(f'SELECT ID FROM "{lookup}" ORDER BY ID DESC LIMIT 2')]
+                for name, (_, _, lookup, _) in backend.ROUTE_ATTRIBUTES.items()}
+
+
+def test_route_attributes_replace_all_seven_and_preserve_omissions(canonical_client):
+    summit = _canonical_summit(canonical_client)
+    attributes = _attribute_ids()
+    response = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID'], **attributes})
+    assert response.status_code == 201
+    detail = response.json()
+    for name, ids in attributes.items():
+        assert [r['ID'] for r in detail[name]] == ids
+        assert [r['POSNR'] for r in detail[name]] == list(range(1, len(ids) + 1))
+    response = canonical_client.put(f"/api/wege/{detail['ID']}", json={
+        'WEG': 'Renamed', 'GIPFEL_ID': summit['ID'], 'charakter': [],
+    })
+    assert response.status_code == 200 and response.json()['charakter'] == []
+    for name in attributes:
+        if name != 'charakter':
+            assert response.json()[name] == detail[name]
+
+
+@pytest.mark.parametrize('collection', list(backend.ROUTE_ATTRIBUTES))
+def test_route_attributes_invalid_replacement_rolls_back(canonical_client, collection):
+    summit = _canonical_summit(canonical_client)
+    attributes = _attribute_ids()
+    route = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID'], **attributes}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = {table: con.execute(f'SELECT * FROM "{table}" ORDER BY ID').fetchall()
+                  for table in ['WEGE', *[m[0] for m in backend.ROUTE_ATTRIBUTES.values()]]}
+    for invalid in ([999999], [attributes[collection][0]] * 2, None):
+        response = canonical_client.put(f"/api/wege/{route['ID']}", json={
+            'WEG': 'Changed', 'GIPFEL_ID': summit['ID'], **attributes, collection: invalid,
+        })
+        assert response.status_code == 422
+        with sqlite3.connect(backend.get_db_path()) as con:
+            assert all(con.execute(f'SELECT * FROM "{table}" ORDER BY ID').fetchall() == rows for table, rows in before.items())
+
+
+def test_route_attributes_database_failure_rolls_back_every_change(canonical_client):
+    summit = _canonical_summit(canonical_client)
+    attributes = _attribute_ids()
+    route = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID'], **attributes}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("CREATE TRIGGER refuse_info BEFORE INSERT ON VI BEGIN SELECT RAISE(ABORT, 'blocked'); END;")
+    response = canonical_client.put(f"/api/wege/{route['ID']}", json={'WEG': 'Changed', 'GIPFEL_ID': summit['ID'], **attributes})
+    assert response.status_code == 422
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json() == route
