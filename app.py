@@ -804,8 +804,9 @@ def get_regionen(land_id: Optional[int] = None):
 @app.get("/api/regionen/{region_id}", response_model=RegionDetail)
 def get_region_detail(region_id: int):
     with db() as con:
-        region = one(con, """
-            SELECT r.ID, r.REGION, r.NAME2, r.NOTIZ, r.LAND_ID, l.LAND
+        optional = _optional_columns_sql(con, "REGIONEN", "r", ("B",))
+        region = one(con, f"""
+            SELECT r.ID, r.REGION, r.NAME2, r.NOTIZ, r.LAND_ID, l.LAND, {optional}
             FROM REGIONEN r
             LEFT JOIN LAND l ON l.ID = r.LAND_ID
             WHERE r.ID = ?
@@ -882,10 +883,12 @@ def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
 @app.get("/api/gebiete/{gebiet_id}", response_model=GebietDetail)
 def get_gebiet_detail(gebiet_id: int):
     with db() as con:
-        gebiet = one(con, """
+        optional = _optional_columns_sql(con, "GEBIETE", "g", ("Q", "B"))
+        gebiet = one(con, f"""
             SELECT g.ID, g.GEBIET, g.NAME2, g.NOTIZ, g.REGION_ID,
-                   r.REGION, r.LAND_ID, l.LAND,
-                   gs.GESTEIN, sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ
+                    r.REGION, r.LAND_ID, l.LAND,
+                    gs.GESTEIN, sk.SKALA as SKALA, sk.AKZ as SKALA_AKZ,
+                    g.GESTEIN AS GESTEIN_ID, g.SKALA AS SKALA_ID, {optional}
             FROM GEBIETE g
             LEFT JOIN REGIONEN r ON r.ID = g.REGION_ID
             LEFT JOIN LAND l ON l.ID = r.LAND_ID
@@ -943,9 +946,10 @@ def get_gebiet_detail(gebiet_id: int):
 @app.get("/api/gipfelgruppen/{gruppe_id}", response_model=GruppeDetail)
 def get_gipfelgruppe_detail(gruppe_id: int):
     with db() as con:
-        gruppe = one(con, """
+        optional = _optional_columns_sql(con, "GIPFELGRUPPEN", "gg", ("QGR", "KINDFGR", "B"))
+        gruppe = one(con, f"""
             SELECT gg.ID, gg.GRUPPE, gg.NOTIZ, gg.GEBIET_ID,
-                   g.GEBIET, g.REGION_ID, r.REGION, r.LAND_ID, l.LAND
+                    g.GEBIET, g.REGION_ID, r.REGION, r.LAND_ID, l.LAND, {optional}
             FROM GIPFELGRUPPEN gg
             LEFT JOIN GEBIETE g ON g.ID = gg.GEBIET_ID
             LEFT JOIN REGIONEN r ON r.ID = g.REGION_ID
@@ -954,6 +958,7 @@ def get_gipfelgruppe_detail(gruppe_id: int):
         """, (gruppe_id,))
         if not gruppe:
             return JSONResponse({})
+        gruppe["KINDFGR_HINT"] = _lookup_text(con, "Q", "K_HINT", gruppe["KINDFGR"])
         owner_id = _owner_id(con)
         own, own_params = owner_ascent_filter(owner_id, "b.ID", successful_only=True)
         gruppe["N_GIPFEL"] = con.execute(
@@ -1417,6 +1422,22 @@ def get_gipfel(
 
 def _table_columns(con: sqlite3.Connection, table_name: str) -> set[str]:
     return {r[1] for r in con.execute(f'PRAGMA table_info("{table_name}")').fetchall()}
+
+
+def _optional_columns_sql(con, table: str, alias: str, columns: tuple[str, ...]) -> str:
+    """Project optional columns from trusted schema names without requiring a full DB."""
+    existing = _table_columns(con, table)
+    return ", ".join(
+        f'{alias}."{col}" AS "{col}"' if col in existing else f'NULL AS "{col}"'
+        for col in columns
+    )
+
+
+def _lookup_text(con, table: str, column: str, value: Optional[int]) -> Optional[str]:
+    if value is None or not {"ID", column} <= _table_columns(con, table):
+        return None
+    row = con.execute(f'SELECT "{column}" FROM "{table}" WHERE ID = ?', (value,)).fetchone()
+    return row[0] if row else None
 
 
 def _weg_inline_metadata_sql(existing: set[str], weg_cols: set[str]) -> tuple[str, str]:

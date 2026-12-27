@@ -91,6 +91,7 @@ class RegionGebietItem(BaseModel):
 
 class RegionDetail(BaseModel):
     ID: int
+    B: Optional[str] = None
     REGION: str
     NAME2: Optional[str]
     NOTIZ: Optional[str]
@@ -135,6 +136,10 @@ class WegeTreeGruppeItem(BaseModel):
 
 class GebietDetail(BaseModel):
     ID: int
+    Q: Optional[int] = None
+    B: Optional[str] = None
+    GESTEIN_ID: Optional[int] = None
+    SKALA_ID: Optional[int] = None
     GEBIET: str
     NAME2: Optional[str]
     NOTIZ: Optional[str]
@@ -155,6 +160,10 @@ class GebietDetail(BaseModel):
 
 class GruppeDetail(BaseModel):
     ID: int
+    QGR: Optional[int] = None
+    KINDFGR: Optional[int] = None
+    KINDFGR_HINT: Optional[str] = None
+    B: Optional[str] = None
     GRUPPE: str
     NOTIZ: Optional[str]
     GEBIET_ID: Optional[int]

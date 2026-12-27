@@ -1288,6 +1288,46 @@ def test_only_mine_falls_back_to_unscoped_without_owner(ownerless_client):
     assert tree_mine == tree_all
 
 
+@pytest.mark.parametrize("lookup", ["present", "missing_column", "missing_table"])
+def test_hierarchy_metadata_preserves_ratings_ids_and_children(client, lookup):
+    _seed_hierarchy_db()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            ALTER TABLE REGIONEN ADD COLUMN B TEXT;
+            ALTER TABLE GEBIETE ADD COLUMN Q INTEGER;
+            ALTER TABLE GIPFELGRUPPEN ADD COLUMN QGR INTEGER;
+            ALTER TABLE GIPFELGRUPPEN ADD COLUMN KINDFGR INTEGER;
+            ALTER TABLE GIPFELGRUPPEN ADD COLUMN B TEXT;
+            UPDATE REGIONEN SET B = 'T' WHERE ID = 1;
+            UPDATE GEBIETE SET Q = 0, B = 'T' WHERE ID = 10;
+            UPDATE GIPFELGRUPPEN SET QGR = 2, KINDFGR = 0, B = 'T' WHERE ID = 50;
+        """)
+        if lookup == "present":
+            con.executescript("CREATE TABLE Q (ID INTEGER PRIMARY KEY, K_HINT TEXT); INSERT INTO Q VALUES (0, 'Kinder möglich');")
+        elif lookup == "missing_column":
+            con.execute("CREATE TABLE Q (ID INTEGER PRIMARY KEY)")
+    region = client.get("/api/regionen/1").json()
+    area = client.get("/api/gebiete/10").json()
+    group = client.get("/api/gipfelgruppen/50").json()
+    assert region["B"] == area["B"] == group["B"] == "T"
+    assert (area["Q"], area["GESTEIN_ID"], area["SKALA_ID"]) == (0, 1, 1)
+    assert (area["GESTEIN"], area["SKALA"]) == ("Sandstein", "sächsisch")
+    assert (group["QGR"], group["KINDFGR"]) == (2, 0)
+    assert group["KINDFGR_HINT"] == ("Kinder möglich" if lookup == "present" else None)
+    assert region["gebiete"][0]["ID"] == 10
+    assert area["gruppen"][0]["ID"] == 50
+    assert group["gipfel"][0]["ID"] == 101
+    assert (group["LAND_ID"], group["REGION_ID"], group["GEBIET_ID"]) == (1, 1, 10)
+
+
+def test_hierarchy_metadata_missing_optional_columns(client):
+    _seed_hierarchy_db()
+    assert client.get("/api/regionen/1").json()["B"] is None
+    assert client.get("/api/gebiete/10").json()["Q"] is None
+    group = client.get("/api/gipfelgruppen/50").json()
+    assert all(group[field] is None for field in ("QGR", "KINDFGR", "KINDFGR_HINT", "B"))
+
+
 def test_hierarchy_detail_endpoints_and_ancestors(client):
     _seed_hierarchy_db()
     con = sqlite3.connect(backend.get_db_path())
