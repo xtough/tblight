@@ -2202,3 +2202,157 @@ def test_get_personen_and_detail_minimal_schema_without_nutzer(tmp_path, monkeyp
         assert d["GEB"] is None and d["GEST"] is None and d["NOTIZ"] is None and d["PRIOR"] is None
         assert d["summary"]["N_BEGEHUNGEN"] == 1
         assert len(d["begehungen"]) == 1
+
+
+# ── Personen Write API (#33) ─────────────────────────────────────────────────
+
+
+def test_personen_create_update_and_validation(client):
+    # Full metadata create
+    r = client.post(
+        "/api/personen",
+        json={
+            "VORNAME": "  Lena ",
+            "NAME": " Weber ",
+            "SPITZNAME": " Leni ",
+            "GEB": "1992-08-14",
+            "GEST": "   ",
+            "NOTIZ": " Starke Vorsteigerin ",
+            "PRIOR": 10,
+        },
+    )
+    assert r.status_code == 201, r.text
+    created = r.json()
+    pid = created["ID"]
+    assert created["VORNAME"] == "Lena"
+    assert created["NAME"] == "Weber"
+    assert created["SPITZNAME"] == "Leni"
+    assert created["GEB"] == "1992-08-14"
+    assert created["GEST"] is None
+    assert created["NOTIZ"] == "Starke Vorsteigerin"
+    assert created["PRIOR"] == 10
+    assert created["summary"]["N_BEGEHUNGEN"] == 0
+
+    # First-name-only create & last-name-only create
+    r_first = client.post("/api/personen", json={"VORNAME": "Dirk"})
+    assert r_first.status_code == 201
+    assert r_first.json()["NAME"] is None and r_first.json()["VORNAME"] == "Dirk"
+
+    r_last = client.post("/api/personen", json={"NAME": "Schulz", "VORNAME": ""})
+    assert r_last.status_code == 201
+    assert r_last.json()["NAME"] == "Schulz" and r_last.json()["VORNAME"] is None
+
+    # Validation: both NAME and VORNAME empty -> 422
+    assert client.post("/api/personen", json={"NAME": "  ", "VORNAME": ""}).status_code == 422
+    assert client.post("/api/personen", json={"SPITZNAME": "Solo"}).status_code == 422
+
+    # Validation: invalid GEB / GEST -> 422
+    assert client.post("/api/personen", json={"NAME": "Test", "GEB": "14.08.1992"}).status_code == 422
+    assert client.post("/api/personen", json={"NAME": "Test", "GEST": "2020-02-31"}).status_code == 422
+
+    # Update existing
+    r_upd = client.put(
+        f"/api/personen/{pid}",
+        json={
+            "VORNAME": "Lena",
+            "NAME": "Weber-Klein",
+            "SPITZNAME": "",
+            "GEB": "1992-08-14",
+            "GEST": "2025-01-02",
+            "NOTIZ": "Updated",
+            "PRIOR": 2,
+        },
+    )
+    assert r_upd.status_code == 200
+    updated = r_upd.json()
+    assert updated["NAME"] == "Weber-Klein"
+    assert updated["SPITZNAME"] is None
+    assert updated["GEST"] == "2025-01-02"
+    assert updated["NOTIZ"] == "Updated"
+    assert updated["PRIOR"] == 2
+
+    # Update validation & 404
+    assert client.put(f"/api/personen/{pid}", json={"NAME": "", "VORNAME": ""}).status_code == 422
+    assert client.put("/api/personen/99999", json={"NAME": "Ghost"}).status_code == 404
+
+
+def test_personen_delete_unreferenced_nutzer_guard_and_two_step_seilschaft(mixed_client):
+    # Create unreferenced person and delete cleanly
+    r_new = mixed_client.post("/api/personen", json={"VORNAME": "Temp", "NAME": "User"})
+    assert r_new.status_code == 201
+    temp_id = r_new.json()["ID"]
+
+    r_del = mixed_client.delete(f"/api/personen/{temp_id}")
+    assert r_del.status_code == 200
+    assert r_del.json() == {"deleted": {"PERSONEN": 1}}
+    assert mixed_client.delete(f"/api/personen/{temp_id}").status_code == 404
+
+    # NUTZER-linked person (ID=1) MUST be refused even with force=true
+    r_nutzer = mixed_client.delete("/api/personen/1")
+    assert r_nutzer.status_code == 409
+    assert r_nutzer.json()["detail"]["dependents"]["NUTZER"] == 1
+
+    r_nutzer_force = mixed_client.delete("/api/personen/1?force=true")
+    assert r_nutzer_force.status_code == 409
+    assert r_nutzer_force.json()["detail"]["dependents"]["NUTZER"] == 1
+    assert mixed_client.get("/api/personen/1").json()["ID"] == 1
+
+    # Non-NUTZER partner (ID=2) referenced by SEILSCHAFT: 409 warning first, then force=true
+    con = sqlite3.connect(backend.get_db_path())
+    beg_count_before = con.execute("SELECT COUNT(*) FROM BEGEHUNGEN").fetchone()[0]
+    owner_seil_before = con.execute("SELECT COUNT(*) FROM SEILSCHAFT WHERE PERSON_ID = 1").fetchone()[0]
+    partner_seil_before = con.execute("SELECT COUNT(*) FROM SEILSCHAFT WHERE PERSON_ID = 2").fetchone()[0]
+    con.close()
+    assert partner_seil_before > 0
+
+    r_warn = mixed_client.delete("/api/personen/2")
+    assert r_warn.status_code == 409
+    assert r_warn.json()["detail"]["dependents"] == {"SEILSCHAFT": partner_seil_before}
+
+    r_force = mixed_client.delete("/api/personen/2?force=true")
+    assert r_force.status_code == 200
+    assert r_force.json() == {
+        "deleted": {"SEILSCHAFT": partner_seil_before, "PERSONEN": 1}
+    }
+    assert mixed_client.get("/api/personen/2").json() == {}
+
+    # BEGEHUNGEN and owner's SEILSCHAFT rows remain intact
+    con = sqlite3.connect(backend.get_db_path())
+    assert con.execute("SELECT COUNT(*) FROM BEGEHUNGEN").fetchone()[0] == beg_count_before
+    assert con.execute("SELECT COUNT(*) FROM SEILSCHAFT WHERE PERSON_ID = 1").fetchone()[0] == owner_seil_before
+    assert con.execute("SELECT COUNT(*) FROM SEILSCHAFT WHERE PERSON_ID = 2").fetchone()[0] == 0
+    con.close()
+
+
+def test_personen_writes_reject_unconstrained_personen_table_with_503(legacy_client, tmp_path):
+    # Entire legacy DB unconstrained -> 503
+    assert legacy_client.post("/api/personen", json={"NAME": "Blocked"}).status_code == 503
+    assert legacy_client.put("/api/personen/1", json={"NAME": "Blocked"}).status_code == 503
+    assert legacy_client.delete("/api/personen/1").status_code == 503
+
+    # Core writable tables are valid, but PERSONEN lacks a primary key -> 503
+    db_path = _create_db(tmp_path / "no_pk_personen.sqlite", constrained=True)
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            PRAGMA foreign_keys = OFF;
+            DROP TABLE "PERSONEN";
+            CREATE TABLE "PERSONEN" ("ID" INTEGER, "NAME" TEXT, "VORNAME" TEXT, "SPITZNAME" TEXT);
+            INSERT INTO "PERSONEN" VALUES (1, 'Mustermann', 'Max', 'Maxi');
+            """
+        )
+    finally:
+        con.close()
+
+    prev_db = getattr(backend.app.state, "db_path", None)
+    backend.app.state.db_path = db_path
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            assert c.post("/api/personen", json={"NAME": "Blocked"}).status_code == 503
+            assert c.put("/api/personen/1", json={"NAME": "Blocked"}).status_code == 503
+            assert c.delete("/api/personen/1").status_code == 503
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = {}

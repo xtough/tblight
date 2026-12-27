@@ -666,6 +666,51 @@ def _ensure_tagesnotiz_writable(con: sqlite3.Connection) -> None:
         )
 
 
+class PersonPayload(BaseModel):
+    NAME: Optional[str] = None
+    VORNAME: Optional[str] = None
+    SPITZNAME: Optional[str] = None
+    GEB: Optional[str] = None
+    GEST: Optional[str] = None
+    NOTIZ: Optional[str] = None
+    PRIOR: Optional[int] = None
+
+    @field_validator("NAME", "VORNAME", "SPITZNAME", "NOTIZ")
+    @classmethod
+    def check_text(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+    @field_validator("GEB", "GEST")
+    @classmethod
+    def check_optional_date(cls, v: Optional[str]) -> Optional[str]:
+        cleaned = _normalize_optional_text(v)
+        if cleaned is None:
+            return None
+        return _validate_iso_date(cleaned)
+
+    @model_validator(mode="after")
+    def check_has_name(self) -> "PersonPayload":
+        if not self.NAME and not self.VORNAME:
+            raise ValueError("Either NAME or VORNAME must be non-empty")
+        return self
+
+
+def _ensure_personen_writable(con: sqlite3.Connection) -> None:
+    if not _has_table(con, "PERSONEN"):
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks PERSONEN table required for person writes.",
+        )
+    has_pk = any(
+        col[5] > 0 for col in con.execute('PRAGMA table_info("PERSONEN")').fetchall()
+    )
+    if not has_pk:
+        raise HTTPException(
+            status_code=503,
+            detail="Database lacks required PERSONEN primary key constraint.",
+        )
+
+
 # ── Lookups ─────────────────────────────────────────────────────────────────
 
 @app.get("/api/owner", response_model=OwnerResponse)
@@ -1191,6 +1236,116 @@ def get_person_detail(person_id: int):
         if not detail:
             return JSONResponse({})
         return detail
+
+
+@app.post("/api/personen", status_code=201, response_model=PersonDetail)
+def create_person(payload: PersonPayload):
+    try:
+        with write_db() as con:
+            _ensure_personen_writable(con)
+            cols = _person_columns(con)
+            data: dict[str, object] = {
+                "NAME": payload.NAME,
+                "VORNAME": payload.VORNAME,
+                "SPITZNAME": payload.SPITZNAME,
+            }
+            for optional_col in ("GEB", "GEST", "NOTIZ", "PRIOR"):
+                if optional_col in cols:
+                    data[optional_col] = getattr(payload, optional_col)
+            if "PERS_GUID" in cols:
+                data["PERS_GUID"] = _new_guid()
+            if "X" in cols:
+                data["X"] = "F"
+
+            col_sql = ", ".join(f'"{c}"' for c in data)
+            placeholders = ", ".join("?" for _ in data)
+            cur = con.execute(
+                f'INSERT INTO "PERSONEN" ({col_sql}) VALUES ({placeholders})',
+                tuple(data.values()),
+            )
+            return _fetch_person_detail(con, cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.put("/api/personen/{person_id}", response_model=PersonDetail)
+def update_person(person_id: int, payload: PersonPayload):
+    try:
+        with write_db() as con:
+            _ensure_personen_writable(con)
+            if not one(con, "SELECT ID FROM PERSONEN WHERE ID = ?", (person_id,)):
+                raise HTTPException(status_code=404, detail=f"Person {person_id} not found")
+            cols = _person_columns(con)
+            data: dict[str, object] = {
+                "NAME": payload.NAME,
+                "VORNAME": payload.VORNAME,
+                "SPITZNAME": payload.SPITZNAME,
+            }
+            for optional_col in ("GEB", "GEST", "NOTIZ", "PRIOR"):
+                if optional_col in cols:
+                    data[optional_col] = getattr(payload, optional_col)
+
+            assignments = ", ".join(f'"{c}" = ?' for c in data)
+            con.execute(
+                f'UPDATE "PERSONEN" SET {assignments} WHERE ID = ?',
+                (*data.values(), person_id),
+            )
+            return _fetch_person_detail(con, person_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.delete("/api/personen/{person_id}", response_model=DeleteResult)
+def delete_person(person_id: int, force: bool = Query(False)):
+    try:
+        with write_db() as con:
+            _ensure_personen_writable(con)
+            if not one(con, "SELECT ID FROM PERSONEN WHERE ID = ?", (person_id,)):
+                raise HTTPException(status_code=404, detail=f"Person {person_id} not found")
+
+            if _has_table(con, "NUTZER"):
+                nutzer_count = con.execute(
+                    "SELECT COUNT(*) FROM NUTZER WHERE PERSON = ?", (person_id,)
+                ).fetchone()[0]
+                if nutzer_count > 0:
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "message": (
+                                f"Person {person_id} is linked to a NUTZER logbook user record "
+                                "and cannot be deleted."
+                            ),
+                            "dependents": {"NUTZER": nutzer_count},
+                        },
+                    )
+
+            seilschaft_count = con.execute(
+                "SELECT COUNT(*) FROM SEILSCHAFT WHERE PERSON_ID = ?", (person_id,)
+            ).fetchone()[0]
+            if seilschaft_count > 0 and not force:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": (
+                            f"Person {person_id} has dependent rope-team records; "
+                            "retry with force=true to remove only their SEILSCHAFT entries "
+                            "(BEGEHUNGEN remain intact)."
+                        ),
+                        "dependents": {"SEILSCHAFT": seilschaft_count},
+                    },
+                )
+
+            deleted: dict[str, int] = {}
+            if seilschaft_count > 0:
+                con.execute("DELETE FROM SEILSCHAFT WHERE PERSON_ID = ?", (person_id,))
+                deleted["SEILSCHAFT"] = seilschaft_count
+            con.execute("DELETE FROM PERSONEN WHERE ID = ?", (person_id,))
+            deleted["PERSONEN"] = 1
+            return {"deleted": deleted}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"Cannot delete Person due to foreign key constraint: {exc}"
+        ) from exc
 
 
 @app.get("/api/begart", response_model=list[BegartLookup])
