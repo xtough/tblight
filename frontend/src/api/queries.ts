@@ -3,6 +3,7 @@ import * as api from './endpoints.ts'
 import type {
   BegehungenParams,
   BegehungenTreeParams,
+  EditLookupName,
   GipfelParams,
   PersonInput,
   TagesnotizCreateInput,
@@ -31,6 +32,10 @@ export const queries = {
     queryOptions({ queryKey: ['gebiete', 'detail', id], queryFn: ({ signal }) => api.fetchGebietDetail(id, signal) }),
   gruppeDetail: (id: number) =>
     queryOptions({ queryKey: ['gipfelgruppen', 'detail', id], queryFn: ({ signal }) => api.fetchGruppeDetail(id, signal) }),
+  gruppen: (gebietId?: number) =>
+    queryOptions({ queryKey: ['gipfelgruppen', 'list', gebietId], queryFn: ({ signal }) => api.fetchGruppen(gebietId, signal), ...STATIC_LOOKUP }),
+  editLookup: (name: EditLookupName) =>
+    queryOptions({ queryKey: ['edit-lookups', name], queryFn: ({ signal }) => api.fetchEditLookup(name, signal), ...STATIC_LOOKUP }),
   grades: () =>
     queryOptions({ queryKey: ['grades'], queryFn: ({ signal }) => api.fetchGrades(signal), ...STATIC_LOOKUP }),
   personen: () =>
@@ -101,6 +106,8 @@ export const useRegionDetail = (id: number) => useQuery(queries.regionDetail(id)
 export const useGebiete = () => useQuery(queries.gebiete())
 export const useGebietDetail = (id: number) => useQuery(queries.gebietDetail(id))
 export const useGruppeDetail = (id: number) => useQuery(queries.gruppeDetail(id))
+export const useGruppen = (gebietId?: number) => useQuery(queries.gruppen(gebietId))
+export const useEditLookup = (name: EditLookupName) => useQuery(queries.editLookup(name))
 export const useGrades = () => useQuery(queries.grades())
 export const usePersonen = () => useQuery(queries.personen())
 export const usePersonDetail = (id: number) => useQuery(queries.personDetail(id))

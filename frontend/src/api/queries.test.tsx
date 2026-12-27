@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   useCreatePerson,
   useDeletePerson,
+  useEditLookup,
   useGebietDetail,
   useGruppeDetail,
+  useGruppen,
   useLandDetail,
   useOwner,
   usePersonDetail,
@@ -14,6 +16,7 @@ import {
   useUpdatePerson,
   useWege,
 } from './queries.ts'
+import type { EditLookupName } from './types.ts'
 
 function setup() {
   const fetchSpy = vi.fn<typeof fetch>(async () =>
@@ -32,6 +35,31 @@ afterEach(() => {
 })
 
 describe('query hooks', () => {
+  it.each<EditLookupName>([
+    'gesteine', 'skalen', 'q', 'si', 'grdsprung', 'ausrichtung', 'status',
+    'wertungheini', 'wertungkkf', 'a', 'c', 'e', 'info', 'lage', 'n', 's',
+  ])('fetches the typed %s lookup without explorer filters', async (name) => {
+    const { client, fetchSpy, wrapper } = setup()
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify([{ ID: 0 }]), { status: 200 }))
+    const { result } = renderHook(() => useEditLookup(name), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const request = fetchSpy.mock.calls[0]![0] as Request
+    const url = new URL(request.url)
+    expect(url.pathname).toBe(`/api/${name}`)
+    expect(url.search).toBe('')
+    expect(result.current.data?.[0]?.ID).toBe(0)
+    expect(client.getQueryState(['edit-lookups', name])?.status).toBe('success')
+  })
+
+  it('scopes unfiltered group choices only to their area', async () => {
+    const { fetchSpy, wrapper } = setup()
+    const { result } = renderHook(() => useGruppen(12), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const url = new URL((fetchSpy.mock.calls[0]![0] as Request).url)
+    expect(url.pathname).toBe('/api/gipfelgruppen')
+    expect([...url.searchParams.entries()]).toEqual([['gebiet_id', '12']])
+  })
+
   it('reuses cached data for equal params', async () => {
     const { fetchSpy, wrapper } = setup()
     const first = renderHook(() => useWege({ page: 1, gebiet_id: 3 }), { wrapper })

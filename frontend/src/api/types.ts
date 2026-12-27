@@ -28,6 +28,16 @@ export type Gebiet = Schemas['Gebiet']
 export type ChildGipfelItem = Schemas['ChildGipfelItem']
 export type GebietDetail = Schemas['GebietDetail']
 export type GruppeDetail = Schemas['GruppeDetail']
+export type GruppeLookup = Schemas['GruppeLookup']
+export type EditLookupName =
+  | 'gesteine' | 'skalen' | 'q' | 'si' | 'grdsprung' | 'ausrichtung' | 'status'
+  | 'wertungheini' | 'wertungkkf' | 'a' | 'c' | 'e' | 'info' | 'lage' | 'n' | 's'
+export type EditLookup =
+  | Schemas['GesteinLookup'] | Schemas['SkalaLookup'] | Schemas['QualityLookup']
+  | Schemas['SiLookup'] | Schemas['GrdsprungLookup'] | Schemas['AusrichtungLookup']
+  | Schemas['StatusLookup'] | Schemas['WertungHeiniLookup'] | Schemas['WertungKkfLookup']
+  | Schemas['AnforderungLookup'] | Schemas['CharakterLookup'] | Schemas['EignungLookup']
+  | Schemas['InfoLookup'] | Schemas['LageLookup'] | Schemas['NeigungLookup'] | Schemas['SicherungLookup']
 
 export type Grade = Schemas['Grade']
 export type Person = Schemas['Person']

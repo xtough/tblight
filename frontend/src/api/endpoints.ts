@@ -4,6 +4,8 @@ import type {
   BackupRestoreResult,
   BegehungenParams,
   BegehungenTreeParams,
+  EditLookup,
+  EditLookupName,
   GipfelParams,
   PersonInput,
   TagesnotizCreateInput,
@@ -44,6 +46,14 @@ export const fetchGruppeDetail = async (id: number, signal?: Signal) =>
       signal,
     }),
   )
+
+export const fetchGruppen = async (gebietId?: number, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gipfelgruppen', {
+    params: { query: gebietId === undefined ? {} : { gebiet_id: gebietId } }, signal,
+  }))
+
+export const fetchEditLookup = async (name: EditLookupName, signal?: Signal): Promise<EditLookup[]> =>
+  unwrap(await apiClient.GET(`/api/${name}`, { signal }))
 
 export const fetchGrades = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/grade_lookup', { signal }))

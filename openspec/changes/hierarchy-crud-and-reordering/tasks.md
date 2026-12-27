@@ -4,8 +4,8 @@
 
 - [x] 1.1 Add optional positions, country `TYPISCH`, area `X`, participant `ART_ID/STIL_ID`, and route attribute lookup IDs/positions to `api_models.py` and guarded `app.py` projections; verify full detail, duplicate-label, missing-lookup, minimal-schema, and HTTP 200 `{}` tests in `test_app_api.py` pass without removing current resolved fields.
 - [x] 1.2 Add typed read-only lookup endpoints for rock/scale/quality/protection/jump/aspect/status/guidebook ratings and all seven attribute lookup tables, plus unfiltered `GET /api/gipfelgruppen?gebiet_id=...`; verify deterministic ordering, valid zero IDs, missing optional tables, parent scoping, and no binary-symbol payloads with isolated API tests.
-- [ ] 1.3 Add typed frontend lookup and parent-selection calls/queries in `frontend/src/api/{types,endpoints,queries}.ts`; verify generated contract checks and API tests exercise exact paths/params and do not inherit explorer content filters.
-- [ ] 1.4 Document the additive edit-ready API contract and lookup mapping in `.github/development-journal.md`; verify documented array/key mappings match the exported OpenAPI schema and no generated files enter git.
+- [x] 1.3 Add typed frontend lookup and parent-selection calls/queries in `frontend/src/api/{types,endpoints,queries}.ts`; verify generated contract checks and API tests exercise exact paths/params and do not inherit explorer content filters.
+- [x] 1.4 Document the additive edit-ready API contract and lookup mapping in `.github/development-journal.md`; verify documented array/key mappings match the exported OpenAPI schema and no generated files enter git.
 
 ## 2. Upper hierarchy writes and subtree moves
 
