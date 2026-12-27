@@ -9,7 +9,7 @@
 
 ## 2. Upper hierarchy writes and subtree moves
 
-- [ ] 2.1 Implement affected-table/column integrity guards without changing shared backup core ownership; verify 503 and no-write tests for missing PK/FK/columns and supported-read/unrelated-endpoint regression tests using minimal fixtures and a separate canonical-schema fixture.
+- [x] 2.1 Implement affected-table/column integrity guards without changing shared backup core ownership; verify 503 and no-write tests for missing PK/FK/columns and supported-read/unrelated-endpoint regression tests using minimal fixtures and a separate canonical-schema fixture.
 - [ ] 2.2 Implement country and region POST/PUT with name/NKZ/flag validation and optional region country; verify 201/200 complete detail, 404 updates, nullable parent preservation, and invalid payload/reference no-write tests.
 - [ ] 2.3 Implement area and group POST/PUT for all specified metadata and lookups; verify full field round-trip, zero ratings, omission preservation, explicit null clearing, and invalid parent/lookup rollback tests.
 - [ ] 2.4 Implement validated re-parenting of regions/areas and atomic occupied-group moves with member summit area consistency; verify descendant IDs, routes/ascents, metadata, and membership survive, and failed subtree moves roll back completely.

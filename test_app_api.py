@@ -2870,3 +2870,42 @@ def test_edit_lookups_keep_zero_and_group_parent_scope(client):
     assert response.json() == [{'ID': 71, 'GEBIET_ID': 10, 'GRUPPE': 'Empty group'}]
     assert client.get('/api/gipfelgruppen?gebiet_id=999').json() == []
     assert len(client.get('/api/gipfelgruppen').json()) == 2
+
+
+@pytest.mark.parametrize('missing', ['column', 'pk', 'fk'])
+def test_affected_table_guard_rejects_missing_integrity(canonical_client, missing):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE REGIONEN')
+        columns = 'ID INTEGER' + (' PRIMARY KEY' if missing != 'pk' else '')
+        columns += ', LAND_ID INTEGER, REGION TEXT'
+        if missing != 'column':
+            columns += ', POSNR INTEGER'
+        if missing != 'fk':
+            columns += ', FOREIGN KEY (LAND_ID) REFERENCES LAND(ID) ON DELETE RESTRICT'
+        con.execute(f'CREATE TABLE REGIONEN ({columns})')
+        with pytest.raises(HTTPException) as error:
+            backend._ensure_table_writable(con, 'REGIONEN', ('REGION', 'POSNR'), (('LAND_ID', 'LAND', 'ID'),))
+        assert error.value.status_code == 503
+        assert con.execute('SELECT COUNT(*) FROM REGIONEN').fetchone()[0] == 0
+    # Supported unrelated reads remain operational.
+    assert canonical_client.get('/api/si').status_code == 200
+
+
+def test_affected_table_guard_is_scoped_to_the_requested_table(canonical_client):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE INFO')
+        backend._ensure_table_writable(con, 'LAND', ('LAND', 'NKZ', 'TYPISCH'))
+        backend._ensure_table_writable(con, 'REGIONEN', ('REGION', 'POSNR'), (('LAND_ID', 'LAND', 'ID'),))
+        with pytest.raises(HTTPException) as error:
+            backend._ensure_table_writable(con, 'DOES_NOT_EXIST', ('ID',))
+        assert error.value.status_code == 503
+    assert canonical_client.get('/api/info').json() == []
+
+
+def test_affected_table_guard_preserves_minimal_reads_and_unrelated_writes(client):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        with pytest.raises(HTTPException) as error:
+            backend._ensure_table_writable(con, 'REGIONEN', ('REGION', 'POSNR', 'B'))
+        assert error.value.status_code == 503
+    assert client.get('/api/regionen/1').status_code == 200
+    assert client.post('/api/personen', json={'NAME': 'Unrelated'}).status_code == 201

@@ -784,6 +784,28 @@ def _ensure_personen_writable(con: sqlite3.Connection) -> None:
         )
 
 
+def _ensure_table_writable(
+    con: sqlite3.Connection,
+    table: str,
+    columns: tuple[str, ...],
+    foreign_keys: tuple[tuple[str, str, str], ...] = (),
+) -> None:
+    """Validate affected static schema names without altering the shared core guard."""
+    info = con.execute(f'PRAGMA table_info("{table}")').fetchall()
+    present = {r[1] for r in info}
+    has_id_pk = any(r[1] == "ID" and r[5] > 0 for r in info)
+    actual_fks = {
+        (r[3], r[2], r[4])
+        for r in con.execute(f'PRAGMA foreign_key_list("{table}")').fetchall()
+    }
+    if not has_id_pk or not set(columns) <= present or not set(foreign_keys) <= actual_fks:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Database lacks required {table} columns or PK/FK constraints. "
+                   "Use a canonical database initialized with 'py init_db.py'.",
+        )
+
+
 # ── Lookups ─────────────────────────────────────────────────────────────────
 
 @app.get("/api/owner", response_model=OwnerResponse)
