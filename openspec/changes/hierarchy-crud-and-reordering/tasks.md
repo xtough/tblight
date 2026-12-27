@@ -77,7 +77,7 @@
 
 - [ ] 10.1 Run the complete backend pytest suite with isolated fixtures and the offline OpenAPI export; verify all legacy read/write tests and new canonical CRUD/reorder/cascade tests pass without Firebird or writes to the repository's `TB6.sqlite`.
 - [x] 10.2 Run frontend codegen/typecheck, lint, Vitest, and production build; verify generated sources/build assets remain ignored and all new API operations have structured success schemas.
-- [ ] 10.3 Browser-smoke the full country→region→area→optional group→summit→route→ascent path on a fresh isolated canonical database and a populated test copy; verify both ascent entry points, round-trip metadata, re-parenting, safe deletion cancel/confirm, and reload-persisted ordering.
+- [x] 10.3 Browser-smoke the full country→region→area→optional group→summit→route→ascent path on a fresh isolated canonical database and a populated test copy; verify both ascent entry points, round-trip metadata, re-parenting, safe deletion cancel/confirm, and reload-persisted ordering.
 - [ ] 10.4 Verify pointer/touch/keyboard drag-and-drop and screen-reader labels/drop feedback, narrow/wide panes, dirty draft navigation, DE/EN/offline use, and hidden-sibling preservation; record test evidence and any environment limitations without changing real logbook data.
 - [ ] 10.5 Run strict OpenSpec validation and `git diff --check`, review all #23 acceptance scenarios and downstream non-goals, and check changelog/journal/runtime docs against actual delivered behavior; verify no schema/migration files or generated artifacts changed and rebase the implementation branch onto latest main before handoff.
 
