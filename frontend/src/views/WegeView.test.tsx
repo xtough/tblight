@@ -51,7 +51,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, field: RegExp, o
 
 async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTMLElement, label: string) {
   const row = within(tree).getByText(label).closest('[role="row"]') as HTMLElement
-  await user.click(within(row).getByRole('button'))
+  await user.click(within(row).getAllByRole('button').find((button) => button.getAttribute('slot') === 'chevron')!)
 }
 
 describe('Wege view', () => {

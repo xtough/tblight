@@ -2,6 +2,11 @@
 export const de = {
   'edit.save': 'Speichern',
   'edit.name': 'Name',
+  'order.move': '{name} verschieben',
+  'order.invalid': 'Nur innerhalb derselben Gruppe vor oder nach einem anderen Eintrag verschieben.',
+  'order.saving': 'Reihenfolge wird gespeichert…',
+  'order.saved': 'Reihenfolge gespeichert.',
+  'order.heading': 'Reihenfolge',
   'edit.addAscent': '+ Begehung',
   'edit.today': 'Heute',
   'edit.lastDate': 'Zuletzt verwendetes Datum',

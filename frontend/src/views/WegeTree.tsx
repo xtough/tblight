@@ -15,6 +15,8 @@ import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
 import { formatNodeKey, parseNodeKey, type HierarchyNodeKey } from '../domain/search.ts'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './WegeTree.module.css'
+import { DragHandle, useOrdering } from '../components/Ordering.tsx'
+import { positionedHierarchyItem, type PositionedItem } from '../domain/reordering.ts'
 
 interface ChildQuerySpec {
   level: Exclude<WegeTreeLevel, 'land'>
@@ -85,6 +87,7 @@ function renderWegItem(weg: WegeTreeWegItem, t: I18n['t']): ReactNode {
     <TreeItem key={key} id={key} textValue={name} className={styles.item}>
       <TreeItemContent>
         <div className={`${styles.row} ${styles.wegRow}`}>
+          <DragHandle name={name} />
           <span className={styles.wegName}>{name}</span>
           <RouteGrade grdx={weg.GRDX} text={weg.GRAD_TEXT} grdspText={weg.GRDSP_TEXT} grdo={weg.GRDO} />
           <span className={styles.quality} title={qLabel} aria-label={`${t('col.quality')}: ${qLabel}`}>
@@ -129,6 +132,7 @@ function renderGipfelItem(
     >
       <TreeItemContent>
         <div className={styles.row}>
+          <DragHandle name={gipfel.GIPFEL} />
           <Button slot="chevron" className={styles.chevron}>
             ▸
           </Button>
@@ -185,6 +189,31 @@ export function WegeTree({
     if (res) results.set(key, res)
   })
 
+  const positions = new Map<Key, PositionedItem>()
+  const names = new Map<Key, string>()
+  const groupAreas = new Map<number, number>()
+  for (const [parentKey, result] of results) {
+    const parent = parseNodeKey(parentKey)
+    if (parent && result.data?.level === 'gebiet_children') {
+      for (const group of result.data.gruppen) groupAreas.set(group.ID, parent.id)
+    }
+  }
+  for (const [parentKey, result] of results) {
+    const parent = parseNodeKey(parentKey)
+    const data = result.data
+    if (!parent || !data) continue
+    const children = data.level === 'region' ? data.items.map((row) => ({ key: formatNodeKey('region', row.ID), name: row.REGION }))
+      : data.level === 'gebiet' ? data.items.map((row) => ({ key: formatNodeKey('gebiet', row.ID), name: row.GEBIET }))
+        : data.level === 'gebiet_children' ? data.gipfel.map((row) => ({ key: formatNodeKey('gipfel', row.ID), name: row.GIPFEL }))
+          : data.level === 'gruppe_gipfel' ? data.items.map((row) => ({ key: formatNodeKey('gipfel', row.ID), name: row.GIPFEL }))
+            : data.level === 'wege' ? data.items.map((row) => ({ key: formatNodeKey('weg', row.ID), name: orDash(row.WEG) })) : []
+    for (const child of children) {
+      const item = positionedHierarchyItem(child.key, parent, groupAreas.get(parent.id))
+      if (item) { positions.set(child.key, item); names.set(child.key, child.name) }
+    }
+  }
+  const ordering = useOrdering(positions, (key) => names.get(key) ?? String(key))
+
   const handleExpandedChange = (next: Set<Key>) => {
     setUserOverrides((prev) => {
       const updated = new Map(prev)
@@ -223,6 +252,7 @@ export function WegeTree({
 
         return (
           <div className={styles.wrap}>
+            {ordering.feedback}
             <Tree
               aria-label={i18n.t('wege.tree')}
               className={styles.tree}
@@ -232,6 +262,7 @@ export function WegeTree({
               onSelectionChange={handleSelectionChange}
               expandedKeys={expandedKeys}
               onExpandedChange={handleExpandedChange}
+              dragAndDropHooks={ordering.dragAndDropHooks}
             >
               {laender.map((land) => {
                 const landKey = formatNodeKey('land', land.ID)
@@ -251,6 +282,8 @@ export function WegeTree({
                   >
                     <TreeItemContent>
                       <div className={styles.row}>
+                        {/* React Aria requires a drag slot on every row; countries have no position. */}
+                        <Button slot="drag" isDisabled aria-hidden="true" style={{ display: 'none' }} />
                         <Button slot="chevron" className={styles.chevron}>
                           ▸
                         </Button>
@@ -278,6 +311,7 @@ export function WegeTree({
                             >
                               <TreeItemContent>
                                 <div className={styles.row}>
+                                  <DragHandle name={reg.REGION} disabled={ordering.pending} />
                                   <Button slot="chevron" className={styles.chevron}>
                                     ▸
                                   </Button>
@@ -308,6 +342,7 @@ export function WegeTree({
                                       >
                                         <TreeItemContent>
                                           <div className={styles.row}>
+                                            <DragHandle name={geb.GEBIET} disabled={ordering.pending} />
                                             <Button slot="chevron" className={styles.chevron}>
                                               ▸
                                             </Button>
@@ -339,6 +374,7 @@ export function WegeTree({
                                                 >
                                                   <TreeItemContent>
                                                     <div className={styles.row}>
+                                                      <Button slot="drag" isDisabled aria-hidden="true" style={{ display: 'none' }} />
                                                       <Button slot="chevron" className={styles.chevron}>
                                                         ▸
                                                       </Button>

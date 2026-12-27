@@ -4,6 +4,11 @@ import type { MessageKey } from './de.ts'
 export const en: Record<MessageKey, string> = {
   'edit.save': 'Save',
   'edit.name': 'Name',
+  'order.move': 'Move {name}',
+  'order.invalid': 'Move only before or after another item within the same scope.',
+  'order.saving': 'Saving order…',
+  'order.saved': 'Order saved.',
+  'order.heading': 'Order',
   'edit.addAscent': '+ Ascent',
   'edit.today': 'Today',
   'edit.lastDate': 'Last used date',
