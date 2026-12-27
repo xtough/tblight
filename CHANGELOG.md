@@ -94,6 +94,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Preserved legacy summit-list reads when optional group membership is absent, and corrected stored-order SQL interpolation in ownerless person detail reads (#23).
 - Hardened frontend static-file serving in `app.py` (`frontend()`) to lexically normalize and enforce strict build-root containment (`os.path.normpath` + trailing separator) before any filesystem access, reject embedded null bytes, escaping symlinks, sibling-prefix paths, and normalized missing assets under `/assets/` with HTTP `404`, and restricted `.github/workflows/ci.yml` to least-privilege `permissions: contents: read` (resolving all 5 CodeQL code-scanning alerts, #50).
 - Missing-database safety in `app.py`: read connections now open in read-only URI mode (`?mode=ro`) after checking file existence so a missing `TB6.sqlite` never silently creates a 0-byte file; API requests return HTTP `503` and `py app.py` startup fails fast with actionable instructions pointing to `py init_db.py`, plus enriched `py app.py --help` output documenting `TB_DB_PATH` (#41).
 - Missing SQLite secondary indexes on foreign-key and hot query paths: `migrate_to_sqlite.py` now emits deterministic secondary indexes for all migrated foreign keys plus targeted query-path/covering indexes (`WEGE(GRDX)`, `BEGEHUNGEN(DATUM)`, `SEILSCHAFT(PERSON_ID, VERSUCH, BEGEHUNG_ID)`, and `VC`/`VS`/`VA`/`VN(WEG_ID, <tag>)`) and runs `ANALYZE` after bulk load, eliminating full table scans across core endpoints (#26).

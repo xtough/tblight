@@ -1622,7 +1622,7 @@ def _fetch_person_detail(con: sqlite3.Connection, person_id: int) -> Optional[di
     else:
         begehungen_rows = rows(
             con,
-            """
+            f"""
             SELECT b.ID, b.DATUM, b.WEG_ID, b.NOTIZ,
                    w.WEG,
                    COALESCE(
@@ -1938,6 +1938,7 @@ def get_gipfel(
             f"SELECT COUNT(*) FROM GIPFEL gp {where}", params
         ).fetchone()[0]
 
+        group_order = "gp.GRUPPE_ID, " if _has_column(con, "GIPFEL", "GRUPPE_ID") else ""
         sql = f"""
             SELECT gp.ID, gp.GIPFEL, gp.NAME2, gp.H, gp.GPS_B, gp.GPS_L,
                    ge.GEBIET, ge.ID as GEBIET_ID,
@@ -1950,7 +1951,7 @@ def get_gipfel(
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
             {where}
-            ORDER BY ge.GEBIET, ge.ID, gp.GRUPPE_ID, {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
+            ORDER BY ge.GEBIET, ge.ID, {group_order}{_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
             LIMIT ? OFFSET ?
         """
         params = own_params + params + [page_size, (page - 1) * page_size]
