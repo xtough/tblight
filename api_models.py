@@ -314,6 +314,8 @@ class GipfelWeg(BaseModel):
 
 class GipfelDetail(BaseModel):
     ID: int
+    OWNER_GIPFEL_NR: Optional[int] = None
+    OWNER_N_BEGEHUNGEN: Optional[int] = None
     KINDF: Optional[int] = None
     KINDF_HINT: Optional[str] = None
     STATUS: Optional[int] = None

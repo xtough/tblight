@@ -1460,6 +1460,36 @@ def test_owner_counters_follow_before_any_lead(client):
     assert (b["OWNER_BEG_NR"], b["OWNER_VORSTIEG_NR"]) == (1, 0)
 
 
+def test_gipfel_owner_progress_repeats_day_order_and_undated(mixed_client):
+    def progress(gipfel_id):
+        g = mixed_client.get(f"/api/gipfel/{gipfel_id}").json()
+        return g["OWNER_GIPFEL_NR"], g["OWNER_N_BEGEHUNGEN"]
+
+    assert progress(101) == (1, 2)
+    assert progress(100) == (2, 1)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            UPDATE BEGEHUNGEN SET DATUM = '2023-06-01', POSNR = 1 WHERE ID = 5000;
+            UPDATE BEGEHUNGEN SET POSNR = 2 WHERE ID = 5005;
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, VERSUCH)
+                VALUES (9999, 5000, 1, 1, 'F');
+        """)
+    assert progress(100) == (1, 1)  # same-day discovery uses position and deduplicates owner entries
+    assert progress(101) == (2, 2)  # repeat success never creates another summit ordinal
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE BEGEHUNGEN SET DATUM = NULL WHERE ID IN (5005, 5003)")
+    assert progress(101) == (None, 2)  # undated successes still count
+    assert progress(100) == (1, 1)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE SEILSCHAFT SET VERSUCH = 'T' WHERE BEGEHUNG_ID = 5000 AND PERSON_ID = 1")
+    assert progress(100) == (None, 0)
+
+
+def test_gipfel_owner_progress_ownerless(ownerless_client):
+    g = ownerless_client.get("/api/gipfel/100").json()
+    assert g["OWNER_GIPFEL_NR"] is None and g["OWNER_N_BEGEHUNGEN"] is None
+
+
 def test_hierarchy_detail_endpoints_and_ancestors(client):
     _seed_hierarchy_db()
     con = sqlite3.connect(backend.get_db_path())

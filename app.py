@@ -369,6 +369,25 @@ def _owner_ascent_counters(con, owner_id: Optional[int], beg_id: int) -> dict:
     """, params + [beg_id]) or empty
 
 
+def _owner_summit_progress(con, owner_id: Optional[int], gipfel_id: int) -> dict:
+    if owner_id is None:
+        return {"OWNER_GIPFEL_NR": None, "OWNER_N_BEGEHUNGEN": None}
+    history, params = _owner_success_history_cte(con, owner_id)
+    return one(con, f"""
+        WITH {history}, first_successes AS (
+            SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY GIPFEL_ID ORDER BY {OWNER_HISTORY_ORDER}
+            ) AS summit_ascent_nr FROM owner_dated
+        ), summit_ordinals AS (
+            SELECT GIPFEL_ID, ROW_NUMBER() OVER (
+                ORDER BY {OWNER_HISTORY_ORDER}
+            ) AS nr FROM first_successes WHERE summit_ascent_nr = 1
+        )
+        SELECT (SELECT nr FROM summit_ordinals WHERE GIPFEL_ID = ?) AS OWNER_GIPFEL_NR,
+               (SELECT COUNT(*) FROM owner_success WHERE GIPFEL_ID = ?) AS OWNER_N_BEGEHUNGEN
+    """, params + [gipfel_id, gipfel_id])
+
+
 def _now_tb_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S.0000")
 
@@ -1526,7 +1545,9 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     gipfel["KINDF_HINT"] = _lookup_text(con, "Q", "K_HINT", gipfel.get("KINDF"))
     status = gipfel.get("STATUS")
     gipfel["STATUS_TEXT"] = _lookup_text(con, "STATUS", "STATUS", status) if status and status > 0 else None
-    own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
+    owner_id = _owner_id(con)
+    gipfel.update(_owner_summit_progress(con, owner_id, gipfel_id))
+    own, own_params = owner_ascent_filter(owner_id, successful_only=True)
     existing = _existing_tables(con)
     if not {"ID", "STATUS"} <= _table_columns(con, "STATUS"):
         existing.discard("STATUS")
