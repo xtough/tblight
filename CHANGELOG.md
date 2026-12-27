@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Unfiltered geographic trees and country lookups now include empty countries, regions, areas, groups, and summits so fresh databases can be populated. Geographic scope preserves empty branches; search, grade, and resolved owner-only filters still prune by matching routes (#23).
 - Hierarchy deletion cleans only target-typed tags and source keys, refuses unknown foreign-key dependents even when forced, and handles large subtrees with bounded SQL parameters (#23).
 - Country, region, area, and summit-group deletion APIs report descendant counts before confirmation and atomically delete the selected subtree, including route attributes and multi-pitch data; surviving variant links are cleared while unrelated persons, day notes, and hierarchy records remain intact (#23).
 - Six typed sibling/day/participant reorder APIs accept before/after anchors, validate complete scopes, preserve IDs/metadata and hidden siblings, and persist positions atomically; cross-scope/self/missing targets are rejected (#23).

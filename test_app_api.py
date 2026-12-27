@@ -1164,11 +1164,12 @@ def test_hierarchy_lookups_and_wege_filters(client):
 def test_wege_tree_lazy_levels_and_pruning(client):
     _seed_hierarchy_db()
 
-    # Root level=land returns matching countries with N_WEGE
+    # Unfiltered root includes empty countries so the hierarchy can be populated.
     root = client.get("/api/wege/tree").json()
     assert root == {
         "level": "land",
         "items": [
+            {"ID": 3, "LAND": "Afghanistan", "N_WEGE": 0},
             {"ID": 1, "LAND": "Deutschland", "N_WEGE": 3},
             {"ID": 2, "LAND": "Tschechische Republik", "N_WEGE": 1},
         ],
@@ -3756,3 +3757,32 @@ def test_upper_delete_large_subtree_uses_bounded_parameters(canonical_client, mo
     response = canonical_client.delete(f"/api/laender/{summit['LAND_ID']}?force=true")
     assert response.status_code == 200 and response.json()['deleted']['WEGE'] == 2001
     assert canonical_client.get(f"/api/wege/{outside_route['ID']}").json()['ID'] == outside_route['ID']
+
+
+def test_empty_hierarchy_is_reachable_and_geographic_scope_does_not_prune(canonical_client):
+    country = canonical_client.post('/api/laender', json={'LAND': 'Empty country', 'NKZ': 'EC'}).json()
+    assert any(r['ID'] == country['ID'] for r in canonical_client.get('/api/laender').json())
+    region = canonical_client.post('/api/regionen', json={'REGION': 'Empty region', 'LAND_ID': country['ID']}).json()
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Empty area', 'REGION_ID': region['ID']}).json()
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Empty group', 'GEBIET_ID': area['ID']}).json()
+    summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Ungrouped', 'GEBIET_ID': area['ID']}).json()
+    grouped = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Grouped', 'GEBIET_ID': area['ID'], 'GRUPPE_ID': group['ID']}).json()
+    for level, parent_id, expected_id in [('region', country['ID'], region['ID']), ('gebiet', region['ID'], area['ID']), ('gruppe_gipfel', group['ID'], grouped['ID'])]:
+        response = canonical_client.get('/api/wege/tree', params={'level': level, 'parent_id': parent_id})
+        assert response.status_code == 200
+        assert response.json()['items'][0]['ID'] == expected_id and response.json()['items'][0]['N_WEGE'] == 0
+    children = canonical_client.get('/api/wege/tree', params={'level': 'gebiet_children', 'parent_id': area['ID']}).json()
+    assert children['gruppen'] == [{'ID': group['ID'], 'GRUPPE': 'Empty group', 'N_GIPFEL': 1, 'N_WEGE': 0}]
+    assert children['gipfel'] == [{'ID': summit['ID'], 'GIPFEL': 'Ungrouped', 'NAME2': None, 'N_WEGE': 0}]
+    scoped = canonical_client.get('/api/wege/tree', params={'gipfel_id': grouped['ID']}).json()
+    assert scoped['items'] == [{'ID': country['ID'], 'LAND': 'Empty country', 'N_WEGE': 0}]
+    scoped_children = canonical_client.get('/api/wege/tree', params={'level': 'gebiet_children', 'parent_id': area['ID'], 'gipfel_id': grouped['ID']}).json()
+    assert scoped_children['gruppen'][0]['ID'] == group['ID'] and scoped_children['gipfel'] == []
+    assert canonical_client.get('/api/wege/tree', params={'land_id': 1, 'region_id': region['ID']}).json()['items'] == []
+    assert canonical_client.get('/api/wege/tree', params={'gipfel_id': 999999}).json()['items'] == []
+    for filters in ({'search': 'Empty'}, {'grdx_min': 0}, {'grdx_max': 10}):
+        assert canonical_client.get('/api/wege/tree', params=filters).json()['items'] == []
+    person = canonical_client.post('/api/personen', json={'NAME': 'Owner'}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (1, ?, ?)', (person['ID'], 'F'))
+    assert canonical_client.get('/api/wege/tree?only_mine=true').json()['items'] == []

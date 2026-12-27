@@ -1293,10 +1293,9 @@ def get_owner():
 def get_laender():
     with db() as con:
         return rows(con, """
-            SELECT DISTINCT l.ID, l.LAND, l.NKZ
+            SELECT l.ID, l.LAND, l.NKZ
             FROM LAND l
-            JOIN REGIONEN r ON r.LAND_ID = l.ID
-            ORDER BY l.LAND
+            ORDER BY l.LAND, l.ID
         """)
 
 
@@ -2465,6 +2464,77 @@ def get_wege(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, query_params)}
 
 
+def _geographic_filter_path(con, filters: dict[str, Optional[int]]) -> Optional[dict]:
+    lookups = (
+        ("gipfel_id", '''SELECT gp.ID AS gipfel_id, gp.GRUPPE_ID AS gruppe_id, gp.GEBIET_ID AS gebiet_id,
+                        ge.REGION_ID AS region_id, r.LAND_ID AS land_id FROM GIPFEL gp
+                        LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID WHERE gp.ID = ?'''),
+        ("gruppe_id", '''SELECT gg.ID AS gruppe_id, gg.GEBIET_ID AS gebiet_id, ge.REGION_ID AS region_id, r.LAND_ID AS land_id
+                        FROM GIPFELGRUPPEN gg LEFT JOIN GEBIETE ge ON ge.ID = gg.GEBIET_ID
+                        LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID WHERE gg.ID = ?'''),
+        ("gebiet_id", '''SELECT ge.ID AS gebiet_id, ge.REGION_ID AS region_id, r.LAND_ID AS land_id
+                        FROM GEBIETE ge LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID WHERE ge.ID = ?'''),
+        ("region_id", 'SELECT ID AS region_id, LAND_ID AS land_id FROM REGIONEN WHERE ID = ?'),
+        ("land_id", 'SELECT ID AS land_id FROM LAND WHERE ID = ?'),
+    )
+    for key, query in lookups:
+        if filters[key] is not None:
+            path = one(con, query, (filters[key],))
+            if path is None or any(value is not None and path.get(field) != value for field, value in filters.items()):
+                return None
+            return path
+    return {}
+
+
+def _unfiltered_wege_tree(con, level: str, parent_id: Optional[int], conditions: list[str], params: list, filters: dict):
+    path = _geographic_filter_path(con, filters)
+    if path is None:
+        return {"level": level, **({"gruppen": [], "gipfel": []} if level == "gebiet_children" else {"items": []})}
+    definitions = {
+        "land": ("LAND", "LAND", "l.ID", 'LAND node', None, {"land_id": "node.ID"}),
+        "region": ("REGIONEN", "REGION", "r.ID", 'REGIONEN node', "node.LAND_ID", {"land_id": "node.LAND_ID", "region_id": "node.ID"}),
+        "gebiet": ("GEBIETE", "GEBIET", "ge.ID", 'GEBIETE node LEFT JOIN REGIONEN ar ON ar.ID = node.REGION_ID', "node.REGION_ID",
+                   {"land_id": "ar.LAND_ID", "region_id": "node.REGION_ID", "gebiet_id": "node.ID"}),
+        "gruppe": ("GIPFELGRUPPEN", "GRUPPE", "gp.GRUPPE_ID", 'GIPFELGRUPPEN node LEFT JOIN GEBIETE ag ON ag.ID = node.GEBIET_ID LEFT JOIN REGIONEN ar ON ar.ID = ag.REGION_ID', "node.GEBIET_ID",
+                   {"land_id": "ar.LAND_ID", "region_id": "ag.REGION_ID", "gebiet_id": "node.GEBIET_ID", "gruppe_id": "node.ID"}),
+        "gipfel": ("GIPFEL", "GIPFEL", "gp.ID", 'GIPFEL node LEFT JOIN GEBIETE ag ON ag.ID = node.GEBIET_ID LEFT JOIN REGIONEN ar ON ar.ID = ag.REGION_ID', "node.GEBIET_ID",
+                   {"land_id": "ar.LAND_ID", "region_id": "ag.REGION_ID", "gebiet_id": "node.GEBIET_ID", "gruppe_id": "node.GRUPPE_ID", "gipfel_id": "node.ID"}),
+    }
+    def children(kind: str, grouped: bool = False):
+        table, label, count_key, source, parent_key, fields = definitions[kind]
+        restrictions, query_params = [], list(params)
+        extra = ''
+        if kind == "gipfel":
+            extra = ', node.NAME2'
+        if kind == "gruppe":
+            child_filter = ' AND child.ID = ?' if path.get("gipfel_id") is not None else ''
+            extra = f', (SELECT COUNT(*) FROM GIPFEL child WHERE child.GRUPPE_ID = node.ID{child_filter}) AS N_GIPFEL'
+            if child_filter:
+                query_params.append(path["gipfel_id"])
+        if parent_key:
+            if grouped:
+                parent_key = 'node.GRUPPE_ID'
+            restrictions.append(parent_key + ' = ?')
+            query_params.append(parent_id)
+        if kind == "gipfel" and not grouped:
+            restrictions.append('node.GRUPPE_ID IS NULL')
+        for field, expression in fields.items():
+            if field in path:
+                restrictions.append(expression + ' IS ?')
+                query_params.append(path[field])
+        where = ' WHERE ' + ' AND '.join(restrictions) if restrictions else ''
+        route_where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+        return rows(con, f'''WITH matching_counts AS (
+            SELECT {count_key} AS node_id, COUNT(*) AS N_WEGE {_WEG_HIERARCHY_JOINS}
+            {route_where} GROUP BY {count_key})
+            SELECT node.ID, node.{label}{extra}, COALESCE(mc.N_WEGE, 0) AS N_WEGE FROM {source}
+            LEFT JOIN matching_counts mc ON mc.node_id = node.ID {where}
+            ORDER BY {_position_order_sql(con, table, "node", "node." + label)}''', query_params)
+    if level == "gebiet_children":
+        return {"level": level, "gruppen": children("gruppe"), "gipfel": children("gipfel")}
+    return {"level": level, "items": children("gipfel", True) if level == "gruppe_gipfel" else children(level)}
+
+
 @app.get("/api/wege/tree", response_model=WegeTreeResponse)
 def get_wege_tree(
     level: WegeTreeLevel = "land",
@@ -2499,6 +2569,12 @@ def get_wege_tree(
             owner_id=owner_id,
         )
         and_where = (" AND " + " AND ".join(conditions)) if conditions else ""
+
+        content_filtered = bool(search) or grdx_min is not None or grdx_max is not None or (only_mine and owner_id is not None)
+        if not content_filtered and level != "wege":
+            return _unfiltered_wege_tree(con, level, parent_id, conditions, params, {
+                "land_id": land_id, "region_id": region_id, "gebiet_id": gebiet_id, "gruppe_id": gruppe_id, "gipfel_id": gipfel_id,
+            })
 
         if level == "land":
             items = rows(con, f"""
