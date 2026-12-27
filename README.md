@@ -154,6 +154,16 @@ Route attribute collections accept ordered arrays of unique **lookup IDs**, not 
 
 Omitting a collection preserves its rows; `[]` clears it; explicit `null`, duplicate IDs, or nonexistent lookup IDs are rejected. Scalar changes and all supplied collections commit atomically. Ordinary updates preserve omitted scalar fields and source GUIDs/keys, while explicit null clears nullable metadata. New fields require corresponding write columns/constraints; otherwise the API returns 503 without modifying the database. Route and summit moves retain attached routes/ascents and their IDs.
 
+### Ascent Write API
+
+`POST /api/begehungen` / `PUT /api/begehungen/<id>` require `WEG_ID` and a valid exact `YYYY-MM-DD` `DATUM`. Optional fields include `NOTIZ`, historical route ascent number `GEZ` (`null`/`0` unset, `1..99` numbered), and `POSNR`. Position assignment/reorder integration is still pending. Stored uncertain-date fields (`DU`/`DU_TEXT`), TB5 metadata, and source GUIDs are read-only and preserved by ordinary updates. Historical records without a valid exact date cannot be saved through this strict-date API; no fuzzy-date editor or conversion is provided.
+
+`seilschaft` is an ordered participant list: each member requires `PERSON_ID` and role ID `ART`, and can include style ID `STIL`, attempt flag `VERSUCH` (`T`/`F`), participant `NOTIZ`, `POSNR`, and `GRDXBEG`. Omitting the list on update preserves existing members; supplying a list replaces them atomically; `[]` clears participants without deleting the ascent.
+
+The backend derives member `V` from `BEGART.V`, even if a conflicting flag is sent. An omitted `GRDXBEG` derives from the route and style: no style/`af` uses base `GRDX`, `af (o.U.)` uses `GRDXOU`, and `RP`/`flash`/`o.s.` uses `GRDXRP`, with base fallback when the style-specific grade is unset. Without a usable Saxon grade the result is null, not a conversion of `GRDO`. An explicit valid grade overrides derivation; explicit null remains null. Attempts stay attempts. Invalid references or a later participant failure roll back the whole ascent/team write.
+
+This implements write-time derivation for #23, not #5's deferred statistics enhancements, #3's ranked partner picker, or #31's multi-pitch editor. Dual-entry-point ascent UI forms and quick-logging helpers remain pending.
+
 ### Migration Promotion
 
 `migrate_to_sqlite.py` produces a candidate at `TB6.sqlite.candidate` and runs the

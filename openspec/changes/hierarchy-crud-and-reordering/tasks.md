@@ -28,7 +28,7 @@
 - [x] 4.1 Add ascent `GEZ/POSNR` payload/read support while preserving strict ISO dates and read-only DU/TB5 metadata; verify numbering `null/0/1..99`, invalid date/number rollback, and unchanged uncertain-date/source fields with isolated API tests.
 - [x] 4.2 Derive participant `V` from BEGART and omitted `GRDXBEG` from style classification and route grade with manual override; verify base/o.U./RP/flash/onsight, missing/zero style grades, no Saxon grade, explicit override, conflicting V, and attempt flags in parameterized tests.
 - [x] 4.3 Verify atomic ascent/team replacement preserves supplied participant notes and existing explicit grades, and rejects invalid references without partial writes; retain the established team-replacement contract and test empty teams and ordered members.
-- [ ] 4.4 Document derivation/fallback, strict historical-date limits, and manual override in runtime docs, changelog, and journal; verify documentation distinguishes write support here from #5's deferred statistics and #31 multi-pitch work.
+- [x] 4.4 Document derivation/fallback, strict historical-date limits, and manual override in runtime docs, changelog, and journal; verify documentation distinguishes write support here from #5's deferred statistics and #31 multi-pitch work.
 
 ## 5. Persisted default ordering and reorder API
 
