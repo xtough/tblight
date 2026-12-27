@@ -15,11 +15,13 @@ import {
   parseBegehungenSearch,
   parseGebieteSearch,
   parseGebietSearch,
+  parsePersonenSearch,
   parseWegeSearch,
 } from './domain/search.ts'
 import { useI18n } from './i18n/LocaleProvider.tsx'
 import { BegehungenView } from './views/BegehungenView.tsx'
 import { DatenbankView } from './views/DatenbankView.tsx'
+import { PersonenView } from './views/PersonenView.tsx'
 import { WegeView } from './views/WegeView.tsx'
 
 export interface RouterContext {
@@ -132,6 +134,13 @@ export const begehungenDayRoute = createRoute({
   component: BegehungenView,
 })
 
+export const personenRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/personen',
+  validateSearch: parsePersonenSearch,
+  component: PersonenView,
+})
+
 export const statistikRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/statistik',
@@ -154,6 +163,7 @@ export const routeTree = rootRoute.addChildren([
   begehungenYearRoute,
   begehungenMonthRoute,
   begehungenDayRoute,
+  personenRoute,
   statistikRoute,
   datenbankRoute,
 ])

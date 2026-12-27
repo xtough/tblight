@@ -56,13 +56,14 @@ describe('Layout and NavTabs', () => {
     expect(currentUrl(history)).toBe('/begehungen')
   })
 
-  it('shows the header and four navigation tabs in English', async () => {
+  it('shows the header and five navigation tabs in English', async () => {
     mockApi({})
     renderApp('/wege', { lang: 'en' })
     const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Areas & routes',
       'Ascents',
+      'Persons',
       'Statistics',
       'Database',
     ])

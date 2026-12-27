@@ -78,4 +78,13 @@ describe('route tree', () => {
     expect(list.state.location.pathname).toBe('/begehungen')
     expect(validatedSearch(list)).toEqual({ view: 'list', jahr: 2024 })
   })
+
+  it('matches /personen route and round-trips typed search params', async () => {
+    const router = await load('/personen?q=Berg&partners=1&sort=recent&person=5&beg=501')
+    expect(router.state.location.pathname).toBe('/personen')
+    expect(validatedSearch(router)).toEqual({ q: 'Berg', partners: 1, sort: 'recent', person: 5, beg: 501 })
+
+    const clean = await load('/personen?sort=name&partners=0&person=abc')
+    expect(validatedSearch(clean)).toEqual({})
+  })
 })

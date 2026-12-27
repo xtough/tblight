@@ -1,0 +1,144 @@
+.partnersToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  user-select: none;
+}
+
+.partnersToggle[data-selected] {
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+
+.partnersBox {
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  color: var(--bg);
+}
+
+.partnersToggle[data-selected] .partnersBox {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.sortField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sortLabel {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sortSelect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.65rem;
+  min-width: 11rem;
+  cursor: pointer;
+}
+
+.sortPopover {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  min-width: var(--trigger-width);
+  z-index: 50;
+}
+
+.sortListbox {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  outline: none;
+}
+
+.sortOption {
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.sortOption[data-focused],
+.sortOption[data-hovered] {
+  background: var(--surface2);
+}
+
+.sortOption[data-selected] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.addWrap {
+  margin-left: auto;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.master {
+  min-width: 0;
+}
+
+.selectedRow {
+  background: var(--surface2);
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.ownerBadge {
+  font-size: 0.7rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+.countSummary {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  margin: 0 0 0.5rem;
+}
+
+@media (min-width: 960px) {
+  .workspaceSplit {
+    grid-template-columns: minmax(340px, 480px) minmax(0, 1fr);
+  }
+}
