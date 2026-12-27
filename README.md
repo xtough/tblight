@@ -130,7 +130,7 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic creation, editing, and safe deletion at all six levels are available; ascent UI forms and drag-and-drop wiring remain pending.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic and ascent CRUD are available; drag-and-drop wiring remains pending.
 
 In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in the selected parent's detail pane. An area can add a group or ungrouped summit; a group adds a summit with its area/group already selected; a summit adds a route. Creation asks for the name (and country code for countries), then selects the saved record without removing active filters. If filters exclude it, a status message explains why it is absent from the master view. Failed saves retain the draft; cancellation makes no write. A failed view refresh after a successful write never retries creation automatically.
 
@@ -144,7 +144,7 @@ Use **Bearbeiten** / **Edit** in country, region, area, and group detail to upda
 | Cancel or navigate away | **Abbrechen / Cancel**, close, replacement, or browser navigation | Dirty drafts require discard confirmation; pending writes cannot be discarded; failures retain drafts |
 | Delete | **Löschen / Delete** in any geographic detail pane | Initial confirmation, separate dependency confirmation, protected-dependency refusal, surviving-parent selection |
 
-Countries, regions, areas, summit groups, summits, and routes all use this workflow. Database names, notes, and lookup labels remain as stored in both UI languages. Reordering is currently available through the API; drag-and-drop UI and dual-entry-point ascent editing remain pending.
+Countries, regions, areas, summit groups, summits, and routes all use this workflow. Database names, notes, and lookup labels remain as stored in both UI languages. Reordering is currently available through the API; drag-and-drop UI remains pending.
 
 Unfiltered geographic browsing includes empty countries, regions, areas, groups, and summits, with zero route counts. Geographic scope alone retains an empty branch, allowing a fresh database to be populated. Route search, grade filters, and owner-only filtering (when an owner exists) still hide branches without matching routes. `GET /api/laender` includes empty countries for parent selection.
 
@@ -192,7 +192,17 @@ Omitting a collection preserves its rows; `[]` clears it; explicit `null`, dupli
 
 The backend derives member `V` from `BEGART.V`, even if a conflicting flag is sent. An omitted `GRDXBEG` derives from the route and style: no style/`af` uses base `GRDX`, `af (o.U.)` uses `GRDXOU`, and `RP`/`flash`/`o.s.` uses `GRDXRP`, with base fallback when the style-specific grade is unset. Without a usable Saxon grade the result is null, not a conversion of `GRDO`. An explicit valid grade overrides derivation; explicit null remains null. Attempts stay attempts. Invalid references or a later participant failure roll back the whole ascent/team write.
 
-This implements write-time derivation for #23, not #5's deferred statistics enhancements, #3's ranked partner picker, or #31's multi-pitch editor. Dual-entry-point ascent UI forms and quick-logging helpers remain pending.
+This implements write-time derivation for #23, not #5's deferred statistics enhancements, #3's ranked partner picker, or #31's multi-pitch editor.
+
+### Log and Edit Ascents
+
+Use **+ Begehung / + Ascent** in either a route detail pane (route prefilled) or a climbing-day pane (date prefilled). Both use the same editor for exact date, unfiltered searchable/paginated route choice, historical route number `GEZ`, notes, and rope-team members. Add/remove members, choose person/role/style, mark attempts, and optionally override the ascent grade. Existing grades, including empty grades, are preserved until you explicitly choose automatic grading. Editing only ascent metadata leaves the existing team unchanged.
+
+Save opens the ascent through its existing detail link and refreshes related route, temporal, person, and statistics data. Route logging follows the existing link to Begehungen; browser Back returns to the route. Day logging keeps the day and active filters. Open an ascent row to **Bearbeiten / Edit** or **Löschen / Delete**; deleting requires confirmation and returns to the surviving day, while date edits move the selected day context when needed. Failed saves retain drafts and errors; Cancel and navigation never automatically write.
+
+**Heute / Today**, **Zuletzt verwendetes Datum / Last used date**, and **Letzte Seilschaft wiederholen / Repeat last rope team** reuse only successful saves during the current app session. Today uses the local calendar. The other helpers are initially disabled, shared across both entry points, and reset on reload. Repeat copies people, roles, styles, attempts, and order—not notes or manual grade overrides. Grades derive afresh for the target route. Failed/cancelled saves do not update helpers.
+
+Uncertain dates and TB5/source metadata stay read-only. If a historical ascent has a valid exact stored date, that date is locked while supported metadata remains editable. Without a valid exact date, Edit is disabled with an explanation; confirmed deletion remains available. No fuzzy-date conversion, multi-pitch editing, or ranked partner picker is provided.
 
 ### Stored Ordering and Reorder API
 

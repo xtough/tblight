@@ -128,6 +128,7 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 
 ## Core Features
 
+- Shared ascent CRUD from route and climbing-day panes (#23), including exact date/route/numbering, stable-key team editing, style-based grade suggestions/manual overrides, preserved historical data, safe deletion and draft navigation, and successful-save-only session date/team helpers. Ascents remain rows/detail links, not tree levels; drag-and-drop UI is still pending.
 - Geographic inline create/edit/delete at all six hierarchy levels (#23): parent/group context, full raw-metadata editors, zero/unresolved value preservation, recoverable dependency confirmation, compatible-scope/parent recovery, and layout-scoped dirty/pending navigation protection. Backend append/reorder is implemented; ascent editor and drag-and-drop UI are still pending.
 - Country/region POST/PUT APIs (#23 groundwork): complete detail responses, explicit reference validation, per-table integrity guards, and optional-field omission preservation. Hierarchy deletion, positioned append/reorder, and inline UI editing remain pending.
 - Area/group POST/PUT APIs (#23 groundwork): complete metadata writes with manually validated lookup references even where TB6 omitted FK declarations; omitted update fields preserve stored data, explicit null clears nullable metadata, and zero ratings remain valid.

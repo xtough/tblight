@@ -63,7 +63,7 @@
 - [x] 8.2 Integrate create/edit/delete into both WegDetailPanel and temporal day detail, retaining existing ascent detail links and no extra tree level; verify identical payloads/validation, parent/date prefill, selection/history, and route/day synchronization in view tests.
 - [x] 8.3 Add shared session-scoped last-successful-date/team state and Today/Last used date/Repeat last rope team controls; verify local-date boundaries, cross-entry-point reuse, initial disabled state, no update after failure/cancel, and no copied notes/grade overrides.
 - [x] 8.4 Preserve read-only uncertain-date/TB5 data and clearly disable editing when a historical ascent has no valid stored exact date; verify unchanged DU display/data and available safe deletion without inventing an exact date or adding a fuzzy editor.
-- [ ] 8.5 Document dual logging entry points, grade overrides, helper lifetime, and historical-date limitations in runtime docs, changelog, and journal; verify no claims of partner ranking or multi-pitch support.
+- [x] 8.5 Document dual logging entry points, grade overrides, helper lifetime, and historical-date limitations in runtime docs, changelog, and journal; verify no claims of partner ranking or multi-pitch support.
 
 ## 9. Accessible drag-and-drop wiring
 
