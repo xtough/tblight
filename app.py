@@ -848,7 +848,8 @@ def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optiona
         with write_db() as con:
             _ensure_table_writable(con, table, tuple(type(payload).model_fields), foreign_keys)
             data = payload.model_dump(exclude_unset=record_id is not None)
-            if record_id is not None and not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (record_id,)).fetchone():
+            existing = one(con, f'SELECT * FROM "{table}" WHERE ID = ?', (record_id,)) if record_id is not None else None
+            if record_id is not None and existing is None:
                 raise HTTPException(status_code=404, detail=f"{table} {record_id} not found")
             for field, lookup in {
                 "LAND_ID": "LAND", "REGION_ID": "REGIONEN", "GEBIET_ID": "GEBIETE",
@@ -856,7 +857,13 @@ def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optiona
             }.items():
                 if field in data:
                     _check_reference(con, lookup, data[field], field)
-            return _persist_record(con, table, data, record_id)
+            saved_id = _persist_record(con, table, data, record_id)
+            if table == "GIPFELGRUPPEN" and existing and data.get("GEBIET_ID", existing["GEBIET_ID"]) != existing["GEBIET_ID"]:
+                _ensure_table_writable(con, "GIPFEL", ("GEBIET_ID", "GRUPPE_ID"), (
+                    ("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID"),
+                ))
+                con.execute('UPDATE GIPFEL SET GEBIET_ID = ? WHERE GRUPPE_ID = ?', (data["GEBIET_ID"], saved_id))
+            return saved_id
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 

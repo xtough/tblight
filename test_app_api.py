@@ -3017,3 +3017,50 @@ def test_upper_group_invalid_references_leave_rows_unchanged(canonical_client, f
     assert response.status_code == 422
     with sqlite3.connect(backend.get_db_path()) as con:
         assert con.execute('SELECT COUNT(*) FROM GIPFELGRUPPEN').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('fail_move', [False, True])
+def test_upper_group_move_preserves_subtree_and_rolls_back(canonical_client, fail_move):
+    region = _canonical_region(canonical_client)
+    first = canonical_client.post('/api/gebiete', json={'GEBIET': 'First', 'REGION_ID': region['ID']}).json()
+    second = canonical_client.post('/api/gebiete', json={'GEBIET': 'Second', 'REGION_ID': region['ID']}).json()
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': first['ID'], 'NOTIZ': 'Keep'}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO GIPFEL (ID, GEBIET_ID, GRUPPE_ID, GIPFEL, PRIVAT, POSNR) VALUES (100, ?, ?, ?, ?, ?)',
+                    (first['ID'], group['ID'], 'Summit', 'F', 7))
+        con.executescript('''
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, POSNR) VALUES (100, 100, 'Route', 5);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, NOTIZ) VALUES (100, 100, '2025-01-01', 'Keep ascent');
+        ''')
+        before_routes = con.execute('SELECT * FROM WEGE').fetchall()
+        before_ascents = con.execute('SELECT * FROM BEGEHUNGEN').fetchall()
+        if fail_move:
+            con.executescript("CREATE TRIGGER refuse_summit_move BEFORE UPDATE OF GEBIET_ID ON GIPFEL BEGIN SELECT RAISE(ABORT, 'blocked'); END;")
+    response = canonical_client.put(f"/api/gipfelgruppen/{group['ID']}", json={'GRUPPE': 'Renamed', 'GEBIET_ID': second['ID']})
+    assert response.status_code == (422 if fail_move else 200)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        expected_area = first['ID'] if fail_move else second['ID']
+        assert con.execute('SELECT GEBIET_ID FROM GIPFELGRUPPEN WHERE ID = ?', (group['ID'],)).fetchone()[0] == expected_area
+        assert con.execute('SELECT GEBIET_ID, GRUPPE_ID, POSNR FROM GIPFEL WHERE ID = 100').fetchone() == (expected_area, group['ID'], 7)
+        assert con.execute('SELECT * FROM WEGE').fetchall() == before_routes
+        assert con.execute('SELECT * FROM BEGEHUNGEN').fetchall() == before_ascents
+    detail = canonical_client.get(f"/api/gipfelgruppen/{group['ID']}").json()
+    assert detail['NOTIZ'] == 'Keep'
+    assert detail['GRUPPE'] == ('Group' if fail_move else 'Renamed')
+    assert detail['gipfel'][0]['ID'] == 100
+
+
+def test_upper_region_area_moves_validate_and_preserve_descendants(canonical_client):
+    region = _canonical_region(canonical_client)
+    other_land = canonical_client.post('/api/laender', json={'LAND': 'Other', 'NKZ': 'O'}).json()
+    other_region = canonical_client.post('/api/regionen', json={'REGION': 'Other', 'LAND_ID': other_land['ID']}).json()
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID'], 'NOTIZ': 'Keep'}).json()
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': area['ID']}).json()
+    moved_region = canonical_client.put(f"/api/regionen/{region['ID']}", json={'REGION': 'Region', 'LAND_ID': other_land['ID']})
+    assert moved_region.status_code == 200 and moved_region.json()['LAND'] == 'Other'
+    moved_area = canonical_client.put(f"/api/gebiete/{area['ID']}", json={'GEBIET': 'Area', 'REGION_ID': other_region['ID']})
+    assert moved_area.status_code == 200 and moved_area.json()['NOTIZ'] == 'Keep'
+    assert canonical_client.get(f"/api/gipfelgruppen/{group['ID']}").json()['REGION_ID'] == other_region['ID']
+    failed = canonical_client.put(f"/api/gebiete/{area['ID']}", json={'GEBIET': 'Bad', 'REGION_ID': 99999})
+    assert failed.status_code == 422
+    assert canonical_client.get(f"/api/gebiete/{area['ID']}").json()['GEBIET'] == 'Area'
