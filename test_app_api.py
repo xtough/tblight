@@ -3630,3 +3630,63 @@ def test_statistics_accepts_partner_created_without_first_name(client):
     response = client.get('/api/stats')
     assert response.status_code == 200
     assert {'NAME': 'Weber', 'N': 1} in response.json()['top_partners']
+
+
+def _upper_delete_fixture(client):
+    summit = _canonical_summit(client)
+    outside = _canonical_summit(client)
+    group = client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': summit['GEBIET_ID']}).json()
+    assert client.put(f"/api/gipfel/{summit['ID']}", json={'GIPFEL': 'Summit', 'GEBIET_ID': summit['GEBIET_ID'], 'GRUPPE_ID': group['ID']}).status_code == 200
+    route = client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID'], **_attribute_ids()}).json()
+    outside_route = client.post('/api/wege', json={'WEG': 'Outside variant', 'GIPFEL_ID': outside['ID'], 'VAR_ZU': route['ID']}).json()
+    person = client.post('/api/personen', json={'NAME': 'Owner'}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (1, ?, ?)', (person['ID'], 'F'))
+        con.execute('INSERT INTO MSL (WEG_ID, NSL) VALUES (?, 2)', (route['ID'],))
+    ascent = client.post('/api/begehungen', json={'WEG_ID': route['ID'], 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 1}]}).json()
+    note = client.post('/api/tagesnotizen', json={'DATUM': '2025-01-01', 'TITEL': 'Keep'}).json()
+    return summit, group, route, ascent, person, note, outside, outside_route
+
+
+@pytest.mark.parametrize('resource,key', [('laender', 'LAND_ID'), ('regionen', 'REGION_ID'), ('gebiete', 'GEBIET_ID'), ('gipfelgruppen', 'group')])
+def test_upper_delete_warns_and_cascades_only_target_subtree(canonical_client, resource, key):
+    summit, group, route, ascent, person, note, outside, outside_route = _upper_delete_fixture(canonical_client)
+    record_id = group['ID'] if key == 'group' else summit[key]
+    path = f'/api/{resource}/{record_id}'
+    warning = canonical_client.delete(path)
+    assert warning.status_code == 409
+    counts = warning.json()['detail']['dependents']
+    assert counts['GIPFEL'] == counts['WEGE'] == counts['BEGEHUNGEN'] == counts['SEILSCHAFT'] == counts['MSL'] == 1
+    assert counts['WEGE_VAR_ZU'] == 1
+    assert all(counts[m[0]] == 2 for m in backend.ROUTE_ATTRIBUTES.values())
+    assert canonical_client.get(f"/api/gipfel/{summit['ID']}").json()['ID'] == summit['ID']
+    result = canonical_client.delete(path + '?force=true')
+    assert result.status_code == 200
+    assert result.json()['deleted']['WEGE_VAR_ZU_CLEARED'] == 1
+    assert canonical_client.get(f"/api/gipfel/{summit['ID']}").json() == {}
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json() == {}
+    assert canonical_client.get(f"/api/begehungen/{ascent['ID']}").json() == {}
+    assert canonical_client.get(f"/api/gipfel/{outside['ID']}").json()['ID'] == outside['ID']
+    remaining = canonical_client.get(f"/api/wege/{outside_route['ID']}").json()
+    assert remaining['WEG'] == 'Outside variant' and remaining['VAR_ZU'] is None
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT NAME FROM PERSONEN WHERE ID = ?', (person['ID'],)).fetchone()[0] == 'Owner'
+        assert con.execute('SELECT TITEL FROM TAGESNOTIZ WHERE ID = ?', (note['ID'],)).fetchone()[0] == 'Keep'
+        assert con.execute('PRAGMA foreign_key_check').fetchall() == []
+
+
+@pytest.mark.parametrize('resource', ['laender', 'regionen', 'gebiete', 'gipfelgruppen'])
+def test_upper_delete_empty_targets_and_missing_ids(canonical_client, resource):
+    country = canonical_client.post('/api/laender', json={'LAND': 'Empty', 'NKZ': 'E'}).json()
+    target = country
+    if resource != 'laender':
+        target = canonical_client.post('/api/regionen', json={'REGION': 'Empty', 'LAND_ID': country['ID']}).json()
+    if resource in ('gebiete', 'gipfelgruppen'):
+        target = canonical_client.post('/api/gebiete', json={'GEBIET': 'Empty', 'REGION_ID': target['ID']}).json()
+    if resource == 'gipfelgruppen':
+        target = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Empty', 'GEBIET_ID': target['ID']}).json()
+    result = canonical_client.delete(f"/api/{resource}/{target['ID']}")
+    assert result.status_code == 200
+    assert sum(result.json()['deleted'].values()) == 1
+    assert canonical_client.delete(f'/api/{resource}/999999').status_code == 404

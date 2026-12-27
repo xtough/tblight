@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Country, region, area, and summit-group deletion APIs report descendant counts before confirmation and atomically delete the selected subtree, including route attributes and multi-pitch data; surviving variant links are cleared while unrelated persons, day notes, and hierarchy records remain intact (#23).
 - Six typed sibling/day/participant reorder APIs accept before/after anchors, validate complete scopes, preserve IDs/metadata and hidden siblings, and persist positions atomically; cross-scope/self/missing targets are rejected (#23).
 - Positioned hierarchy records and ascents now append last on creation or parent/group/day changes, including hidden or null-position siblings; rope-team creation follows submitted list order, and ordinary edits retain stored order (#23).
 - Ascent writes derive participant lead flags from role metadata and omitted ascent grades from route/style (base, o.U., or RP with base fallback); explicit valid grade overrides and participant notes are preserved (#23).

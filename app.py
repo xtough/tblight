@@ -468,6 +468,12 @@ def _in_clause(ids: list[int]) -> str:
     return ", ".join("?" for _ in ids)
 
 
+def _weg_selection(selection: list[int] | tuple[str, list]) -> tuple[str, list]:
+    if isinstance(selection, tuple):
+        return selection
+    return _in_clause(selection), selection
+
+
 def _count_begehung_dependents(con: sqlite3.Connection, beg_id: int) -> dict[str, int]:
     count = con.execute(
         "SELECT COUNT(*) FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,)
@@ -476,15 +482,15 @@ def _count_begehung_dependents(con: sqlite3.Connection, beg_id: int) -> dict[str
 
 
 def _count_weg_dependents(
-    con: sqlite3.Connection, weg_ids: list[int], existing: set[str]
+    con: sqlite3.Connection, weg_ids: list[int] | tuple[str, list], existing: set[str]
 ) -> dict[str, int]:
     if not weg_ids:
         return {}
-    ph = _in_clause(weg_ids)
+    ph, params = _weg_selection(weg_ids)
     dependents: dict[str, int] = {}
 
     beg_count = con.execute(
-        f"SELECT COUNT(*) FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", weg_ids
+        f"SELECT COUNT(*) FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", params
     ).fetchone()[0]
     if beg_count > 0:
         dependents["BEGEHUNGEN"] = beg_count
@@ -492,7 +498,7 @@ def _count_weg_dependents(
     seil_count = con.execute(
         f"SELECT COUNT(*) FROM SEILSCHAFT WHERE BEGEHUNG_ID IN "
         f"(SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({ph}))",
-        weg_ids,
+        params,
     ).fetchone()[0]
     if seil_count > 0:
         dependents["SEILSCHAFT"] = seil_count
@@ -500,14 +506,14 @@ def _count_weg_dependents(
     for tbl in WEG_CHILD_TABLES:
         if tbl in existing:
             cnt = con.execute(
-                f'SELECT COUNT(*) FROM "{tbl}" WHERE WEG_ID IN ({ph})', weg_ids
+                f'SELECT COUNT(*) FROM "{tbl}" WHERE WEG_ID IN ({ph})', params
             ).fetchone()[0]
             if cnt > 0:
                 dependents[tbl] = cnt
 
     var_zu_count = con.execute(
         f"SELECT COUNT(*) FROM WEGE WHERE VAR_ZU IN ({ph}) AND ID NOT IN ({ph})",
-        weg_ids + weg_ids,
+        params + params,
     ).fetchone()[0]
     if var_zu_count > 0:
         dependents["WEGE_VAR_ZU"] = var_zu_count
@@ -516,32 +522,32 @@ def _count_weg_dependents(
 
 
 def _delete_wege_cascade(
-    con: sqlite3.Connection, weg_ids: list[int], existing: set[str]
+    con: sqlite3.Connection, weg_ids: list[int] | tuple[str, list], existing: set[str]
 ) -> dict[str, int]:
     if not weg_ids:
         return {}
-    ph = _in_clause(weg_ids)
+    ph, params = _weg_selection(weg_ids)
     deleted: dict[str, int] = {}
 
     ext_var_cur = con.execute(
         f"UPDATE WEGE SET VAR_ZU = NULL WHERE VAR_ZU IN ({ph}) AND ID NOT IN ({ph})",
-        weg_ids + weg_ids,
+        params + params,
     )
     if ext_var_cur.rowcount > 0:
         deleted["WEGE_VAR_ZU_CLEARED"] = ext_var_cur.rowcount
     # Clear intra-set VAR_ZU links so ON DELETE RESTRICT is unaffected by row delete order
-    con.execute(f"UPDATE WEGE SET VAR_ZU = NULL WHERE VAR_ZU IN ({ph})", weg_ids)
+    con.execute(f"UPDATE WEGE SET VAR_ZU = NULL WHERE VAR_ZU IN ({ph})", params)
 
     seil_cur = con.execute(
         f"DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID IN "
         f"(SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({ph}))",
-        weg_ids,
+        params,
     )
     if seil_cur.rowcount > 0:
         deleted["SEILSCHAFT"] = seil_cur.rowcount
 
     beg_cur = con.execute(
-        f"DELETE FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", weg_ids
+        f"DELETE FROM BEGEHUNGEN WHERE WEG_ID IN ({ph})", params
     )
     if beg_cur.rowcount > 0:
         deleted["BEGEHUNGEN"] = beg_cur.rowcount
@@ -549,16 +555,98 @@ def _delete_wege_cascade(
     for tbl in WEG_CHILD_TABLES:
         if tbl in existing:
             cur = con.execute(
-                f'DELETE FROM "{tbl}" WHERE WEG_ID IN ({ph})', weg_ids
+                f'DELETE FROM "{tbl}" WHERE WEG_ID IN ({ph})', params
             )
             if cur.rowcount > 0:
                 deleted[tbl] = cur.rowcount
 
-    weg_cur = con.execute(f"DELETE FROM WEGE WHERE ID IN ({ph})", weg_ids)
+    weg_cur = con.execute(f"DELETE FROM WEGE WHERE ID IN ({ph})", params)
     if weg_cur.rowcount > 0:
         deleted["WEGE"] = weg_cur.rowcount
 
     return deleted
+
+
+def _hierarchy_subtree(table: str, record_id: int) -> dict[str, tuple[str, list]]:
+    """Fixed domain relationships; selections remain bounded by root parameters."""
+    selections = {table: (f'SELECT ID FROM "{table}" WHERE ID = ?', [record_id])}
+    for parent, child, foreign_key in (
+        ("LAND", "REGIONEN", "LAND_ID"),
+        ("REGIONEN", "GEBIETE", "REGION_ID"),
+        ("GEBIETE", "GIPFELGRUPPEN", "GEBIET_ID"),
+    ):
+        if parent in selections:
+            query, params = selections[parent]
+            selections[child] = (f'SELECT ID FROM "{child}" WHERE "{foreign_key}" IN ({query})', params)
+    if "GEBIETE" in selections:
+        area_query, area_params = selections["GEBIETE"]
+        group_query, group_params = selections["GIPFELGRUPPEN"]
+        selections["GIPFEL"] = (f'SELECT ID FROM GIPFEL WHERE GEBIET_ID IN ({area_query}) OR GRUPPE_ID IN ({group_query})', area_params + group_params)
+    elif "GIPFELGRUPPEN" in selections:
+        query, params = selections["GIPFELGRUPPEN"]
+        selections["GIPFEL"] = (f'SELECT ID FROM GIPFEL WHERE GRUPPE_ID IN ({query})', params)
+    query, params = selections["GIPFEL"]
+    selections["WEGE"] = (f'SELECT ID FROM WEGE WHERE GIPFEL_ID IN ({query})', params)
+    return selections
+
+
+def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
+    relationships = {
+        "LAND": (), "REGIONEN": (("LAND_ID", "LAND", "ID"),),
+        "GEBIETE": (("REGION_ID", "REGIONEN", "ID"),),
+        "GIPFELGRUPPEN": (("GEBIET_ID", "GEBIETE", "ID"),),
+        "GIPFEL": (("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID")),
+        "WEGE": (("GIPFEL_ID", "GIPFEL", "ID"),),
+    }
+    try:
+        with write_db() as con:
+            _ensure_table_writable(con, table, ("ID",), relationships[table])
+            if not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (record_id,)).fetchone():
+                raise HTTPException(status_code=404, detail=f"{table} {record_id} not found")
+            selections = _hierarchy_subtree(table, record_id)
+            counts = {}
+            for child, (query, params) in selections.items():
+                _ensure_table_writable(con, child, tuple(fk[0] for fk in relationships[child]), relationships[child])
+                count = con.execute(f'SELECT COUNT(*) FROM ({query})', params).fetchone()[0]
+                if child != table and count:
+                    counts[child] = count
+            existing = _existing_tables(con)
+            counts.update(_count_weg_dependents(con, selections["WEGE"], existing))
+            if counts and not force:
+                raise HTTPException(status_code=409, detail={
+                    "message": f"{table} {record_id} has dependent records; confirm with force=true to delete its subtree.",
+                    "dependents": counts,
+                })
+            deleted = _delete_wege_cascade(con, selections["WEGE"], existing)
+            for child in ("GIPFEL", "GIPFELGRUPPEN", "GEBIETE", "REGIONEN", "LAND"):
+                if child in selections:
+                    query, params = selections[child]
+                    cursor = con.execute(f'DELETE FROM "{child}" WHERE ID IN ({query})', params)
+                    if cursor.rowcount:
+                        deleted[child] = cursor.rowcount
+            return {"deleted": deleted}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail=f"Cannot delete subtree due to a foreign key constraint: {exc}") from exc
+
+
+@app.delete("/api/laender/{land_id}", response_model=DeleteResult)
+def delete_land(land_id: int, force: bool = Query(False)):
+    return _delete_upper_hierarchy("LAND", land_id, force)
+
+
+@app.delete("/api/regionen/{region_id}", response_model=DeleteResult)
+def delete_region(region_id: int, force: bool = Query(False)):
+    return _delete_upper_hierarchy("REGIONEN", region_id, force)
+
+
+@app.delete("/api/gebiete/{gebiet_id}", response_model=DeleteResult)
+def delete_gebiet(gebiet_id: int, force: bool = Query(False)):
+    return _delete_upper_hierarchy("GEBIETE", gebiet_id, force)
+
+
+@app.delete("/api/gipfelgruppen/{gruppe_id}", response_model=DeleteResult)
+def delete_gruppe(gruppe_id: int, force: bool = Query(False)):
+    return _delete_upper_hierarchy("GIPFELGRUPPEN", gruppe_id, force)
 
 
 def _check_grades_exist(con: sqlite3.Connection, grades: dict[str, Optional[int]]) -> None:
