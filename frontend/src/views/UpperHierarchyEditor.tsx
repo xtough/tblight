@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GebietDetail, GruppeDetail, HierarchySaveRequest, LandDetail, RegionDetail } from '../api/types.ts'
-import { EditorActions, EditorError } from '../components/EditControls.tsx'
+import { EditorActions, EditorChoice as Choice, EditorError } from '../components/EditControls.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -44,15 +44,6 @@ function payload(request: UpperEditRequest, values: Values, initial: Values): Hi
       ...(values.quality !== initial.quality ? { QGR: optionalNumber(values.quality, true) } : {}),
       ...(values.children !== initial.children ? { KINDFGR: optionalNumber(values.children, true) } : {}) } }
   }
-}
-
-function Choice({ label, value, options, onChange, required = false }: { label: string; value: string; options: { id: number; label: string }[]; onChange: (value: string) => void; required?: boolean }) {
-  const { t } = useI18n()
-  return <label className={styles.field}>{label}<select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
-    <option value="">{t('edit.none')}</option>
-    {value !== '' && !options.some((option) => String(option.id) === value) ? <option value={value}>#{value}</option> : null}
-    {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-  </select></label>
 }
 
 export function UpperHierarchyEditor({ request, onCancel, onSaved }: { request: UpperEditRequest; onCancel: () => void; onSaved: (path: HierarchyPathSource, moved: boolean) => void }) {

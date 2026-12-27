@@ -7,8 +7,18 @@ import styles from './EditControls.module.css'
 
 export function EditorError({ error }: { error: unknown }) {
   const { t } = useI18n()
-  const detail = error instanceof RangeError && error.message === 'invalidNumber' ? t('edit.invalidNumber') : mutationErrorDetail(error)
+  const detail = error instanceof RangeError && error.message === 'invalidNumber' ? t('edit.invalidNumber')
+    : error instanceof RangeError && error.message === 'invalidRecurringDate' ? t('edit.invalidRecurringDate') : mutationErrorDetail(error)
   return error == null ? null : <p className={styles.error} role="alert">{detail ?? t('state.unknownError')}</p>
+}
+
+export function EditorChoice({ label, value, options, onChange, required = false }: { label: string; value: string; options: { id: number; label: string }[]; onChange: (value: string) => void; required?: boolean }) {
+  const { t } = useI18n()
+  return <label className={styles.field}>{label}<select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
+    <option value="">{t('edit.none')}</option>
+    {value !== '' && !options.some((option) => String(option.id) === value) ? <option value={value}>#{value}</option> : null}
+    {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+  </select></label>
 }
 
 export function EditorActions({ isPending, onCancel }: { isPending: boolean; onCancel: () => void }) {

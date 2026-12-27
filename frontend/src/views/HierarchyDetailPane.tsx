@@ -415,6 +415,8 @@ export function HierarchyDetailPane({
     case 'gipfel':
       return (
         <GipfelDetailPanel
+          key={selected.id}
+          onMoved={onMoved}
           actions={actions}
           id={selected.id}
           mode={mode}

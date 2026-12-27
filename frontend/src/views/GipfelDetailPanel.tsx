@@ -1,5 +1,6 @@
 import { useGipfelDetail } from '../api/queries.ts'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button } from 'react-aria-components'
 import type { GipfelDetail, GipfelWeg } from '../api/types.ts'
 import { Rating, RouteGrade, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
@@ -8,6 +9,9 @@ import { Empty, QueryView } from '../components/StateViews.tsx'
 import { formatCoordinate, formatCount, formatRecurringInterval, orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './GipfelDetailPanel.module.css'
+import editStyles from '../components/EditControls.module.css'
+import { SummitEditor } from './SummitEditor.tsx'
+import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 
 interface Props {
   id: number
@@ -15,6 +19,7 @@ interface Props {
   onOpenWeg: (wegId: number) => void
   mode?: DetailPanelMode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }
 
 function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, ReactNode][] {
@@ -33,10 +38,11 @@ function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, 
   return items
 }
 
-export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', actions }: Props) {
+export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', actions, onMoved }: Props) {
   const { t, tn, locale } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
+  const [editing, setEditing] = useState(false)
 
   const locationParts = [g?.GRUPPE, g?.GEBIET, g?.REGION].filter((part): part is string => Boolean(part))
 
@@ -44,7 +50,7 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', acti
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!g?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={g?.GIPFEL ?? (query.isPending ? t('state.loading') : t('gipfel.title'))}
       subtitle={
@@ -60,6 +66,7 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', acti
       <QueryView query={query}>
         {(gipfel) => {
           if (!gipfel.ID) return <Empty>{t('gipfel.notFound')}</Empty>
+          if (editing) return <SummitEditor key={gipfel.ID} detail={gipfel} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} />
           const items = metadataItems(gipfel, t, locale)
           const hasClosure = gipfel.STATUS != null && gipfel.STATUS > 0
           const hasProgress = (gipfel.OWNER_N_BEGEHUNGEN ?? 0) > 0

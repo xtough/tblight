@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flagInput, flagValue, optionalNumber, optionalText, textInput } from './edit.ts'
+import { flagInput, flagValue, optionalNumber, optionalText, recurringDateInput, recurringDayNumber, textInput } from './edit.ts'
 
 describe('edit value conversion', () => {
   it('distinguishes empty values from zero and trims optional text', () => {
@@ -24,5 +24,20 @@ describe('edit value conversion', () => {
     expect(flagInput('T')).toBe(true)
     expect(flagInput('F')).toBe(false)
     expect(flagInput(null)).toBe(false)
+  })
+
+  it('round-trips every recurring non-leap date without inventing a year', () => {
+    for (let ordinal = 1; ordinal <= 365; ordinal++) {
+      const input = recurringDateInput(ordinal)
+      expect(recurringDayNumber(input.day, input.month)).toBe(ordinal)
+    }
+    expect(recurringDateInput(46)).toEqual({ day: '15', month: '2' })
+    expect(recurringDateInput(0)).toEqual({ day: '', month: '' })
+    expect(recurringDateInput(366)).toEqual({ day: '', month: '' })
+    expect(recurringDayNumber('', '')).toBeNull()
+  })
+
+  it.each([['29', '2'], ['31', '4'], ['', '2'], ['1', '13']])('rejects invalid recurring date %s/%s', (day, month) => {
+    expect(() => recurringDayNumber(day, month)).toThrow(RangeError)
   })
 })

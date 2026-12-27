@@ -116,6 +116,9 @@ export async function reorderEntity(request: ReorderRequest, signal?: Signal) {
 export const fetchGrades = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/grade_lookup', { signal }))
 
+export const fetchGipfeltypen = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gipfeltypen', { signal }))
+
 export const fetchPersonen = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/personen', { signal }))
 
