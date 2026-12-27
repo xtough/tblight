@@ -4,8 +4,11 @@ import { translate } from '../i18n/lang.ts'
 import {
   DASH,
   formatCount,
+  formatGuidebookSummary,
+  formatRouteGradeText,
   gradeLabel,
   orDash,
+  originalGradeSuffix,
   personName,
   qualityLabel,
   qualitySymbol,
@@ -116,5 +119,49 @@ describe('formatCount', () => {
     expect(formatCount(2769, 'de-DE')).toBe('2.769')
     expect(formatCount(2769, 'en-US')).toBe('2,769')
     expect(formatCount(42, 'en-US')).toBe('42')
+  })
+})
+
+describe('formatRouteGradeText & originalGradeSuffix', () => {
+  it('combines jump grade and Saxon base grade or renders either standalone', () => {
+    expect(formatRouteGradeText({ grdx: 2, gradText: 'II', grdspText: '2' })).toBe('2 / II')
+    expect(formatRouteGradeText({ grdx: 0, gradText: null, grdspText: '3' })).toBe('3')
+    expect(formatRouteGradeText({ grdx: 9, gradText: 'VIIb', grdspText: null })).toBe('VIIb')
+    expect(formatRouteGradeText({ grdx: 0, gradText: null, grdspText: null })).toBeNull()
+  })
+
+  it('returns original grade only when non-empty and distinct from primary grade', () => {
+    expect(originalGradeSuffix('4-', 'IV')).toBe('4-')
+    expect(originalGradeSuffix(' 6 ', 'VI')).toBe('6')
+    expect(originalGradeSuffix('IV', 'IV')).toBeNull()
+    expect(originalGradeSuffix('   ', 'IV')).toBeNull()
+    expect(originalGradeSuffix(null, 'IV')).toBeNull()
+  })
+})
+
+describe('formatGuidebookSummary', () => {
+  it('formats warning, stars/classic, and grade deviations concisely', () => {
+    expect(
+      formatGuidebookSummary({
+        warning: 'T',
+        ratingText: '**',
+        gradText: 'VIIa',
+        gradOuText: 'VIIb',
+        gradRpText: 'VIIc',
+        grdspText: '1',
+      }),
+    ).toBe('! · ** · 1 / VIIa (VIIb) RP VIIc')
+
+    expect(
+      formatGuidebookSummary({
+        warning: 'F',
+        ratingText: '° *',
+        classic: true,
+        classicLabel: 'Klassiker',
+        gradText: 'VI',
+      }),
+    ).toBe('° * (Klassiker) · VI')
+
+    expect(formatGuidebookSummary({ warning: 'F', ratingText: null, gradText: null })).toBeNull()
   })
 })

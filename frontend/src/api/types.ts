@@ -60,6 +60,10 @@ export type WegeTreeResponse =
   paths['/api/wege/tree']['get']['responses']['200']['content']['application/json']
 
 export type WegBegehung = Schemas['WegBegehung']
+export type WegLageTag = Schemas['WegLageTag']
+export type WegEignungTag = Schemas['WegEignungTag']
+export type WegInfoTag = Schemas['WegInfoTag']
+export type WegVariantRef = Schemas['WegVariantRef']
 export type WegDetail = Schemas['WegDetail']
 
 export type OwnerRole = Schemas['BegehungListItem']['OWNER_ROLE']

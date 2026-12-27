@@ -320,6 +320,12 @@ export const wegDetail: WegDetail = {
   sicherung: [{ SIART: 'Ring' }],
   anforderung: [{ ANFORDERUNG: 'Ausdauer' }],
   neigung: [{ NEIGUNG: 'senkrecht' }],
+  W_KKF_KLASSIKER: false,
+  lage: [],
+  eignung: [],
+  info: [],
+  parent_weg: null,
+  varianten: [],
   begehungen: [
     { ID: 501, DATUM: '2024-05-17', NOTIZ: null, PARTNER: 'Erika Berg, Max Muster', STIL: 'af', ART: 'Vorstieg', EIGENE: true },
     { ID: 17, DATUM: '1906-04-01', NOTIZ: null, PARTNER: 'Oscar Schuster', STIL: null, ART: null, EIGENE: false },

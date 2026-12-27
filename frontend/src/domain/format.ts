@@ -15,6 +15,55 @@ export function gradeLabel(grdx: number | null | undefined, text: string | null 
   return null
 }
 
+/** Combine optional Saxon jump grade (GRDSP) and base grade: "2 / II", "3", "VIIb", or null. */
+export function formatRouteGradeText(parts: {
+  grdx?: number | null
+  gradText?: string | null
+  grdspText?: string | null
+}): string | null {
+  const jump = parts.grdspText?.trim() || null
+  const base = gradeLabel(parts.grdx, parts.gradText)
+  if (jump && base) return `${jump} / ${base}`
+  return jump ?? base
+}
+
+/** Return trimmed GRDO when non-empty and distinct from the primary Saxon grade text. */
+export function originalGradeSuffix(
+  grdo: string | null | undefined,
+  primaryGrade: string | null | undefined,
+): string | null {
+  const orig = grdo?.trim() || null
+  if (!orig) return null
+  if (primaryGrade && orig === primaryGrade.trim()) return null
+  return orig
+}
+
+/** Compact single-line summary for a Standardführer (Heini) or Kompaktführer (KKF) entry, or null if empty. */
+export function formatGuidebookSummary(entry: {
+  warning?: string | null
+  ratingText?: string | null
+  classic?: boolean | null
+  gradText?: string | null
+  gradOuText?: string | null
+  gradRpText?: string | null
+  grdspText?: string | null
+  classicLabel?: string
+}): string | null {
+  const tokens: string[] = []
+  if (entry.warning === 'T') tokens.push('!')
+  const rating = entry.ratingText?.trim() || null
+  if (rating) {
+    tokens.push(entry.classic && entry.classicLabel ? `${rating} (${entry.classicLabel})` : rating)
+  }
+  const gradeParts: string[] = []
+  const base = formatRouteGradeText({ gradText: entry.gradText, grdspText: entry.grdspText })
+  if (base) gradeParts.push(base)
+  if (entry.gradOuText?.trim()) gradeParts.push(`(${entry.gradOuText.trim()})`)
+  if (entry.gradRpText?.trim()) gradeParts.push(`RP ${entry.gradRpText.trim()}`)
+  if (gradeParts.length > 0) tokens.push(gradeParts.join(' '))
+  return tokens.length > 0 ? tokens.join(' · ') : null
+}
+
 const QUALITY: Record<string, [symbol: string, key: MessageKey]> = {
   '-2': ['--', 'quality.veryPoor'],
   '-1': ['-', 'quality.poor'],

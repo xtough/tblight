@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client.ts'
 import { LocaleProvider } from '../i18n/LocaleProvider.tsx'
 import { mockApi, renderApp } from '../test/render.tsx'
+import { RouteGrade } from './Badges.tsx'
 import { Paginator } from './Paginator.tsx'
 import { Empty, QueryView } from './StateViews.tsx'
 
@@ -104,5 +105,28 @@ describe('shared components in English', () => {
     mockApi({})
     renderApp('/nirgendwo', { lang: 'en' })
     expect(await screen.findByText('Page not found.')).toBeInTheDocument()
+  })
+})
+
+describe('RouteGrade', () => {
+  it('renders jump + base grade, standalone jump grade, and bracketed original grade without duplicates', () => {
+    const { rerender, container } = render(<RouteGrade grdx={2} text="II" grdspText="2" />)
+    expect(container).toHaveTextContent('2 / II')
+
+    rerender(<RouteGrade grdx={0} text={null} grdspText="3" />)
+    expect(container).toHaveTextContent('3')
+
+    rerender(<RouteGrade grdx={5} text="IV" grdo="4-" />)
+    expect(container).toHaveTextContent('IV [4-]')
+
+    rerender(<RouteGrade grdx={5} text="IV" grdo="IV" />)
+    expect(container).toHaveTextContent('IV')
+    expect(container).not.toHaveTextContent('[IV]')
+
+    rerender(<RouteGrade grdx={0} text={null} grdo="6a" />)
+    expect(container).toHaveTextContent('6a')
+
+    rerender(<RouteGrade grdx={0} text={null} />)
+    expect(container).toHaveTextContent('–')
   })
 })
