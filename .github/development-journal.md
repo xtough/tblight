@@ -68,6 +68,7 @@
   - *Zero-latency client-side filtering*: With ~93 rows, `/personen` reuses the single `['personen']` cache for instant search, `Nur meine Seilpartner` filtering (off by default so newly added zero-ascent partners never disappear), and sorting (`name`/`count`/`recent`), invalidating `['personen']`, `['owner']`, `['begehungen']`, and `['stats']` on every mutation.
 - **Read-detail parity before Hierarchy & Ascent CRUD (`#30`, `#38`, `#53` → `#23` → `#3`, `#31`)**:
   - Every inline edit form in `#23` initializes from and round-trips through its `GET /api/<entity>/{id}` response model (`api_models.py`). Completing read-mode metadata parity first (`#30` `WEGE`, `#38` `REGIONEN`/`GEBIETE`/`GIPFELGRUPPEN`/`GIPFEL`, `#53` `BEGEHUNGEN`) avoids touching every detail panel and response schema twice, prevents partial-`PUT` field loss, and lets migrated TB6 fields be visually verified against `TB6.sqlite` before adding write forms. `#3` (ranked partner picker) and `#31` (alpine `MSL` read + edit) then layer cleanly on top of `#23`.
+  - *`WEGE` sentinel normalization & defensive reads (`#30`)*: `TB6.sqlite` uses `0` as an unset sentinel on `GRDSP`, `STATUS` (`0 = keine`), `W_HEINI`, `W_KKF`, and guidebook grade columns, whereas **`WEGE.SI = 0` (`±`, *durchschnittlich gesichert*) is a valid value**. Backend queries normalize `0`-sentinels to `None` while preserving raw FK IDs on `WegDetail` (so `#23` edit forms can pre-fill dropdowns directly) and guard optional lookup/join tables defensively for minimal/legacy SQLite databases.
 
 ## Localization
 

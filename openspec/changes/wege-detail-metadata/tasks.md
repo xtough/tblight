@@ -18,8 +18,8 @@
 
 ## 4. End-to-End Verification & Documentation
 
-- [ ] 4.1 Run full backend suite (`py -m pytest`) and full frontend checks (`npm --prefix frontend run typecheck`, `lint`, `test`, `build`), verifying zero errors and a clean `git status` with no tracked generated files.
-- [ ] 4.2 Update `CHANGELOG.md` and `.github/development-journal.md` to document the `WEGE` detail & inline route metadata parity (`#30`).
+- [x] 4.1 Run full backend suite (`py -m pytest`) and full frontend checks (`npm --prefix frontend run typecheck`, `lint`, `test`, `build`), verifying zero errors and a clean `git status` with no tracked generated files.
+- [x] 4.2 Update `CHANGELOG.md` and `.github/development-journal.md` to document the `WEGE` detail & inline route metadata parity (`#30`).
 
 ## Workflow follow-up
 
