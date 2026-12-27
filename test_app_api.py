@@ -3328,3 +3328,31 @@ def test_ascent_invalid_grade_override_rolls_back_creation(client):
     assert response.status_code == 422
     with sqlite3.connect(backend.get_db_path()) as con:
         assert con.execute('SELECT COUNT(*) FROM BEGEHUNGEN').fetchone()[0] == before
+
+
+def test_ascent_team_replacement_preserves_notes_grades_order_and_empty_team(client):
+    team = [{'PERSON_ID': 1, 'ART': 1, 'STIL': 1, 'GRDXBEG': 8, 'POSNR': 2, 'NOTIZ': 'Owner note'},
+            {'PERSON_ID': 2, 'ART': 2, 'STIL': 2, 'GRDXBEG': 7, 'POSNR': 1, 'NOTIZ': 'Partner note'}]
+    response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'seilschaft': team})
+    assert response.status_code == 200
+    members = response.json()['seilschaft']
+    assert [(m['PERSON_ID'], m['GRDXBEG'], m['NOTIZ']) for m in members] == [(2, 7, 'Partner note'), (1, 8, 'Owner note')]
+    assert [m['V'] for m in members] == ['F', 'T']
+    cleared = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'seilschaft': []})
+    assert cleared.status_code == 200 and cleared.json()['seilschaft'] == []
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM BEGEHUNGEN WHERE ID = 5000').fetchone()[0] == 1
+
+
+@pytest.mark.parametrize('field', ['PERSON_ID', 'ART', 'STIL', 'GRDXBEG'])
+def test_ascent_team_invalid_reference_rolls_back_entire_update(client, field):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 5000').fetchone()
+        team = con.execute('SELECT * FROM SEILSCHAFT WHERE BEGEHUNG_ID = 5000 ORDER BY ID').fetchall()
+    good = {'PERSON_ID': 1, 'ART': 1, 'STIL': 1, 'GRDXBEG': 7, 'NOTIZ': 'Changed'}
+    bad = {'PERSON_ID': 2, 'ART': 2, 'STIL': 2, 'GRDXBEG': 8, field: 999999}
+    response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-02', 'NOTIZ': 'Changed', 'seilschaft': [good, bad]})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 5000').fetchone() == before
+        assert con.execute('SELECT * FROM SEILSCHAFT WHERE BEGEHUNG_ID = 5000 ORDER BY ID').fetchall() == team
