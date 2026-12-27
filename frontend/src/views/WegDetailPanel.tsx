@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button } from 'react-aria-components'
 import { useWegDetail } from '../api/queries.ts'
 import type { WegBegehung, WegDetail, WegVariantRef } from '../api/types.ts'
 import { Grade, RouteGrade, Tag } from '../components/Badges.tsx'
@@ -10,6 +11,9 @@ import { formatGuidebookSummary, orDash, qualityLabel } from '../domain/format.t
 import { formatNodeKey } from '../domain/search.ts'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './WegDetailPanel.module.css'
+import editStyles from '../components/EditControls.module.css'
+import { RouteEditor } from './RouteEditor.tsx'
+import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 
 function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [[t('col.grad'), <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
@@ -94,17 +98,20 @@ export function WegDetailPanel({
   onSelectWeg,
   mode = 'modal',
   actions,
+  onMoved,
 }: {
   id: number
   onClose: () => void
   onSelectWeg?: (wegId: number) => void
   mode?: DetailPanelMode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t } = useI18n()
   const query = useWegDetail(id)
   const navigate = useNavigate()
   const w = query.data
+  const [editing, setEditing] = useState(false)
   const subtitleParts = [w?.GIPFEL, w?.GRUPPE, w?.GEBIET, w?.REGION].filter((part): part is string => Boolean(part))
   const locationLine = w?.ID
     ? subtitleParts.length
@@ -124,7 +131,7 @@ export function WegDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
       subtitle={
@@ -139,6 +146,7 @@ export function WegDetailPanel({
       <QueryView query={query}>
         {(weg) => {
           if (!weg.ID) return <Empty>{t('weg.notFound')}</Empty>
+          if (editing) return <RouteEditor key={weg.ID} detail={weg} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} />
 
           const hasBadges =
             Boolean(weg.STATUS_TEXT) || weg.B === 'T' || weg.X === 'T' || weg.PRIVAT === 'T'

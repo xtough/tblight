@@ -427,6 +427,8 @@ export function HierarchyDetailPane({
     case 'weg':
       return (
         <WegDetailPanel
+          key={selected.id}
+          onMoved={onMoved}
           actions={actions}
           id={selected.id}
           mode={mode}

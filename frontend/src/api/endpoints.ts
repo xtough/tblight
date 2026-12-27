@@ -119,6 +119,9 @@ export const fetchGrades = async (signal?: Signal) =>
 export const fetchGipfeltypen = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/gipfeltypen', { signal }))
 
+export const fetchWegetypen = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/wegetypen', { signal }))
+
 export const fetchPersonen = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/personen', { signal }))
 

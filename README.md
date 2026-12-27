@@ -130,7 +130,7 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic creation and upper-hierarchy editing are available; summit/route editors and ascent UI forms remain pending.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic creation and metadata editing at all six geographic levels are available; ascent UI forms and deletion/navigation wiring remain pending.
 
 In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in the selected parent's detail pane. An area can add a group or ungrouped summit; a group adds a summit with its area/group already selected; a summit adds a route. Creation asks for the name (and country code for countries), then selects the saved record without removing active filters. If filters exclude it, a status message explains why it is absent from the master view. Failed saves retain the draft; cancellation makes no write. A failed view refresh after a successful write never retries creation automatically.
 
@@ -155,6 +155,8 @@ Summit detail **Edit** exposes these fields inline, with unfiltered area choices
 Closure bounds are recurring **non-leap-year day numbers**, not full dates: `1..365`, with `0` or `null` unset. Partial bounds and year-crossing intervals are valid (for example `46..45`, 15 February through 14 February). They preserve stored closure metadata, not a live legal-access assessment.
 
 `POST /api/wege` / `PUT /api/wege/<id>` require `WEG` and `GIPFEL_ID`. In addition to existing descriptions, grades, type, variant, quality, notes, and privacy, route writes support `GRDSP`, `GRDO`, `SI`, `AUSRICHTUNG`, `B`, `X`, `STATUS`, `NR`, `EB_TEXT`, `EBEG`, and both guidebooks' `A_*`, `W_*`, `GRDX_*`, `GRDXOU_*`, `GRDXRP_*`, `GRDSP_*` fields (`HEINI` / `KKF`). Zero quality and `SI=0` are valid; zero grade/jump/guidebook/status values are unset sentinels, not protection ratings.
+
+Route detail **Edit** provides basic grade/quality/protection/note fields plus an expandable metadata/guidebook section and seven attribute selectors. Parent summits can be selected by area and paginated without a fixed choice limit. Unchanged fields and memberships are omitted on save; unknown selected IDs remain visible. Attribute data without raw IDs stays read-only rather than guessing from labels. Variant parent references and `EBEG` are exposed as raw numeric fields. Save returns to updated detail while retaining selection and compatible filters.
 
 Route attribute collections accept ordered arrays of unique **lookup IDs**, not join-row IDs:
 

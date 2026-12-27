@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Route detail editing now exposes scalar metadata, both guidebooks, and all seven attribute collections with raw-ID selection and explicit clearing. Parent summit choices are paginated and unfiltered by route content; unresolved values and untouched collections remain preserved (#23).
 - Summit detail editing now covers descriptive metadata, coordinates, ratings, flags, area/group choices, and recurring closure dates. Area changes require explicit handling of incompatible groups; inline group creation retains the summit draft and survives cancellation. Day/month controls reject leap day and preserve untouched legacy bounds (#23).
 - Country, region, area, and summit-group detail panes now support inline metadata editing with unfiltered parent choices, preserved zero/unresolved ratings, explicit nullable-field clearing, and warnings for occupied group moves; compatible filters and selected IDs remain intact (#23).
 - Geographic explorer creation actions add countries at root and regions, areas, groups, summits, and routes from their parent detail pane. Forms prefill parent/group context, retain failed drafts, and select saved records while explaining exclusion by active filters (#23).

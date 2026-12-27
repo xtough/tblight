@@ -53,6 +53,33 @@ async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTM
 }
 
 describe('Wege view', () => {
+  it('edits a route inline without resubmitting read-only or unresolved attributes', async () => {
+    let data = fx.wegDetail
+    const spy = api({ '/wege/7': () => data, '/gipfel': fx.page(fx.gipfelList), '/wegetypen': [],
+      '/q': [], '/si': [], '/grdsprung': [], '/ausrichtung': [], '/status': [], '/wertungheini': [], '/wertungkkf': [],
+      '/a': [], '/c': [], '/e': [], '/info': [], '/lage': [], '/n': [], '/s': [] })
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.method === 'PUT' && requestUrl(input).pathname === '/api/wege/7') {
+        const payload = await input.clone().json() as { WEG: string }
+        data = { ...data, WEG: payload.WEG }
+        return new Response(JSON.stringify(data), { status: 200 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?sel=weg%3A7')
+    const panel = await screen.findByRole('complementary', { name: 'Alter Weg' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.clear(within(panel).getByRole('textbox', { name: 'Name' }))
+    await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Renamed route')
+    await user.click(within(panel).getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('complementary', { name: 'Renamed route' })
+    expect(currentUrl(history)).toBe('/wege?sel=weg%3A7')
+    const request = spy.mock.calls.find(([input]) => input instanceof Request && input.method === 'PUT')![0] as Request
+    expect(await request.json()).toEqual({ WEG: 'Renamed route', GIPFEL_ID: 88 })
+  })
+
   it('edits a region inline and clears only incompatible country scope after a move', async () => {
     let moved = false
     const updated = { ...fx.regionDetail, LAND_ID: 33, LAND: 'Tschechische Republik' }
