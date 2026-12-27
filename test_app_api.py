@@ -3450,3 +3450,80 @@ def test_group_membership_change_appends_after_existing_group_summits(canonical_
     moved = canonical_client.put(f"/api/gipfel/{summit['ID']}", json={'GIPFEL': 'Summit', 'GEBIET_ID': summit['GEBIET_ID'], 'GRUPPE_ID': group['ID']})
     assert moved.status_code == 200 and moved.json()['POSNR'] == 2
     assert canonical_client.get(f"/api/gipfel/{other['ID']}").json()['POSNR'] == 1
+
+
+def _seed_reorder_scopes():
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            INSERT OR IGNORE INTO LAND (ID, NKZ, LAND) VALUES (71, 'A', 'A'), (72, 'B', 'B');
+            INSERT INTO REGIONEN (ID, LAND_ID, REGION, POSNR) VALUES
+                (71, 71, 'A', 3), (72, 71, 'B', NULL), (73, 71, 'C', 1), (99, 72, 'Outside', 8);
+            INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, POSNR) VALUES
+                (71, 71, 'A', 3), (72, 71, 'B', NULL), (73, 71, 'C', 1), (99, 72, 'Outside', 8);
+            INSERT INTO GIPFELGRUPPEN (ID, GEBIET_ID, GRUPPE) VALUES (71, 71, 'Group');
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, PRIVAT, POSNR) VALUES
+                (71, 71, 'A', 'F', 3), (72, 71, 'B', 'F', NULL), (73, 71, 'C', 'F', 1), (99, 72, 'Outside', 'F', 8);
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, POSNR) VALUES
+                (71, 71, 'A', 3), (72, 71, 'B', NULL), (73, 71, 'C', 1), (99, 72, 'Outside', 8);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, POSNR) VALUES
+                (71, 71, '2025-01-01', 3), (72, 72, '2025-01-01', NULL),
+                (73, 73, '2025-01-01', 1), (99, 99, '2025-01-02', 8);
+            INSERT INTO PERSONEN (ID, NAME) VALUES (71, 'Owner'), (72, 'Partner');
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, POSNR, NOTIZ) VALUES
+                (71, 71, 71, 1, 3, 'A'), (72, 71, 72, 1, NULL, 'B'), (73, 71, 71, 1, 1, 'C'), (99, 72, 71, 1, 8, 'Outside');
+        ''')
+
+
+REORDER_ENTITIES = {
+    'regionen': 'REGIONEN', 'gebiete': 'GEBIETE', 'gipfel': 'GIPFEL',
+    'wege': 'WEGE', 'begehungen': 'BEGEHUNGEN', 'seilschaft': 'SEILSCHAFT',
+}
+
+
+@pytest.mark.parametrize('entity,table', REORDER_ENTITIES.items())
+def test_reorder_persists_complete_scope_and_preserves_rows(canonical_client, entity, table):
+    _seed_reorder_scopes()
+    scope = {'datum': '2025-01-01'} if entity == 'begehungen' else {'parent_id': 71}
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.row_factory = sqlite3.Row
+        before = {r['ID']: dict(r) for r in con.execute(f'SELECT * FROM "{table}"')}
+    response = canonical_client.post(f'/api/{entity}/reorder', json={'id': 72, 'anchor_id': 73, 'placement': 'before', **scope})
+    assert response.status_code == 200 and response.json()['ordered_ids'] == [72, 73, 71]
+    assert response.json()['entity'] == entity
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.row_factory = sqlite3.Row
+        after = {r['ID']: dict(r) for r in con.execute(f'SELECT * FROM "{table}"')}
+        assert all(after[i][k] == value for i, row in before.items() for k, value in row.items() if k != 'POSNR')
+        assert after[99] == before[99]
+        assert [after[i]['POSNR'] for i in [72, 73, 71]] == [1, 2, 3]
+    # Move relative to an anchor while omitting a middle sibling from the request.
+    response = canonical_client.post(f'/api/{entity}/reorder', json={'id': 72, 'anchor_id': 71, 'placement': 'after', **scope})
+    assert response.status_code == 200 and response.json()['ordered_ids'] == [73, 71, 72]
+    for moved, anchor, expected in [(72, 99, 422), (99999, 71, 404), (71, 71, 422)]:
+        assert canonical_client.post(f'/api/{entity}/reorder', json={'id': moved, 'anchor_id': anchor, 'placement': 'after', **scope}).status_code == expected
+
+
+def test_reorder_group_scope_null_parent_validation_and_rollback(canonical_client):
+    _seed_reorder_scopes()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE GIPFEL SET GRUPPE_ID = 71 WHERE ID = 72')
+        con.execute('UPDATE REGIONEN SET LAND_ID = NULL WHERE ID IN (71, 72)')
+    assert canonical_client.post('/api/gipfel/reorder', json={'id': 72, 'anchor_id': 71, 'placement': 'before', 'parent_id': 71}).status_code == 422
+    response = canonical_client.post('/api/regionen/reorder', json={'id': 72, 'anchor_id': 71, 'placement': 'before', 'parent_id': None})
+    assert response.status_code == 200 and response.json()['ordered_ids'] == [72, 71]
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute('SELECT * FROM WEGE ORDER BY ID').fetchall()
+        con.executescript("CREATE TRIGGER refuse_position BEFORE UPDATE OF POSNR ON WEGE WHEN NEW.ID = 71 BEGIN SELECT RAISE(ABORT, 'blocked'); END;")
+    response = canonical_client.post('/api/wege/reorder', json={'id': 72, 'anchor_id': 73, 'placement': 'before', 'parent_id': 71})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT * FROM WEGE ORDER BY ID').fetchall() == before
+    assert canonical_client.post('/api/begehungen/reorder', json={'id': 71, 'anchor_id': 72, 'placement': 'before', 'datum': '2025-02-30'}).status_code == 422
+
+
+def test_reorder_rejects_missing_position_schema(client):
+    response = client.post('/api/regionen/reorder', json={'id': 1, 'anchor_id': 2, 'placement': 'before', 'parent_id': 1})
+    assert response.status_code == 503
+    # Countries and groups deliberately have no ordering endpoint.
+    paths = backend.app.openapi()['paths']
+    assert '/api/laender/reorder' not in paths and '/api/gipfelgruppen/reorder' not in paths

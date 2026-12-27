@@ -33,6 +33,14 @@ class DeleteResult(BaseModel):
     deleted: dict[str, int]
 
 
+class ReorderResult(BaseModel):
+    entity: Literal["regionen", "gebiete", "gipfel", "wege", "begehungen", "seilschaft"]
+    ordered_ids: list[int]
+    parent_id: Optional[int] = None
+    gruppe_id: Optional[int] = None
+    datum: Optional[str] = None
+
+
 # ── Owner & Static Lookups ───────────────────────────────────────────────────
 
 

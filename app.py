@@ -62,6 +62,7 @@ from api_models import (
     QualityLookup,
     Region,
     RegionDetail,
+    ReorderResult,
     SicherungLookup,
     SiLookup,
     SkalaLookup,
@@ -852,6 +853,33 @@ class GruppePayload(HierarchyPayload):
     NOTIZ: Optional[str] = None
 
 
+class ReorderPayload(BaseModel):
+    id: int = Field(gt=0)
+    anchor_id: int = Field(gt=0)
+    placement: Literal["before", "after"]
+
+
+class RegionReorderPayload(ReorderPayload):
+    parent_id: Optional[int]
+
+
+class ParentReorderPayload(ReorderPayload):
+    parent_id: int = Field(gt=0)
+
+
+class GipfelReorderPayload(ParentReorderPayload):
+    gruppe_id: Optional[int] = None
+
+
+class DayReorderPayload(ReorderPayload):
+    datum: str
+
+    @field_validator("datum")
+    @classmethod
+    def check_date(cls, value: str) -> str:
+        return _validate_iso_date(value)
+
+
 def _check_reference(con, table: str, value: Optional[int], field: str) -> None:
     if value is None:
         return
@@ -926,6 +954,66 @@ def _place_record(con, table: str, data: dict, existing: Optional[dict] = None) 
         data["POSNR"] = _append_position(con, table, destination, (existing or {}).get("ID"))
     elif "POSNR" in data and data["POSNR"] != existing.get("POSNR"):
         raise HTTPException(status_code=422, detail="Use the reorder endpoint to change stored position")
+
+
+def _reorder_records(table: str, entity: str, payload: ReorderPayload, scope: dict):
+    fks = {
+        "REGIONEN": (("LAND_ID", "LAND", "ID"),),
+        "GEBIETE": (("REGION_ID", "REGIONEN", "ID"),),
+        "GIPFEL": (("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID")),
+        "WEGE": (("GIPFEL_ID", "GIPFEL", "ID"),),
+        "BEGEHUNGEN": (("WEG_ID", "WEGE", "ID"),),
+        "SEILSCHAFT": (("BEGEHUNG_ID", "BEGEHUNGEN", "ID"),),
+    }[table]
+    try:
+        with write_db() as con:
+            _ensure_table_writable(con, table, ("POSNR", *POSITION_SCOPES[table]), fks)
+            if payload.id == payload.anchor_id:
+                raise HTTPException(status_code=422, detail="A record cannot be its own reorder anchor")
+            existing = {r[0] for r in con.execute(f'SELECT ID FROM "{table}" WHERE ID IN (?, ?)', (payload.id, payload.anchor_id))}
+            if existing != {payload.id, payload.anchor_id}:
+                raise HTTPException(status_code=404, detail="Moved record or anchor no longer exists")
+            ids = [r["ID"] for r in _scope_positions(con, table, scope)]
+            if payload.id not in ids or payload.anchor_id not in ids:
+                raise HTTPException(status_code=422, detail="Moved record and anchor must belong to the requested scope")
+            ids.remove(payload.id)
+            index = ids.index(payload.anchor_id) + (1 if payload.placement == "after" else 0)
+            ids.insert(index, payload.id)
+            _store_positions(con, table, ids)
+            return {"entity": entity, "ordered_ids": ids, "parent_id": scope.get(POSITION_SCOPES[table][0]) if table != "BEGEHUNGEN" else None,
+                    "gruppe_id": scope.get("GRUPPE_ID"), "datum": scope.get("DATUM")}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+@app.post("/api/regionen/reorder", response_model=ReorderResult)
+def reorder_regionen(payload: RegionReorderPayload):
+    return _reorder_records("REGIONEN", "regionen", payload, {"LAND_ID": payload.parent_id})
+
+
+@app.post("/api/gebiete/reorder", response_model=ReorderResult)
+def reorder_gebiete(payload: ParentReorderPayload):
+    return _reorder_records("GEBIETE", "gebiete", payload, {"REGION_ID": payload.parent_id})
+
+
+@app.post("/api/gipfel/reorder", response_model=ReorderResult)
+def reorder_gipfel(payload: GipfelReorderPayload):
+    return _reorder_records("GIPFEL", "gipfel", payload, {"GEBIET_ID": payload.parent_id, "GRUPPE_ID": payload.gruppe_id})
+
+
+@app.post("/api/wege/reorder", response_model=ReorderResult)
+def reorder_wege(payload: ParentReorderPayload):
+    return _reorder_records("WEGE", "wege", payload, {"GIPFEL_ID": payload.parent_id})
+
+
+@app.post("/api/begehungen/reorder", response_model=ReorderResult)
+def reorder_begehungen(payload: DayReorderPayload):
+    return _reorder_records("BEGEHUNGEN", "begehungen", payload, {"DATUM": payload.datum})
+
+
+@app.post("/api/seilschaft/reorder", response_model=ReorderResult)
+def reorder_seilschaft(payload: ParentReorderPayload):
+    return _reorder_records("SEILSCHAFT", "seilschaft", payload, {"BEGEHUNG_ID": payload.parent_id})
 
 
 def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optional[int] = None) -> int:
