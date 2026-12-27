@@ -21,6 +21,7 @@ import type {
 } from '../api/types.ts'
 import { Rating, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
+import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { formatCount, qualityLabel } from '../domain/format.ts'
@@ -89,7 +90,9 @@ function LandDetailPane({
 
               {land.regionen.length ? (
                 <DetailSection title={t('detail.regions', { count: land.regionen.length })}>
-                  <DataTable<LandRegionItem>
+                  <OrderedTable<LandRegionItem>
+                    position={(r) => ({ entity: 'regionen', id: r.ID, parentId: id })}
+                    textValue={(r) => r.REGION}
                     label={t('detail.regionsTable')}
                     rows={land.regionen}
                     rowKey={(r) => r.ID}
@@ -169,7 +172,9 @@ function RegionDetailPane({
 
               {region.gebiete.length ? (
                 <DetailSection title={t('detail.areas', { count: region.gebiete.length })}>
-                  <DataTable<RegionGebietItem>
+                  <OrderedTable<RegionGebietItem>
+                    position={(g) => ({ entity: 'gebiete', id: g.ID, parentId: id })}
+                    textValue={(g) => g.GEBIET}
                     label={t('detail.areasTable')}
                     rows={region.gebiete}
                     rowKey={(g) => g.ID}
@@ -193,14 +198,20 @@ function RegionDetailPane({
 function SummitChildTable({
   rows,
   onSelect,
+  areaId,
+  groupId = null,
 }: {
   rows: ChildGipfelItem[]
   onSelect: SelectNode
+  areaId: number | null
+  groupId?: number | null
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
   return (
-    <DataTable<ChildGipfelItem>
+    <OrderedTable<ChildGipfelItem>
+      position={(g) => areaId == null ? null : ({ entity: 'gipfel', id: g.ID, parentId: areaId, gruppeId: groupId })}
+      textValue={(g) => g.GIPFEL}
       label={t('detail.summitsTable')}
       rows={rows}
       rowKey={(g) => g.ID}
@@ -314,7 +325,7 @@ function GebietDetailPane({
                       : t('detail.summits', { count: gebiet.gipfel.length })
                   }
                 >
-                  <SummitChildTable rows={gebiet.gipfel} onSelect={onSelect} />
+                  <SummitChildTable rows={gebiet.gipfel} onSelect={onSelect} areaId={gebiet.ID} />
                 </DetailSection>
               ) : null}
             </>
@@ -385,7 +396,7 @@ function GruppeDetailPane({
 
               {gruppe.gipfel.length ? (
                 <DetailSection title={t('detail.summits', { count: gruppe.gipfel.length })}>
-                  <SummitChildTable rows={gruppe.gipfel} onSelect={onSelect} />
+                  <SummitChildTable rows={gruppe.gipfel} onSelect={onSelect} areaId={gruppe.GEBIET_ID} groupId={gruppe.ID} />
                 </DetailSection>
               ) : null}
             </>

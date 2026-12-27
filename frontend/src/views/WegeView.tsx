@@ -4,7 +4,7 @@ import { Button, Checkbox, ToggleButton, ToggleButtonGroup } from 'react-aria-co
 import { useGebiete, useGrades, useLaender, useOwner, useRegionen, useWege } from '../api/queries.ts'
 import type { Gebiet, HierarchyEntity, Land, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
 import { RouteGrade, TagList } from '../components/Badges.tsx'
-import { DataTable } from '../components/DataTable.tsx'
+import { OrderedTable } from '../components/OrderedTable.tsx'
 import { FilterBar, PrimaryButton, SearchField, SelectField } from '../components/FilterBar.tsx'
 import { HierarchyBreadcrumb } from '../components/HierarchyBreadcrumb.tsx'
 import { Paginator } from '../components/Paginator.tsx'
@@ -229,7 +229,9 @@ function WegeList({
     <QueryView query={wege}>
       {(data) => (
         <>
-          <DataTable<WegListItem>
+          <OrderedTable<WegListItem>
+            position={(w) => ({ entity: 'wege', id: w.ID, parentId: w.GIPFEL_ID })}
+            textValue={(w) => orDash(w.WEG)}
             label={t('wege.table')}
             rows={data.items}
             rowKey={(w) => w.ID}

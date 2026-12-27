@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Geographic parent-child tables and flat route results now support handle-based sibling reordering without altering unrelated tables or submitting filtered/page-only permutations (#23).
 - Geographic tree siblings now expose accessible drag handles and drop indicators. Reordering persists relative to same-scope anchors; countries/groups remain alphabetical, and failures preserve committed order and selection (#23).
 - Historical ascents without a valid exact date clearly disable editing while retaining safe deletion. Uncertain exact dates stay locked; notes/team edits preserve historical date/source metadata (#23).
 - Ascent forms offer Today, Last used date, and Repeat last rope team. Successful choices are shared across route/day entry points until reload; repeated teams omit notes and manual grades (#23).

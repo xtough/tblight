@@ -474,7 +474,7 @@ describe('Wege view', () => {
 
     await user.click(within(viewSwitch).getByRole('radio', { name: 'Liste' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/wege?grdmin=5&view=list'))
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
 
     await user.click(within(viewSwitch).getByRole('radio', { name: 'Baum' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/wege?grdmin=5'))
@@ -506,7 +506,7 @@ describe('Wege view', () => {
     })
     const user = userEvent.setup()
     const { history } = renderApp('/wege?view=list')
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
 
     await choose(user, /Land$/, 'Deutschland')
     await user.click(screen.getByRole('button', { name: /Region$/ }))
@@ -532,7 +532,7 @@ describe('Wege view', () => {
   it('lists routes with country, region, area, grade, quality symbol, tags and ascent count', async () => {
     api()
     renderApp('/wege?view=list')
-    const table = await screen.findByRole('table', { name: 'Wege' })
+    const table = await screen.findByRole('grid', { name: 'Wege' })
     const row = within(table).getByText('Alter Weg').closest('tr')!
     expect(row).toHaveTextContent('Deutschland')
     expect(row).toHaveTextContent('Sächsische Schweiz')
@@ -552,7 +552,7 @@ describe('Wege view', () => {
     const spy = api()
     const user = userEvent.setup()
     const { history } = renderApp('/wege?view=list')
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
     await choose(user, /Grad von/, 'IV')
     await choose(user, /Grad bis/, 'VI')
     await user.click(screen.getByRole('button', { name: 'Filtern' }))
@@ -570,7 +570,7 @@ describe('Wege view', () => {
     api()
     const user = userEvent.setup()
     const { history } = renderApp('/wege?view=list')
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
     await user.type(screen.getByRole('searchbox', { name: 'Suche' }), 'Kante{Enter}')
     await waitFor(() => expect(currentUrl(history)).toBe('/wege?view=list&q=Kante'))
   })
@@ -578,7 +578,7 @@ describe('Wege view', () => {
   it('Reload restores filtered page (backward-compatible deep link with page)', async () => {
     const spy = api()
     renderApp('/wege?gebiet=12&grdmin=5&grdmax=9&page=3')
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
     const req = wegeRequests(spy).at(-1)!
     expect(Object.fromEntries(req.searchParams)).toEqual({
       page: '3',
@@ -597,7 +597,7 @@ describe('Wege view', () => {
     api()
     const user = userEvent.setup()
     const { history } = renderApp('/wege?gebiet=12&view=list')
-    await screen.findByRole('table', { name: 'Wege' })
+    await screen.findByRole('grid', { name: 'Wege' })
     await user.click(screen.getByRole('button', { name: 'Nächste Seite' }))
     await waitFor(() => expect(currentUrl(history)).toBe('/wege?gebiet=12&view=list&page=2'))
   })
@@ -666,8 +666,9 @@ describe('Wege view', () => {
     api()
     const user = userEvent.setup()
     renderApp('/wege?view=list', { lang: 'en' })
-    const table = await screen.findByRole('table', { name: 'Routes' })
+    const table = await screen.findByRole('grid', { name: 'Routes' })
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Order',
       'Country',
       'Region',
       'Area',
@@ -761,7 +762,7 @@ describe('Wege view', () => {
     })
     const { history } = renderApp('/wege?view=list&sel=weg%3A7')
 
-    const table = await screen.findByRole('table', { name: 'Wege' })
+    const table = await screen.findByRole('grid', { name: 'Wege' })
     expect(table).toHaveTextContent('2 / IV [4-]')
     expect(within(table).getByText('Westkante').closest('tr')!).toHaveTextContent('3')
 

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Button } from 'react-aria-components'
 import type { GipfelDetail, GipfelWeg } from '../api/types.ts'
 import { Rating, RouteGrade, Tag } from '../components/Badges.tsx'
-import { DataTable } from '../components/DataTable.tsx'
+import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { formatCoordinate, formatCount, formatRecurringInterval, orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
@@ -86,7 +86,9 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', acti
               ) : null}
               {items.length ? <DetailSection title={t('detail.overview')}><KeyValue items={items} /></DetailSection> : null}
               <DetailSection title={t('gipfel.routes', { count: gipfel.wege.length })}>
-                <DataTable<GipfelWeg>
+                <OrderedTable<GipfelWeg>
+                  position={(w) => ({ entity: 'wege', id: w.ID, parentId: id })}
+                  textValue={(w) => orDash(w.WEG)}
                   label={t('gipfel.routesTable')}
                   rows={gipfel.wege}
                   rowKey={(w) => w.ID}
