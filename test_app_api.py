@@ -3041,7 +3041,7 @@ def test_upper_group_move_preserves_subtree_and_rolls_back(canonical_client, fai
     with sqlite3.connect(backend.get_db_path()) as con:
         expected_area = first['ID'] if fail_move else second['ID']
         assert con.execute('SELECT GEBIET_ID FROM GIPFELGRUPPEN WHERE ID = ?', (group['ID'],)).fetchone()[0] == expected_area
-        assert con.execute('SELECT GEBIET_ID, GRUPPE_ID, POSNR FROM GIPFEL WHERE ID = 100').fetchone() == (expected_area, group['ID'], 7)
+        assert con.execute('SELECT GEBIET_ID, GRUPPE_ID, POSNR FROM GIPFEL WHERE ID = 100').fetchone() == (expected_area, group['ID'], 7 if fail_move else 1)
         assert con.execute('SELECT * FROM WEGE').fetchall() == before_routes
         assert con.execute('SELECT * FROM BEGEHUNGEN').fetchall() == before_ascents
     detail = canonical_client.get(f"/api/gipfelgruppen/{group['ID']}").json()
@@ -3233,7 +3233,7 @@ def test_route_and_summit_moves_preserve_source_fields_and_descendants(canonical
     with sqlite3.connect(backend.get_db_path()) as con:
         con.row_factory = sqlite3.Row
         after_route = dict(con.execute('SELECT * FROM WEGE WHERE ID = ?', (route['ID'],)).fetchone())
-        assert all(after_route[k] == v for k, v in before_route.items() if k not in ('GIPFEL_ID', 'LASTUPDATE'))
+        assert all(after_route[k] == v for k, v in before_route.items() if k not in ('GIPFEL_ID', 'LASTUPDATE', 'POSNR'))
         assert dict(con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 71').fetchone()) == before_ascent
         assert all(con.execute(f'SELECT * FROM "{table}" ORDER BY ID').fetchall() == rows for table, rows in before_joins.items())
     region_id = summit['REGION_ID']
@@ -3253,14 +3253,14 @@ def test_ascent_number_position_and_read_only_metadata(canonical_client, gez):
     response = canonical_client.post('/api/begehungen', json={'WEG_ID': route['ID'], 'DATUM': '2025-01-01', 'GEZ': gez, 'POSNR': 7, 'NOTIZ': 'Keep'})
     assert response.status_code == 201
     ascent = response.json()
-    assert ascent['GEZ'] == gez and ascent['POSNR'] == 7
+    assert ascent['GEZ'] == gez and ascent['POSNR'] == 1
     with sqlite3.connect(backend.get_db_path()) as con:
         con.execute('UPDATE BEGEHUNGEN SET DU = ?, DU_TEXT = ?, TB_BEGNR = ?, TB_VORSTEIGER = ? WHERE ID = ?',
                     ('T', 'Historical', 71, 'Legacy', ascent['ID']))
         guid = con.execute('SELECT BEG_GUID FROM BEGEHUNGEN WHERE ID = ?', (ascent['ID'],)).fetchone()[0]
     response = canonical_client.put(f"/api/begehungen/{ascent['ID']}", json={'WEG_ID': route['ID'], 'DATUM': '2025-01-01'})
     assert response.status_code == 200
-    assert response.json()['GEZ'] == gez and response.json()['POSNR'] == 7 and response.json()['NOTIZ'] == 'Keep'
+    assert response.json()['GEZ'] == gez and response.json()['POSNR'] == 1 and response.json()['NOTIZ'] == 'Keep'
     assert response.json()['DU'] == 'T' and response.json()['DU_TEXT'] == 'Historical'
     with sqlite3.connect(backend.get_db_path()) as con:
         assert con.execute('SELECT BEG_GUID, TB_BEGNR, TB_VORSTEIGER FROM BEGEHUNGEN WHERE ID = ?', (ascent['ID'],)).fetchone() == (guid, 71, 'Legacy')
@@ -3336,8 +3336,8 @@ def test_ascent_team_replacement_preserves_notes_grades_order_and_empty_team(cli
     response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'seilschaft': team})
     assert response.status_code == 200
     members = response.json()['seilschaft']
-    assert [(m['PERSON_ID'], m['GRDXBEG'], m['NOTIZ']) for m in members] == [(2, 7, 'Partner note'), (1, 8, 'Owner note')]
-    assert [m['V'] for m in members] == ['F', 'T']
+    assert [(m['PERSON_ID'], m['GRDXBEG'], m['NOTIZ']) for m in members] == [(1, 8, 'Owner note'), (2, 7, 'Partner note')]
+    assert [m['V'] for m in members] == ['T', 'F']
     cleared = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'seilschaft': []})
     assert cleared.status_code == 200 and cleared.json()['seilschaft'] == []
     with sqlite3.connect(backend.get_db_path()) as con:
@@ -3399,3 +3399,54 @@ def test_position_helpers_require_transactions_and_rollback_updates():
         assert all(r[0] is None for r in con.execute('SELECT POSNR FROM REGIONEN'))
     finally:
         con.close()
+
+
+def test_positioned_creation_appends_at_each_geographic_level(canonical_client):
+    region = _canonical_region(canonical_client)
+    second_region = canonical_client.post('/api/regionen', json={'REGION': 'Second', 'LAND_ID': region['LAND_ID']}).json()
+    assert region['POSNR'] == 1 and second_region['POSNR'] == 2
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    second_area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Second', 'REGION_ID': region['ID']}).json()
+    assert area['POSNR'] == 1 and second_area['POSNR'] == 2
+    summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Summit', 'GEBIET_ID': area['ID']}).json()
+    second_summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Second', 'GEBIET_ID': area['ID']}).json()
+    assert summit['POSNR'] == 1 and second_summit['POSNR'] == 2
+    route = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID']}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE WEGE SET POSNR = NULL WHERE ID = ?', (route['ID'],))
+    second_route = canonical_client.post('/api/wege', json={'WEG': 'Second', 'GIPFEL_ID': summit['ID'], 'POSNR': -999}).json()
+    assert second_route['POSNR'] == 2
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json()['POSNR'] == 1
+    updated = canonical_client.put(f"/api/wege/{route['ID']}", json={'WEG': 'Renamed', 'GIPFEL_ID': summit['ID']}).json()
+    assert updated['POSNR'] == 1
+    moved_route = canonical_client.put(f"/api/wege/{second_route['ID']}", json={'WEG': 'Second', 'GIPFEL_ID': second_summit['ID']}).json()
+    assert moved_route['POSNR'] == 1
+    moved_area = canonical_client.put(f"/api/gebiete/{second_area['ID']}", json={'GEBIET': 'Second', 'REGION_ID': second_region['ID']}).json()
+    assert moved_area['POSNR'] == 1
+    moved_summit = canonical_client.put(f"/api/gipfel/{second_summit['ID']}", json={'GIPFEL': 'Second', 'GEBIET_ID': second_area['ID'], 'GRUPPE_ID': None}).json()
+    assert moved_summit['POSNR'] == 1
+
+
+def test_ascent_append_is_day_scoped_and_team_order_ignores_creation_positions(client):
+    # Existing ascent is outside any owner/view filtering performed by the caller.
+    existing_date = client.get('/api/begehungen/5000').json()['DATUM']
+    response = client.post('/api/begehungen', json={'WEG_ID': 1000, 'DATUM': existing_date, 'POSNR': -999,
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 1, 'POSNR': 99}, {'PERSON_ID': 2, 'ART': 2, 'POSNR': -99}]})
+    assert response.status_code == 201
+    ascent = response.json()
+    assert ascent['POSNR'] == 2
+    assert [m['POSNR'] for m in ascent['seilschaft']] == [1, 2]
+    assert [m['PERSON_ID'] for m in ascent['seilschaft']] == [1, 2]
+    assert client.get('/api/begehungen/5000').json()['POSNR'] == 1
+    moved = client.put(f"/api/begehungen/{ascent['ID']}", json={'WEG_ID': 1000, 'DATUM': '2025-01-02'})
+    assert moved.status_code == 200 and moved.json()['POSNR'] == 1
+    assert client.put(f"/api/begehungen/{ascent['ID']}", json={'WEG_ID': 1000, 'DATUM': '2025-01-02', 'POSNR': 8}).status_code == 422
+
+
+def test_group_membership_change_appends_after_existing_group_summits(canonical_client):
+    summit = _canonical_summit(canonical_client)
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': summit['GEBIET_ID']}).json()
+    other = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Other', 'GEBIET_ID': summit['GEBIET_ID'], 'GRUPPE_ID': group['ID']}).json()
+    moved = canonical_client.put(f"/api/gipfel/{summit['ID']}", json={'GIPFEL': 'Summit', 'GEBIET_ID': summit['GEBIET_ID'], 'GRUPPE_ID': group['ID']})
+    assert moved.status_code == 200 and moved.json()['POSNR'] == 2
+    assert canonical_client.get(f"/api/gipfel/{other['ID']}").json()['POSNR'] == 1

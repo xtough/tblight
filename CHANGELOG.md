@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Positioned hierarchy records and ascents now append last on creation or parent/group/day changes, including hidden or null-position siblings; rope-team creation follows submitted list order, and ordinary edits retain stored order (#23).
 - Ascent writes derive participant lead flags from role metadata and omitted ascent grades from route/style (base, o.U., or RP with base fallback); explicit valid grade overrides and participant notes are preserved (#23).
 - Ascent writes support historical numbering (`GEZ`, unset or 1..99) and stored position; optional-field updates preserve notes, positions, uncertain-date/TB5 metadata, and omitted rope teams while dates remain strict ISO (#23).
 - Route writes atomically replace any supplied requirement, character, suitability, information, location, inclination, and protection collections using stable lookup IDs; omitted collections remain unchanged, empty collections clear memberships, and duplicate/invalid IDs roll back the entire edit (#23).

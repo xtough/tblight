@@ -918,6 +918,16 @@ def _append_position(con, table: str, scope: dict, exclude_id: Optional[int] = N
     return max(0, maximum) + 1
 
 
+def _place_record(con, table: str, data: dict, existing: Optional[dict] = None) -> None:
+    if table not in POSITION_SCOPES or not _has_column(con, table, "POSNR"):
+        return
+    destination = _position_scope(table, {**(existing or {}), **data})
+    if existing is None or destination != _position_scope(table, existing):
+        data["POSNR"] = _append_position(con, table, destination, (existing or {}).get("ID"))
+    elif "POSNR" in data and data["POSNR"] != existing.get("POSNR"):
+        raise HTTPException(status_code=422, detail="Use the reorder endpoint to change stored position")
+
+
 def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optional[int] = None) -> int:
     foreign_keys = {
         "LAND": (),
@@ -938,12 +948,18 @@ def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optiona
             }.items():
                 if field in data:
                     _check_reference(con, lookup, data[field], field)
+            _place_record(con, table, data, existing)
             saved_id = _persist_record(con, table, data, record_id)
             if table == "GIPFELGRUPPEN" and existing and data.get("GEBIET_ID", existing["GEBIET_ID"]) != existing["GEBIET_ID"]:
                 _ensure_table_writable(con, "GIPFEL", ("GEBIET_ID", "GRUPPE_ID"), (
                     ("GEBIET_ID", "GEBIETE", "ID"), ("GRUPPE_ID", "GIPFELGRUPPEN", "ID"),
                 ))
-                con.execute('UPDATE GIPFEL SET GEBIET_ID = ? WHERE GRUPPE_ID = ?', (data["GEBIET_ID"], saved_id))
+                order = "POSNR IS NULL, POSNR, ID" if _has_column(con, "GIPFEL", "POSNR") else "ID"
+                members = rows(con, f'SELECT * FROM GIPFEL WHERE GRUPPE_ID = ? ORDER BY {order}', (saved_id,))
+                for member in members:
+                    moved = {"GEBIET_ID": data["GEBIET_ID"]}
+                    _place_record(con, "GIPFEL", moved, member)
+                    _persist_record(con, "GIPFEL", moved, member["ID"])
             return saved_id
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -1944,6 +1960,7 @@ def create_gipfel(payload: GipfelPayload):
             data.update(B=data.get("B", "F"), X=data.get("X", "F"), PRIVAT=data.get("PRIVAT") or "F",
                         INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
             _validate_gipfel_data(con, data)
+            _place_record(con, "GIPFEL", data)
             new_id = _persist_record(con, "GIPFEL", data)
             return _fetch_gipfel_detail(con, new_id)
     except sqlite3.IntegrityError as exc:
@@ -1962,6 +1979,7 @@ def update_gipfel(gipfel_id: int, payload: GipfelPayload):
                 data.pop("PRIVAT")
             data["LASTUPDATE"] = _now_tb_timestamp()
             _validate_gipfel_data(con, data, existing)
+            _place_record(con, "GIPFEL", data, existing)
             _persist_record(con, "GIPFEL", data, gipfel_id)
             return _fetch_gipfel_detail(con, gipfel_id)
     except sqlite3.IntegrityError as exc:
@@ -2535,6 +2553,7 @@ def create_weg(payload: WegPayload):
                 data.setdefault(field, "F")
             data.update(PRIVAT=data.get("PRIVAT") or "F", INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
             _validate_weg_data(con, data)
+            _place_record(con, "WEGE", data)
             new_id = _persist_record(con, "WEGE", data)
             _replace_route_attributes(con, new_id, collections)
             return _fetch_weg_detail(con, new_id)
@@ -2557,6 +2576,7 @@ def update_weg(weg_id: int, payload: WegPayload):
                 data.pop("PRIVAT")
             data["LASTUPDATE"] = _now_tb_timestamp()
             _validate_weg_data(con, data)
+            _place_record(con, "WEGE", data, existing)
             _persist_record(con, "WEGE", data, weg_id)
             _replace_route_attributes(con, weg_id, collections)
             return _fetch_weg_detail(con, weg_id)
@@ -3222,7 +3242,7 @@ def _fetch_begehung_detail(con, beg_id: int):
 def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry]) -> None:
     route = one(con, '''SELECT w.GRDX, w.GRDXOU, w.GRDXRP FROM WEGE w
                        JOIN BEGEHUNGEN b ON b.WEG_ID = w.ID WHERE b.ID = ?''', (beg_id,))
-    for idx, entry in enumerate(entries, start=1):
+    for entry in entries:
         _check_reference(con, "PERSONEN", entry.PERSON_ID, "PERSON_ID")
         _check_reference(con, "BEGART", entry.ART, "ART")
         _check_reference(con, "BEGSTIL", entry.STIL, "STIL")
@@ -3243,7 +3263,7 @@ def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry])
                 entry.STIL,
                 entry.VERSUCH,
                 "T" if role["V"] == "T" else "F",
-                entry.POSNR if entry.POSNR is not None else idx,
+                _append_position(con, "SEILSCHAFT", {"BEGEHUNG_ID": beg_id}),
                 entry.NOTIZ,
                 grade,
             ),
@@ -3274,6 +3294,7 @@ def create_begehung(payload: BegehungPayload):
             data.update(BEG_GUID=_new_guid(), X="F", DU="F", INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
             _ensure_table_writable(con, "BEGEHUNGEN", tuple(data), (("WEG_ID", "WEGE", "ID"),))
             _check_reference(con, "WEGE", data["WEG_ID"], "WEG_ID")
+            _place_record(con, "BEGEHUNGEN", data)
             beg_id = _persist_record(con, "BEGEHUNGEN", data)
             _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
             return _fetch_begehung_detail(con, beg_id)
@@ -3285,13 +3306,14 @@ def create_begehung(payload: BegehungPayload):
 def update_begehung(beg_id: int, payload: BegehungPayload):
     try:
         with write_db() as con:
-            existing = one(con, "SELECT ID FROM BEGEHUNGEN WHERE ID = ?", (beg_id,))
+            existing = one(con, "SELECT * FROM BEGEHUNGEN WHERE ID = ?", (beg_id,))
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Begehung {beg_id} not found")
             data = payload.model_dump(exclude_unset=True, exclude={"seilschaft"})
             data["LASTUPDATE"] = _now_tb_timestamp()
             _ensure_table_writable(con, "BEGEHUNGEN", tuple(data), (("WEG_ID", "WEGE", "ID"),))
             _check_reference(con, "WEGE", data["WEG_ID"], "WEG_ID")
+            _place_record(con, "BEGEHUNGEN", data, existing)
             _persist_record(con, "BEGEHUNGEN", data, beg_id)
             if "seilschaft" in payload.model_fields_set:
                 con.execute("DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,))

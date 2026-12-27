@@ -33,7 +33,7 @@
 ## 5. Persisted default ordering and reorder API
 
 - [x] 5.1 Implement shared scope-aware effective order and append-last helpers inside serialized write transactions; verify empty/null/tied/negative/large positions, hidden siblings, unchanged metadata edits, and SQLite integer overflow handling with isolated tests.
-- [ ] 5.2 Wire append-last into positioned creates and scope changes for regions/areas/summits/routes/ascents and ordered participant creation; verify re-parent/date/group moves append in destination scopes and client creation positions cannot bypass append-last.
+- [x] 5.2 Wire append-last into positioned creates and scope changes for regions/areas/summits/routes/ascents and ordered participant creation; verify re-parent/date/group moves append in destination scopes and client creation positions cannot bypass append-last.
 - [ ] 5.3 Add six typed relative-anchor reorder endpoints with scope validation and committed `ordered_ids` responses; verify before/after, cross-parent/group/day/ascent rejection, self/missing anchors, unsupported schema, preserved participant IDs/metadata, outside-scope isolation, and transaction rollback tests.
 - [ ] 5.4 Apply default positions consistently to geographic tree branches, parent detail children, flat route hierarchy ordering, date-first ascent lists, and participant reads with supported missing-column fallbacks; verify endpoint order parity and stable pagination/counts on mixed groups, nulls, and multiple parents.
 - [ ] 5.5 Verify day reorder updates live ascent running counters and summit discovery ordinals without changing aggregate totals or stored legacy counters; add focused history API tests with successful leads/follows, attempts, and same-day summit discoveries.
