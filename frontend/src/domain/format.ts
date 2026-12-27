@@ -136,3 +136,24 @@ export function formatTimestamp(iso: string | null | undefined, locale: string):
   if (Number.isNaN(date.getTime())) return iso
   return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+/** Recurring TB6 seasonal bounds use one-based days in a fixed non-leap year. */
+export function formatRecurringDay(day: number | null | undefined, locale: string): string | null {
+  if (day == null || !Number.isInteger(day) || day < 1 || day > 365) return null
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(2001, 0, day)))
+}
+
+export function formatRecurringInterval(
+  start: number | null | undefined,
+  end: number | null | undefined,
+  locale: string,
+  labels: { from: string; to: string },
+): string | null {
+  const from = formatRecurringDay(start, locale)
+  const to = formatRecurringDay(end, locale)
+  if (from && to) return `${from} – ${to}`
+  if (from) return `${labels.from} ${from}`
+  if (to) return `${labels.to} ${to}`
+  return null
+}
