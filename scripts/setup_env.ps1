@@ -48,6 +48,11 @@ if (Test-Path "requirements.txt") {
     & $pythonExe -m pip freeze | Out-File -Encoding ascii requirements.txt
 }
 
+& $pythonExe scripts/export_openapi.py
+if ($LASTEXITCODE -ne 0) { throw "OpenAPI schema export failed (exit $LASTEXITCODE)." }
+
+$prevSkipExport = $env:TB_SKIP_OPENAPI_EXPORT
+$env:TB_SKIP_OPENAPI_EXPORT = "1"
 Push-Location frontend
 try {
     npm ci
@@ -56,6 +61,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Frontend build failed (exit $LASTEXITCODE)." }
 } finally {
     Pop-Location
+    if ($null -eq $prevSkipExport) {
+        Remove-Item Env:TB_SKIP_OPENAPI_EXPORT -ErrorAction SilentlyContinue
+    } else {
+        $env:TB_SKIP_OPENAPI_EXPORT = $prevSkipExport
+    }
 }
 
 Write-Output "Environment '$EnvName' is ready and the web UI is built."

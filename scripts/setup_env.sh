@@ -35,10 +35,12 @@ else
   "$ENV_NAME/bin/python" -m pip freeze > requirements.txt
 fi
 
+"$ENV_NAME/bin/python" scripts/export_openapi.py
+
 (
   cd frontend
   npm ci
-  npm run build
+  TB_SKIP_OPENAPI_EXPORT=1 npm run build
 )
 
 echo "Environment '$ENV_NAME' is ready and the web UI is built."
