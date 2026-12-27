@@ -3356,3 +3356,46 @@ def test_ascent_team_invalid_reference_rolls_back_entire_update(client, field):
     with sqlite3.connect(backend.get_db_path()) as con:
         assert con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 5000').fetchone() == before
         assert con.execute('SELECT * FROM SEILSCHAFT WHERE BEGEHUNG_ID = 5000 ORDER BY ID').fetchall() == team
+
+
+@pytest.mark.parametrize('positions,expected_ids,expected_position', [
+    ([], [], 1), ([2, 1], [2, 1], 3), ([1, 1], [1, 2], 2),
+    ([None, 3, None, 1], [4, 2, 1, 3], 5), ([-5, -2], [1, 2], 1),
+    ([2**63 - 1, 1], [2, 1], 3), ([None, None], [1, 2], 3),
+])
+def test_position_append_handles_complete_scope_and_legacy_values(positions, expected_ids, expected_position):
+    con = sqlite3.connect(':memory:', isolation_level=None)
+    con.row_factory = sqlite3.Row
+    try:
+        con.execute('CREATE TABLE WEGE (ID INTEGER PRIMARY KEY, GIPFEL_ID INTEGER, POSNR INTEGER, NOTIZ TEXT)')
+        con.executemany('INSERT INTO WEGE VALUES (?, 100, ?, ?)', [(i, pos, f'note-{i}') for i, pos in enumerate(positions, 1)])
+        con.execute('INSERT INTO WEGE VALUES (99, 200, 999, ?)', ('outside',))
+        con.execute('BEGIN IMMEDIATE')
+        scope = backend._position_scope('WEGE', {'GIPFEL_ID': 100})
+        assert [r['ID'] for r in backend._scope_positions(con, 'WEGE', scope)] == expected_ids
+        allocated = backend._append_position(con, 'WEGE', scope)
+        assert allocated == expected_position
+        con.execute('INSERT INTO WEGE VALUES (100, 100, ?, ?)', (allocated, 'new'))
+        con.execute('COMMIT')
+        assert [r['ID'] for r in backend._scope_positions(con, 'WEGE', scope)] == [*expected_ids, 100]
+        assert tuple(con.execute('SELECT POSNR, NOTIZ FROM WEGE WHERE ID = 99').fetchone()) == (999, 'outside')
+        assert [r[0] for r in con.execute('SELECT NOTIZ FROM WEGE WHERE ID < 99 ORDER BY ID')] == [f'note-{i}' for i in range(1, len(positions) + 1)]
+    finally:
+        con.close()
+
+
+def test_position_helpers_require_transactions_and_rollback_updates():
+    con = sqlite3.connect(':memory:', isolation_level=None)
+    con.row_factory = sqlite3.Row
+    try:
+        con.execute('CREATE TABLE REGIONEN (ID INTEGER PRIMARY KEY, LAND_ID INTEGER, POSNR INTEGER)')
+        con.executescript('INSERT INTO REGIONEN VALUES (1, NULL, NULL), (2, NULL, NULL), (3, 7, NULL);')
+        scope = backend._position_scope('REGIONEN', {'LAND_ID': None})
+        with pytest.raises(RuntimeError):
+            backend._append_position(con, 'REGIONEN', scope)
+        con.execute('BEGIN IMMEDIATE')
+        assert backend._append_position(con, 'REGIONEN', scope) == 3
+        con.execute('ROLLBACK')
+        assert all(r[0] is None for r in con.execute('SELECT POSNR FROM REGIONEN'))
+    finally:
+        con.close()

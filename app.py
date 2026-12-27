@@ -875,6 +875,49 @@ def _persist_record(con, table: str, data: dict, record_id: Optional[int] = None
     return record_id
 
 
+POSITION_SCOPES = {
+    "REGIONEN": ("LAND_ID",),
+    "GEBIETE": ("REGION_ID",),
+    "GIPFEL": ("GEBIET_ID", "GRUPPE_ID"),
+    "WEGE": ("GIPFEL_ID",),
+    "BEGEHUNGEN": ("DATUM",),
+    "SEILSCHAFT": ("BEGEHUNG_ID",),
+}
+
+
+def _position_scope(table: str, record: dict) -> dict:
+    return {field: record.get(field) for field in POSITION_SCOPES[table]}
+
+
+def _scope_positions(con, table: str, scope: dict, exclude_id: Optional[int] = None) -> list[dict]:
+    where = " AND ".join(f'"{field}" IS ?' for field in POSITION_SCOPES[table])
+    params = [scope[field] for field in POSITION_SCOPES[table]]
+    if exclude_id is not None:
+        where += " AND ID != ?"
+        params.append(exclude_id)
+    return rows(con, f'SELECT ID, POSNR FROM "{table}" WHERE {where} ORDER BY POSNR IS NULL, POSNR, ID', params)
+
+
+def _store_positions(con, table: str, ids: list[int]) -> None:
+    if not con.in_transaction:
+        raise RuntimeError("Position updates require a write transaction")
+    con.executemany(f'UPDATE "{table}" SET POSNR = ? WHERE ID = ?',
+                    [(position, record_id) for position, record_id in enumerate(ids, 1)])
+
+
+def _append_position(con, table: str, scope: dict, exclude_id: Optional[int] = None) -> int:
+    if not con.in_transaction:
+        raise RuntimeError("Position allocation requires a write transaction")
+    siblings = _scope_positions(con, table, scope, exclude_id)
+    if not siblings:
+        return 1
+    maximum = max((r["POSNR"] for r in siblings if r["POSNR"] is not None), default=0)
+    if any(r["POSNR"] is None for r in siblings) or maximum >= 2**63 - 1:
+        _store_positions(con, table, [r["ID"] for r in siblings])
+        return len(siblings) + 1
+    return max(0, maximum) + 1
+
+
 def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optional[int] = None) -> int:
     foreign_keys = {
         "LAND": (),
