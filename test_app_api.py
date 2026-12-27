@@ -2031,3 +2031,41 @@ def test_missing_detail_records_still_return_http_200_empty_object(client):
     ):
         r = client.get(url)
         assert r.status_code == 200 and r.json() == {}, url
+
+
+def test_export_openapi_script_works_without_database_or_server(tmp_path: Path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    out_file = tmp_path / "nested" / "openapi.generated.json"
+    missing_db = tmp_path / "does_not_exist.sqlite"
+    env = {**os.environ, "TB_DB_PATH": str(missing_db)}
+    script = Path(__file__).resolve().parent / "scripts" / "export_openapi.py"
+
+    help_res = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert help_res.returncode == 0
+    assert "OpenAPI" in help_res.stdout
+
+    res = subprocess.run(
+        [sys.executable, str(script), str(out_file)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert out_file.is_file()
+    assert not missing_db.exists()
+
+    doc = json.loads(out_file.read_text(encoding="utf-8"))
+    assert doc["openapi"].startswith("3.1")
+    assert "/api/wege" in doc["paths"]
+    assert "/api/backup" in doc["paths"]

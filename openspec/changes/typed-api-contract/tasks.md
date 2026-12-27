@@ -8,8 +8,8 @@
 
 ## 2. Offline OpenAPI Export & Git-Ignore Plumbing
 
-- [ ] 2.1 Add `scripts/export_openapi.py` (with `--help`, defaulting output to `frontend/src/api/openapi.generated.json`) to export `app.app.openapi()` without starting a server or requiring `TB6.sqlite`, and add a pytest test in `test_app_api.py` running the script against a nonexistent `TB_DB_PATH` and verifying valid OpenAPI 3.1 JSON output.
-- [ ] 2.2 Add `frontend/src/api/openapi.generated.json` and `frontend/src/api/schema.generated.ts` to `.gitignore` and verify `git status --porcelain` stays clean after exporting the schema.
+- [x] 2.1 Add `scripts/export_openapi.py` (with `--help`, defaulting output to `frontend/src/api/openapi.generated.json`) to export `app.app.openapi()` without starting a server or requiring `TB6.sqlite`, and add a pytest test in `test_app_api.py` running the script against a nonexistent `TB_DB_PATH` and verifying valid OpenAPI 3.1 JSON output.
+- [x] 2.2 Add `frontend/src/api/openapi.generated.json` and `frontend/src/api/schema.generated.ts` to `.gitignore` and verify `git status --porcelain` stays clean after exporting the schema.
 
 ## 3. Frontend OpenAPI Codegen & Typed Fetch Client
 
