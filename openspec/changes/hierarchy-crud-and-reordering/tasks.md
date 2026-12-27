@@ -21,7 +21,7 @@
 - [x] 3.2 Extend route scalar writes with jump/original grades, protection/aspect/status/flags, guidebook number/first-ascent fields, and both guidebooks' warning/rating/grade fields; verify name-only edits preserve fully populated metadata and `SI=0` remains valid.
 - [x] 3.3 Implement ordered replacement of all seven route attribute collections using explicit table/key mappings and the route transaction; verify omitted-versus-empty behavior, duplicate/nonexistent ID rejection, supplied ordering, and rollback of scalar and all join changes on failure.
 - [x] 3.4 Preserve existing source keys/GUIDs/uneditable data and support route summit moves and explicit summit area/group moves; verify complete GET→edit→PUT→GET and direct SQLite row comparisons catch unrelated field loss and descendant detachment.
-- [ ] 3.5 Document complete field/collection semantics and seasonal bounds in runtime docs, changelog, and journal; verify documented sentinels, nullable values, and collection names match tests and the exported API contract.
+- [x] 3.5 Document complete field/collection semantics and seasonal bounds in runtime docs, changelog, and journal; verify documented sentinels, nullable values, and collection names match tests and the exported API contract.
 
 ## 4. Complete ascent writes and participant derivation
 

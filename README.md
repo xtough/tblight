@@ -132,6 +132,28 @@ Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and
 
 Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23: upper hierarchy deletion, append-last/reordering integration, and inline hierarchy/ascent UI forms are not yet delivered.
 
+### Summit and Route Write APIs
+
+`POST /api/gipfel` / `PUT /api/gipfel/<id>` require `GIPFEL` and `GEBIET_ID`. Optional summit metadata includes alternate name, height/GPS coordinates, type, quality, note/privacy, `GRUPPE_ID`, child-friendliness (`KINDF`), notable/marked flags (`B`/`X`), and closure status/bounds (`STATUS`, `SPERRDATAB`, `SPERRDATBIS`). A selected group must belong to the selected area. When moving a summit to a different area, explicitly clear or replace an incompatible group; it is never silently detached.
+
+Closure bounds are recurring **non-leap-year day numbers**, not full dates: `1..365`, with `0` or `null` unset. Partial bounds and year-crossing intervals are valid (for example `46..45`, 15 February through 14 February). They preserve stored closure metadata, not a live legal-access assessment.
+
+`POST /api/wege` / `PUT /api/wege/<id>` require `WEG` and `GIPFEL_ID`. In addition to existing descriptions, grades, type, variant, quality, notes, and privacy, route writes support `GRDSP`, `GRDO`, `SI`, `AUSRICHTUNG`, `B`, `X`, `STATUS`, `NR`, `EB_TEXT`, `EBEG`, and both guidebooks' `A_*`, `W_*`, `GRDX_*`, `GRDXOU_*`, `GRDXRP_*`, `GRDSP_*` fields (`HEINI` / `KKF`). Zero quality and `SI=0` are valid; zero grade/jump/guidebook/status values are unset sentinels, not protection ratings.
+
+Route attribute collections accept ordered arrays of unique **lookup IDs**, not join-row IDs:
+
+| Payload collection | Stored membership |
+|---|---|
+| `anforderung` | `VA.A` → `A.ID` |
+| `charakter` | `VC.C` → `C.ID` |
+| `eignung` | `VE.E` → `E.ID` |
+| `info` | `VI.I` → `INFO.ID` |
+| `lage` | `VL.L` → `LAGE.ID` |
+| `neigung` | `VN.N` → `N.ID` |
+| `sicherung` | `VS.S` → `S.ID` |
+
+Omitting a collection preserves its rows; `[]` clears it; explicit `null`, duplicate IDs, or nonexistent lookup IDs are rejected. Scalar changes and all supplied collections commit atomically. Ordinary updates preserve omitted scalar fields and source GUIDs/keys, while explicit null clears nullable metadata. New fields require corresponding write columns/constraints; otherwise the API returns 503 without modifying the database. Route and summit moves retain attached routes/ascents and their IDs.
+
 ### Migration Promotion
 
 `migrate_to_sqlite.py` produces a candidate at `TB6.sqlite.candidate` and runs the
