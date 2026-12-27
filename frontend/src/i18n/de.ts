@@ -2,6 +2,10 @@
 export const de = {
   'edit.save': 'Speichern',
   'edit.name': 'Name',
+  'edit.edit': 'Bearbeiten',
+  'edit.none': 'Keine Auswahl',
+  'edit.typical': 'Typisches Land',
+  'edit.groupMove': 'Beim Verschieben dieser Gruppe werden ihre {count} Gipfel mit in das neue Gebiet verschoben.',
   'edit.requiredName': 'Bitte einen Namen eingeben.',
   'edit.createTitle': '{entity} anlegen',
   'edit.addEntity': '+ {entity}',

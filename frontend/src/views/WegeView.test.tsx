@@ -53,6 +53,33 @@ async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTM
 }
 
 describe('Wege view', () => {
+  it('edits a region inline and clears only incompatible country scope after a move', async () => {
+    let moved = false
+    const updated = { ...fx.regionDetail, LAND_ID: 33, LAND: 'Tschechische Republik' }
+    const spy = api({ '/regionen/1': () => moved ? updated : fx.regionDetail })
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.method === 'PUT' && requestUrl(input).pathname === '/api/regionen/1') {
+        moved = true
+        return new Response(JSON.stringify(updated), { status: 200 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?land=34&region=1&q=keep&mine=1&sel=region%3A1')
+    const panel = await screen.findByRole('complementary', { name: 'Sächsische Schweiz' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Land' }), '33')
+    await user.click(within(panel).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(new URL(currentUrl(history), 'http://localhost').searchParams.has('land')).toBe(false))
+    const params = new URL(currentUrl(history), 'http://localhost').searchParams
+    expect(params.get('region')).toBe('1')
+    expect(params.get('q')).toBe('keep')
+    expect(params.get('mine')).toBe('1')
+    expect(params.get('sel')).toBe('region:1')
+    expect(screen.getByRole('navigation', { name: 'Hierarchiepfad' })).toHaveTextContent('Tschechische Republik')
+  })
+
   it.each([
     { selection: 'land:34', action: '+ Region', parent: 34 },
     { selection: 'region:1', action: '+ Gebiet', parent: 1 },

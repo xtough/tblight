@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Country, region, area, and summit-group detail panes now support inline metadata editing with unfiltered parent choices, preserved zero/unresolved ratings, explicit nullable-field clearing, and warnings for occupied group moves; compatible filters and selected IDs remain intact (#23).
 - Geographic explorer creation actions add countries at root and regions, areas, groups, summits, and routes from their parent detail pane. Forms prefill parent/group context, retain failed drafts, and select saved records while explaining exclusion by active filters (#23).
 - Unfiltered geographic trees and country lookups now include empty countries, regions, areas, groups, and summits so fresh databases can be populated. Geographic scope preserves empty branches; search, grade, and resolved owner-only filters still prune by matching routes (#23).
 - Hierarchy deletion cleans only target-typed tags and source keys, refuses unknown foreign-key dependents even when forced, and handles large subtrees with bounded SQL parameters (#23).

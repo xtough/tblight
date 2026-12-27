@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from 'react-aria-components'
 import {
   queries,
@@ -27,6 +27,7 @@ import { GipfelDetailPanel } from './GipfelDetailPanel.tsx'
 import { WegDetailPanel } from './WegDetailPanel.tsx'
 import { entityLabel } from './HierarchyCreatePanel.tsx'
 import editStyles from '../components/EditControls.module.css'
+import { UpperHierarchyEditor } from './UpperHierarchyEditor.tsx'
 
 type SelectNode = (level: HierarchyLevel, id: number) => void
 
@@ -36,23 +37,26 @@ function LandDetailPane({
   onClose,
   onSelect,
   actions,
+  onMoved,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
   const query = useLandDetail(id)
   const d = query.data
+  const [editing, setEditing] = useState(false)
 
   return (
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={d?.LAND ?? (query.isPending ? t('state.loading') : t('land.title'))}
       subtitle={d?.ID && d.NKZ ? d.NKZ : undefined}
@@ -61,7 +65,7 @@ function LandDetailPane({
         {(land) =>
           !land.ID ? (
             <Empty>{t('land.notFound')}</Empty>
-          ) : (
+          ) : editing ? <UpperHierarchyEditor request={{ entity: 'land', detail: land }} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} /> : (
             <>
               <DetailSection title={t('detail.overview')}>
                 <KeyValue
@@ -105,23 +109,26 @@ function RegionDetailPane({
   onClose,
   onSelect,
   actions,
+  onMoved,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
   const query = useRegionDetail(id)
   const d = query.data
+  const [editing, setEditing] = useState(false)
 
   return (
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={d?.REGION ?? (query.isPending ? t('state.loading') : t('region.title'))}
       subtitle={d?.ID && d.LAND ? d.LAND : undefined}
@@ -130,7 +137,7 @@ function RegionDetailPane({
         {(region) =>
           !region.ID ? (
             <Empty>{t('region.notFound')}</Empty>
-          ) : (
+          ) : editing ? <UpperHierarchyEditor request={{ entity: 'region', detail: region }} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} /> : (
             <>
               <DetailSection title={t('detail.overview')}>
                 <KeyValue
@@ -218,24 +225,27 @@ function GebietDetailPane({
   onClose,
   onSelect,
   actions,
+  onMoved,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
   const query = useGebietDetail(id)
   const d = query.data
+  const [editing, setEditing] = useState(false)
   const subtitleParts = [d?.REGION, d?.LAND].filter((p): p is string => Boolean(p))
 
   return (
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={d?.GEBIET ?? (query.isPending ? t('state.loading') : t('gebiet.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -244,7 +254,7 @@ function GebietDetailPane({
         {(gebiet) =>
           !gebiet.ID ? (
             <Empty>{t('gebiet.notFound')}</Empty>
-          ) : (
+          ) : editing ? <UpperHierarchyEditor request={{ entity: 'gebiet', detail: gebiet }} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} /> : (
             <>
               <DetailSection title={t('detail.overview')}>
                 <KeyValue
@@ -310,24 +320,27 @@ function GruppeDetailPane({
   onClose,
   onSelect,
   actions,
+  onMoved,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
   actions?: ReactNode
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
   const query = useGruppeDetail(id)
   const d = query.data
+  const [editing, setEditing] = useState(false)
   const subtitleParts = [d?.GEBIET, d?.REGION].filter((p): p is string => Boolean(p))
 
   return (
     <DetailPanel
       isOpen
       mode={mode}
-      actions={actions}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
       onClose={onClose}
       title={d?.GRUPPE ?? (query.isPending ? t('state.loading') : t('gruppe.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -336,7 +349,7 @@ function GruppeDetailPane({
         {(gruppe) =>
           !gruppe.ID ? (
             <Empty>{t('gruppe.notFound')}</Empty>
-          ) : (
+          ) : editing ? <UpperHierarchyEditor request={{ entity: 'gruppe', detail: gruppe }} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} /> : (
             <>
               <DetailSection title={t('detail.overview')}>
                 <KeyValue
@@ -376,12 +389,14 @@ export function HierarchyDetailPane({
   onSelect,
   mode = 'responsive',
   onCreateChild,
+  onMoved,
 }: {
   selected: ParsedNodeKey
   onClose: () => void
   onSelect: SelectNode
   mode?: DetailPanelMode
   onCreateChild?: (entity: HierarchyEntity) => void
+  onMoved?: (path: HierarchyPathSource) => void
 }) {
   const { t } = useI18n()
   const children: Record<HierarchyLevel, HierarchyEntity[]> = { land: ['region'], region: ['gebiet'], gebiet: ['gruppe', 'gipfel'], gruppe: ['gipfel'], gipfel: ['weg'], weg: [] }
@@ -390,13 +405,13 @@ export function HierarchyDetailPane({
   </fieldset> : undefined
   switch (selected.level) {
     case 'land':
-      return <LandDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
+      return <LandDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} />
     case 'region':
-      return <RegionDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
+      return <RegionDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} />
     case 'gebiet':
-      return <GebietDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
+      return <GebietDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} />
     case 'gruppe':
-      return <GruppeDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
+      return <GruppeDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} />
     case 'gipfel':
       return (
         <GipfelDetailPanel

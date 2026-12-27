@@ -4,6 +4,10 @@ import type { MessageKey } from './de.ts'
 export const en: Record<MessageKey, string> = {
   'edit.save': 'Save',
   'edit.name': 'Name',
+  'edit.edit': 'Edit',
+  'edit.none': 'No selection',
+  'edit.typical': 'Typical country',
+  'edit.groupMove': 'Moving this group also moves its {count} summits into the new area.',
   'edit.requiredName': 'Please enter a name.',
   'edit.createTitle': 'Create {entity}',
   'edit.addEntity': '+ {entity}',

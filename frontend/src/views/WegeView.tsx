@@ -30,6 +30,7 @@ import { HierarchyDetailPane, useSelectedHierarchyPath } from './HierarchyDetail
 import { WegeTree } from './WegeTree.tsx'
 import styles from './WegeView.module.css'
 import { HierarchyCreatePanel, type CreationContext } from './HierarchyCreatePanel.tsx'
+import { searchAfterMove } from '../domain/hierarchy-edit.ts'
 import editStyles from '../components/EditControls.module.css'
 
 const PAGE_SIZE = 50
@@ -424,7 +425,7 @@ export function WegeView() {
           setCreating(null)
           selectNodeKey(key)
         }} /> : selected ? (
-          <HierarchyDetailPane selected={selected} onClose={closeDetail} onSelect={selectNode} mode="responsive" onCreateChild={selectedPath ? createChild : undefined} />
+          <HierarchyDetailPane selected={selected} onClose={closeDetail} onSelect={selectNode} mode="responsive" onCreateChild={selectedPath ? createChild : undefined} onMoved={(path) => { void navigate({ search: (previous) => searchAfterMove(previous, path) }) }} />
         ) : null}
       </div>
     </>
