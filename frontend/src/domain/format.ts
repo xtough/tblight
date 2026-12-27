@@ -157,3 +157,19 @@ export function formatRecurringInterval(
   if (to) return `${labels.to} ${to}`
   return null
 }
+
+export function formatAscentDate(
+  datum: string | null | undefined,
+  du: string | null | undefined,
+  duText: string | null | undefined,
+  uncertainLabel: string,
+): string {
+  if (du !== 'T') return orDash(datum)
+  if (duText?.trim()) return duText
+  return `${orDash(datum)} · ${uncertainLabel}`
+}
+
+export function formatCoordinate(value: number | null | undefined, locale: string): string | null {
+  if (value == null || !Number.isFinite(value)) return null
+  return value.toLocaleString(locale, { maximumFractionDigits: 8, useGrouping: false })
+}

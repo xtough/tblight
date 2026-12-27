@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatRecurringDay, formatRecurringInterval } from './format.ts'
+import { formatAscentDate, formatCoordinate, formatRecurringDay, formatRecurringInterval } from './format.ts'
 
 describe('recurring seasonal bounds', () => {
   it.each([
@@ -21,5 +21,23 @@ describe('recurring seasonal bounds', () => {
     expect(formatRecurringInterval(46, 0, locale, labels)).toBe(from)
     expect(formatRecurringInterval(366, 150, locale, labels)).toBe(to)
     expect(formatRecurringInterval(null, undefined, locale, labels)).toBeNull()
+  })
+})
+
+describe('ascent dates and coordinates', () => {
+  it('uses stored uncertain text only for an uncertain date', () => {
+    expect(formatAscentDate('1917-01-01', 'T', 'Sommer 1917', 'ungenau')).toBe('Sommer 1917')
+    expect(formatAscentDate('1917-01-01', 'F', 'Sommer 1917', 'ungenau')).toBe('1917-01-01')
+    expect(formatAscentDate('1917-01-01', 'T', '  ', 'ungenau')).toBe('1917-01-01 · ungenau')
+    expect(formatAscentDate(null, 'T', null, 'uncertain')).toBe('– · uncertain')
+    expect(formatAscentDate(undefined, undefined, undefined, 'uncertain')).toBe('–')
+  })
+
+  it('keeps zero coordinates and localizes finite coordinates only', () => {
+    expect(formatCoordinate(0, 'de-DE')).toBe('0')
+    expect(formatCoordinate(14.25, 'de-DE')).toBe('14,25')
+    expect(formatCoordinate(14.25, 'en-US')).toBe('14.25')
+    expect(formatCoordinate(Number.POSITIVE_INFINITY, 'en-US')).toBeNull()
+    expect(formatCoordinate(null, 'en-US')).toBeNull()
   })
 })

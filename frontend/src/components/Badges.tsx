@@ -1,4 +1,8 @@
-import { formatRouteGradeText, gradeLabel, originalGradeSuffix, splitTags } from '../domain/format.ts'
+import { formatRouteGradeText, gradeLabel, originalGradeSuffix, qualitySymbol, splitTags } from '../domain/format.ts'
+
+export function Rating({ value, hint }: { value: number | null | undefined; hint?: string | null }) {
+  return value == null ? null : <span title={hint ?? undefined}>{qualitySymbol(value)}</span>
+}
 
 export function Grade({ grdx, text }: { grdx: number | null | undefined; text: string | null | undefined }) {
   const label = gradeLabel(grdx, text)

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client.ts'
 import { LocaleProvider } from '../i18n/LocaleProvider.tsx'
 import { mockApi, renderApp } from '../test/render.tsx'
-import { RouteGrade } from './Badges.tsx'
+import { Rating, RouteGrade } from './Badges.tsx'
 import { Paginator } from './Paginator.tsx'
 import { Empty, QueryView } from './StateViews.tsx'
 
@@ -38,6 +38,17 @@ describe('Paginator', () => {
     await user.click(screen.getByRole('button', { name: 'Nächste Seite' }))
     await user.click(screen.getByRole('button', { name: '3' }))
     expect(onPage.mock.calls).toEqual([[2], [3]])
+  })
+})
+
+describe('metadata rating', () => {
+  it('shows a valid zero rating with its stored hint and hides missing ratings', () => {
+    const { rerender, container } = render(<Rating value={0} hint="Kinder möglich" />)
+    expect(screen.getByTitle('Kinder möglich')).toHaveTextContent('~')
+    rerender(<Rating value={undefined} />)
+    expect(container).toBeEmptyDOMElement()
+    rerender(<Rating value={3} />)
+    expect(container).toHaveTextContent('★★★')
   })
 })
 
