@@ -1128,9 +1128,10 @@ def _seed_hierarchy_db():
 def test_hierarchy_lookups_and_wege_filters(client):
     _seed_hierarchy_db()
 
-    # /api/laender excludes countries without regions (Afghanistan)
+    # Empty countries remain available for parent selection and population.
     laender = client.get("/api/laender").json()
     assert [(l["ID"], l["LAND"], l["NKZ"]) for l in laender] == [
+        (3, "Afghanistan", "AFG"),
         (1, "Deutschland", "D"),
         (2, "Tschechische Republik", "CZ"),
     ]
