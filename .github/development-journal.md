@@ -94,6 +94,7 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 ## Core Features
 
 - Country/region POST/PUT APIs (#23 groundwork): complete detail responses, explicit reference validation, per-table integrity guards, and optional-field omission preservation. Hierarchy deletion, positioned append/reorder, and inline UI editing remain pending.
+- Area/group POST/PUT APIs (#23 groundwork): complete metadata writes with manually validated lookup references even where TB6 omitted FK declarations; omitted update fields preserve stored data, explicit null clears nullable metadata, and zero ratings remain valid.
 - Read-detail metadata parity for routes, upper hierarchy/summits, and ascents (#30, #38, #53): quality/child-friendliness, populated flags/coordinates, recurring summit closure dates, historical ascent numbering/uncertain dates, participant notes, original grades in ascent rows, and live personal ascent/lead/summit counters. These complete the read-model prerequisites for #23; inline hierarchy/ascent CRUD and reordering remain separate work.
 - Firebird-free SQLite database bootstrap (`init_db.py`) from the canonical 47-table schema & 27-table reference seed (`schema/`), standalone canonical cleanup (`clean_db.py`), and atomic online SQLite backup & validated full-database restore (`backup_db.py`, `/api/backup/*`, `/datenbank`).
 - Firebird 2.1 backup restore (`fdb_restore.py`) and migration to SQLite with fidelity gate, delta gate and local-write conflict detection.

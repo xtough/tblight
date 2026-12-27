@@ -794,6 +794,26 @@ class RegionPayload(HierarchyPayload):
     NOTIZ: Optional[str] = None
 
 
+class GebietPayload(HierarchyPayload):
+    GEBIET: str
+    REGION_ID: int
+    NAME2: Optional[str] = None
+    GESTEIN: Optional[int] = None
+    SKALA: Optional[int] = None
+    Q: Optional[int] = None
+    B: Literal["F", "T"] = "F"
+    NOTIZ: Optional[str] = None
+
+
+class GruppePayload(HierarchyPayload):
+    GRUPPE: str
+    GEBIET_ID: int
+    QGR: Optional[int] = None
+    KINDFGR: Optional[int] = None
+    B: Literal["F", "T"] = "F"
+    NOTIZ: Optional[str] = None
+
+
 def _check_reference(con, table: str, value: Optional[int], field: str) -> None:
     if value is None:
         return
@@ -818,15 +838,24 @@ def _persist_record(con, table: str, data: dict, record_id: Optional[int] = None
 
 
 def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optional[int] = None) -> int:
-    foreign_keys = (("LAND_ID", "LAND", "ID"),) if table == "REGIONEN" else ()
+    foreign_keys = {
+        "LAND": (),
+        "REGIONEN": (("LAND_ID", "LAND", "ID"),),
+        "GEBIETE": (("REGION_ID", "REGIONEN", "ID"), ("GESTEIN", "GESTEINE", "ID")),
+        "GIPFELGRUPPEN": (("GEBIET_ID", "GEBIETE", "ID"),),
+    }[table]
     try:
         with write_db() as con:
             _ensure_table_writable(con, table, tuple(type(payload).model_fields), foreign_keys)
             data = payload.model_dump(exclude_unset=record_id is not None)
             if record_id is not None and not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (record_id,)).fetchone():
                 raise HTTPException(status_code=404, detail=f"{table} {record_id} not found")
-            if "LAND_ID" in data:
-                _check_reference(con, "LAND", data["LAND_ID"], "LAND_ID")
+            for field, lookup in {
+                "LAND_ID": "LAND", "REGION_ID": "REGIONEN", "GEBIET_ID": "GEBIETE",
+                "GESTEIN": "GESTEINE", "SKALA": "SKALEN", "Q": "Q", "QGR": "Q", "KINDFGR": "Q",
+            }.items():
+                if field in data:
+                    _check_reference(con, lookup, data[field], field)
             return _persist_record(con, table, data, record_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -979,6 +1008,26 @@ def create_region(payload: RegionPayload):
 @app.put("/api/regionen/{region_id}", response_model=RegionDetail)
 def update_region(region_id: int, payload: RegionPayload):
     return get_region_detail(_save_upper_record("REGIONEN", payload, region_id))
+
+
+@app.post("/api/gebiete", status_code=201, response_model=GebietDetail)
+def create_gebiet(payload: GebietPayload):
+    return get_gebiet_detail(_save_upper_record("GEBIETE", payload))
+
+
+@app.put("/api/gebiete/{gebiet_id}", response_model=GebietDetail)
+def update_gebiet(gebiet_id: int, payload: GebietPayload):
+    return get_gebiet_detail(_save_upper_record("GEBIETE", payload, gebiet_id))
+
+
+@app.post("/api/gipfelgruppen", status_code=201, response_model=GruppeDetail)
+def create_gruppe(payload: GruppePayload):
+    return get_gipfelgruppe_detail(_save_upper_record("GIPFELGRUPPEN", payload))
+
+
+@app.put("/api/gipfelgruppen/{gruppe_id}", response_model=GruppeDetail)
+def update_gruppe(gruppe_id: int, payload: GruppePayload):
+    return get_gipfelgruppe_detail(_save_upper_record("GIPFELGRUPPEN", payload, gruppe_id))
 
 
 @app.get("/api/regionen/{region_id}", response_model=RegionDetail)

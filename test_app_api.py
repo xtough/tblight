@@ -2958,3 +2958,62 @@ def test_upper_country_region_missing_ids(canonical_client):
 def test_upper_country_region_schema_errors(client):
     assert client.post('/api/laender', json={'LAND': 'Blocked', 'NKZ': 'B'}).status_code == 503
     assert client.post('/api/regionen', json={'REGION': 'Blocked'}).status_code == 503
+
+
+def _canonical_region(client):
+    country = client.post('/api/laender', json={'LAND': 'Testland', 'NKZ': 'TL'})
+    assert country.status_code == 201
+    region = client.post('/api/regionen', json={'REGION': 'Region', 'LAND_ID': country.json()['ID']})
+    assert region.status_code == 201
+    return region.json()
+
+
+def test_upper_area_group_round_trip(canonical_client):
+    region = _canonical_region(canonical_client)
+    rock_id = canonical_client.get('/api/gesteine').json()[0]['ID']
+    scale_id = canonical_client.get('/api/skalen').json()[0]['ID']
+    response = canonical_client.post('/api/gebiete', json={
+        'GEBIET': ' Area ', 'REGION_ID': region['ID'], 'NAME2': 'Alias', 'NOTIZ': 'Note',
+        'GESTEIN': rock_id, 'SKALA': scale_id, 'Q': 0, 'B': 'T',
+    })
+    assert response.status_code == 201
+    area = response.json()
+    assert area['GESTEIN_ID'] == rock_id and area['SKALA_ID'] == scale_id
+    assert area['Q'] == 0 and area['B'] == 'T' and area['GEBIET'] == 'Area'
+    update = canonical_client.put(f"/api/gebiete/{area['ID']}", json={'GEBIET': 'Renamed', 'REGION_ID': region['ID']})
+    assert update.status_code == 200
+    assert update.json()['Q'] == 0 and update.json()['NAME2'] == 'Alias' and update.json()['B'] == 'T'
+    group = canonical_client.post('/api/gipfelgruppen', json={
+        'GRUPPE': ' Group ', 'GEBIET_ID': area['ID'], 'QGR': 0, 'KINDFGR': 0, 'B': 'T', 'NOTIZ': 'Group note',
+    })
+    assert group.status_code == 201
+    data = group.json()
+    assert data['QGR'] == 0 and data['KINDFGR'] == 0 and data['B'] == 'T'
+    update = canonical_client.put(f"/api/gipfelgruppen/{data['ID']}", json={
+        'GRUPPE': 'Renamed', 'GEBIET_ID': area['ID'], 'QGR': None, 'NOTIZ': None,
+    })
+    assert update.status_code == 200
+    assert update.json()['QGR'] is None and update.json()['NOTIZ'] is None
+    assert update.json()['KINDFGR'] == 0 and update.json()['B'] == 'T'
+    assert canonical_client.put('/api/gebiete/99999', json={'GEBIET': 'Missing', 'REGION_ID': region['ID']}).status_code == 404
+    assert canonical_client.put('/api/gipfelgruppen/99999', json={'GRUPPE': 'Missing', 'GEBIET_ID': area['ID']}).status_code == 404
+
+
+@pytest.mark.parametrize('field,value', [('REGION_ID', 999999), ('GESTEIN', 999999), ('SKALA', 999999), ('Q', 999999), ('B', 'X'), ('GEBIET', ' ')])
+def test_upper_area_invalid_references_leave_rows_unchanged(canonical_client, field, value):
+    region = _canonical_region(canonical_client)
+    payload = {'GEBIET': 'Area', 'REGION_ID': region['ID'], field: value}
+    response = canonical_client.post('/api/gebiete', json=payload)
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM GEBIETE').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('field,value', [('GEBIET_ID', 999999), ('QGR', 999999), ('KINDFGR', 999999), ('B', 'X'), ('GRUPPE', ' ')])
+def test_upper_group_invalid_references_leave_rows_unchanged(canonical_client, field, value):
+    region = _canonical_region(canonical_client)
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    response = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': area['ID'], field: value})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM GIPFELGRUPPEN').fetchone()[0] == 0
