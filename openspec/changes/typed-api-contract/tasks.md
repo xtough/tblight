@@ -25,7 +25,7 @@
 
 ## 5. End-to-End Verification
 
-- [ ] 5.1 Run full verification locally: `pytest -v`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, a deliberate negative drift check (temporarily confirming a mismatched field fails `npm run typecheck`), and confirm `git status --porcelain` shows zero untracked generated files.
+- [x] 5.1 Run full verification locally: `pytest -v`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, a deliberate negative drift check (temporarily confirming a mismatched field fails `npm run typecheck`), and confirm `git status --porcelain` shows zero untracked generated files.
 
 ## Workflow follow-up
 
