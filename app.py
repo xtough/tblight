@@ -1486,8 +1486,13 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     """, (gipfel_id,))
     if not gipfel:
         return None
+    gipfel["KINDF_HINT"] = _lookup_text(con, "Q", "K_HINT", gipfel.get("KINDF"))
+    status = gipfel.get("STATUS")
+    gipfel["STATUS_TEXT"] = _lookup_text(con, "STATUS", "STATUS", status) if status and status > 0 else None
     own, own_params = owner_ascent_filter(_owner_id(con), successful_only=True)
     existing = _existing_tables(con)
+    if not {"ID", "STATUS"} <= _table_columns(con, "STATUS"):
+        existing.discard("STATUS")
     weg_cols = _table_columns(con, "WEGE")
     inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
     wege = rows(con, f"""

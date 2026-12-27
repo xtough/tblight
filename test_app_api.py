@@ -1328,6 +1328,53 @@ def test_hierarchy_metadata_missing_optional_columns(client):
     assert all(group[field] is None for field in ("QGR", "KINDFGR", "KINDFGR_HINT", "B"))
 
 
+@pytest.mark.parametrize("status, expected", [(0, None), (2, "zeitweilig"), (99, None)])
+def test_gipfel_metadata_raw_closures_and_zero_values(client, status, expected):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            ALTER TABLE GIPFEL ADD COLUMN KINDF INTEGER;
+            ALTER TABLE GIPFEL ADD COLUMN STATUS INTEGER;
+            ALTER TABLE GIPFEL ADD COLUMN SPERRDATAB INTEGER;
+            ALTER TABLE GIPFEL ADD COLUMN SPERRDATBIS INTEGER;
+            CREATE TABLE Q (ID INTEGER PRIMARY KEY, K_HINT TEXT);
+            INSERT INTO Q VALUES (0, 'Kinder möglich');
+        """)
+        con.execute("""UPDATE GIPFEL SET NAME2 = 'Zweiter Name', QG = 0, KINDF = 0,
+                    STATUS = ?, SPERRDATAB = 46, SPERRDATBIS = 45, GPS_B = 0, GPS_L = 14,
+                    B = 'T', X = 'T', PRIVAT = 'T' WHERE ID = 100""", (status,))
+    response = client.get("/api/gipfel/100")
+    assert response.status_code == 200
+    g = response.json()
+    assert (g["KINDF"], g["KINDF_HINT"], g["QG"]) == (0, "Kinder möglich", 0)
+    assert (g["STATUS"], g["STATUS_TEXT"], g["SPERRDATAB"], g["SPERRDATBIS"]) == (status, expected, 46, 45)
+    assert (g["NAME2"], g["TYP"], g["GIPFELTYP"], g["GPS_B"], g["GPS_L"]) == ("Zweiter Name", 1, "Gipfel", 0, 14)
+    assert (g["B"], g["X"], g["PRIVAT"]) == ("T", "T", "T")
+    assert g["wege"][0]["ID"] == 1000
+
+
+@pytest.mark.parametrize("lookup", ["missing_table", "missing_column"])
+def test_gipfel_metadata_missing_lookup(client, lookup):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            ALTER TABLE GIPFEL ADD COLUMN KINDF INTEGER;
+            ALTER TABLE GIPFEL ADD COLUMN STATUS INTEGER;
+            UPDATE GIPFEL SET KINDF = 0, STATUS = 2 WHERE ID = 100;
+            DROP TABLE STATUS;
+        """)
+        if lookup == "missing_column":
+            con.execute("CREATE TABLE STATUS (ID INTEGER PRIMARY KEY)")
+            con.execute("CREATE TABLE Q (ID INTEGER PRIMARY KEY)")
+    g = client.get("/api/gipfel/100").json()
+    assert (g["KINDF"], g["STATUS"]) == (0, 2)
+    assert g["KINDF_HINT"] is None and g["STATUS_TEXT"] is None
+
+
+def test_gipfel_metadata_missing_optional_columns(client):
+    g = client.get("/api/gipfel/100").json()
+    assert all(g[field] is None for field in ("KINDF", "KINDF_HINT", "STATUS", "STATUS_TEXT", "SPERRDATAB", "SPERRDATBIS"))
+    assert client.get("/api/gipfel/999999").json() == {}
+
+
 def test_hierarchy_detail_endpoints_and_ancestors(client):
     _seed_hierarchy_db()
     con = sqlite3.connect(backend.get_db_path())

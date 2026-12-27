@@ -314,6 +314,12 @@ class GipfelWeg(BaseModel):
 
 class GipfelDetail(BaseModel):
     ID: int
+    KINDF: Optional[int] = None
+    KINDF_HINT: Optional[str] = None
+    STATUS: Optional[int] = None
+    STATUS_TEXT: Optional[str] = None
+    SPERRDATAB: Optional[int] = None
+    SPERRDATBIS: Optional[int] = None
     GIP_GUID: Optional[str] = None
     GEBIET_ID: Optional[int]
     GRUPPE_ID: Optional[int] = None
