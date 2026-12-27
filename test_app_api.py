@@ -3211,3 +3211,36 @@ def test_route_attributes_database_failure_rolls_back_every_change(canonical_cli
     response = canonical_client.put(f"/api/wege/{route['ID']}", json={'WEG': 'Changed', 'GIPFEL_ID': summit['ID'], **attributes})
     assert response.status_code == 422
     assert canonical_client.get(f"/api/wege/{route['ID']}").json() == route
+
+
+def test_route_and_summit_moves_preserve_source_fields_and_descendants(canonical_client):
+    summit = _canonical_summit(canonical_client)
+    second = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Second', 'GEBIET_ID': summit['GEBIET_ID']}).json()
+    attrs = _attribute_ids()
+    route = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID'], **attrs}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE WEGE SET WEG_GUID = ?, KEY_BDB = ?, KEY_TB5 = ? WHERE ID = ?', ('original', 71, 'legacy', route['ID']))
+        con.execute('INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, BEG_GUID, DU, DU_TEXT, TB_BEGNR) VALUES (71, ?, ?, ?, ?, ?, ?)',
+                    (route['ID'], '2025-01-01', 'ascent-guid', 'T', 'Historical', 99))
+        con.row_factory = sqlite3.Row
+        before_route = dict(con.execute('SELECT * FROM WEGE WHERE ID = ?', (route['ID'],)).fetchone())
+        before_ascent = dict(con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 71').fetchone())
+        before_joins = {table: con.execute(f'SELECT * FROM "{table}" ORDER BY ID').fetchall() for table, _, _, _ in backend.ROUTE_ATTRIBUTES.values()}
+    moved = canonical_client.put(f"/api/wege/{route['ID']}", json={'WEG': 'Route', 'GIPFEL_ID': second['ID']})
+    assert moved.status_code == 200 and moved.json()['GIPFEL'] == 'Second'
+    for name in attrs:
+        assert moved.json()[name] == route[name]
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.row_factory = sqlite3.Row
+        after_route = dict(con.execute('SELECT * FROM WEGE WHERE ID = ?', (route['ID'],)).fetchone())
+        assert all(after_route[k] == v for k, v in before_route.items() if k not in ('GIPFEL_ID', 'LASTUPDATE'))
+        assert dict(con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 71').fetchone()) == before_ascent
+        assert all(con.execute(f'SELECT * FROM "{table}" ORDER BY ID').fetchall() == rows for table, rows in before_joins.items())
+    region_id = summit['REGION_ID']
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Destination', 'REGION_ID': region_id}).json()
+    moved_summit = canonical_client.put(f"/api/gipfel/{second['ID']}", json={'GIPFEL': 'Second', 'GEBIET_ID': area['ID'], 'GRUPPE_ID': None})
+    assert moved_summit.status_code == 200
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json()['GEBIET_ID'] == area['ID']
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.row_factory = sqlite3.Row
+        assert dict(con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 71').fetchone()) == before_ascent
