@@ -31,7 +31,7 @@
 ## 5. Integration Verification
 
 - [x] 5.1 Run full backend checks (`py -m pytest` and OpenAPI export) and frontend `codegen`, `typecheck`, `lint`, `test`, and `build`; verify zero failures, ignored generated output, no schema/migration changes, and a clean working tree after logical commits.
-- [ ] 5.2 Verify the combined change against every delta scenario, run `openspec validate hierarchy-ascent-detail-metadata --strict`, and review representative populated/empty details with local `TB6.sqlite` opened read-only when available; verify all tracked tasks can be marked complete, current navigation/ownerless behavior is intact, and CI passes on the feature branch PR before archive.
+- [x] 5.2 Verify the combined change against every delta scenario, run `openspec validate hierarchy-ascent-detail-metadata --strict`, and review representative populated/empty details with local `TB6.sqlite` opened read-only when available; verify all tracked tasks can be marked complete, current navigation/ownerless behavior is intact, and CI passes on the feature branch PR before archive.
 
 ## Workflow follow-up
 
