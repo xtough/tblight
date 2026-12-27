@@ -2326,11 +2326,12 @@ def get_begehungen(
         ).fetchone()[0]
 
         unscoped_flag = 1 if owner_id is None else 0
+        grdo_select = _optional_columns_sql(con, "WEGE", "w", ("GRDO",))
         sql = f"""
             WITH {role_cte}
             SELECT b.ID, b.DATUM, b.NOTIZ,
-                   w.WEG, w.ID as WEG_ID,
-                   w.GRDX, g.GRDR as GRAD_TEXT,
+                    w.WEG, w.ID as WEG_ID,
+                    w.GRDX, g.GRDR as GRAD_TEXT, {grdo_select},
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
@@ -2736,6 +2737,7 @@ def get_begehungen_day(
             summary["N_NOTIZEN"] = len(tagesnotizen)
 
         has_posnr = _has_column(con, "BEGEHUNGEN", "POSNR")
+        grdo_select = _optional_columns_sql(con, "WEGE", "w", ("GRDO",))
         posnr_select = "b.POSNR" if has_posnr else "NULL AS POSNR"
         posnr_order = (
             "CASE WHEN b.POSNR IS NULL THEN 1 ELSE 0 END, b.POSNR, b.ID"
@@ -2748,8 +2750,8 @@ def get_begehungen_day(
             f"""
             WITH {role_cte}
             SELECT b.ID, b.DATUM, {posnr_select}, b.NOTIZ,
-                   w.WEG, w.ID as WEG_ID,
-                   w.GRDX, g.GRDR as GRAD_TEXT,
+                    w.WEG, w.ID as WEG_ID,
+                    w.GRDX, g.GRDR as GRAD_TEXT, {grdo_select},
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,

@@ -1375,6 +1375,41 @@ def test_gipfel_metadata_missing_optional_columns(client):
     assert client.get("/api/gipfel/999999").json() == {}
 
 
+@pytest.mark.parametrize("gez", [None, 0, 17])
+def test_begehung_detail_historical_metadata_and_participant_notes(client, gez):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            ALTER TABLE BEGEHUNGEN ADD COLUMN GEZ INTEGER;
+            ALTER TABLE BEGEHUNGEN ADD COLUMN DU_TEXT TEXT;
+            UPDATE SEILSCHAFT SET NOTIZ = 'Partnernotiz' WHERE ID = 9000;
+        """)
+        con.execute("UPDATE BEGEHUNGEN SET GEZ = ?, DU = 'T', DU_TEXT = 'Sommer 1917' WHERE ID = 5000", (gez,))
+    b = client.get("/api/begehungen/5000").json()
+    assert (b["GEZ"], b["DU"], b["DU_TEXT"], b["DATUM"]) == (gez, "T", "Sommer 1917", "2026-08-15")
+    assert b["seilschaft"][0]["NOTIZ"] == "Partnernotiz"
+    assert b["seilschaft"][0]["ART"] == "V"
+
+
+@pytest.mark.parametrize("missing_grdo", [False, True])
+def test_begehungen_original_grade_preserves_filters_and_orders(mixed_client, missing_grdo):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        if missing_grdo:
+            con.execute("ALTER TABLE WEGE DROP COLUMN GRDO")
+        else:
+            con.execute("UPDATE WEGE SET GRDO = '4-'")
+        con.execute("UPDATE BEGEHUNGEN SET DATUM = '2026-08-15', POSNR = 1 WHERE ID = 5003")
+        con.execute("UPDATE BEGEHUNGEN SET POSNR = 2 WHERE ID = 5000")
+    flat = mixed_client.get("/api/begehungen", params={"person_id": 1, "year": 2026}).json()
+    assert flat["total"] == 2
+    assert [b["ID"] for b in flat["items"]] == [5003, 5000]
+    day = mixed_client.get("/api/begehungen/zeit/2026/8/15", params={"person_id": 1}).json()
+    assert [b["ID"] for b in day["items"]] == [5003, 5000]
+    assert all(b["GRDO"] == (None if missing_grdo else "4-") for b in flat["items"] + day["items"])
+    assert mixed_client.get("/api/begehungen/5000").json()["GEZ"] is None
+    assert mixed_client.get("/api/begehungen/5000").json()["DU_TEXT"] is None
+    assert mixed_client.get("/api/begehungen/999999").json() == {}
+
+
 def test_hierarchy_detail_endpoints_and_ancestors(client):
     _seed_hierarchy_db()
     con = sqlite3.connect(backend.get_db_path())

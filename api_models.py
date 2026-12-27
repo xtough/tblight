@@ -621,6 +621,7 @@ class RoleSplitCounts(BaseModel):
 
 class BegehungListItem(BaseModel):
     ID: int
+    GRDO: Optional[str] = None
     DATUM: Optional[str]
     NOTIZ: Optional[str]
     WEG: Optional[str]
@@ -765,6 +766,8 @@ class SeilschaftMember(BaseModel):
 
 class BegehungDetail(BaseModel):
     ID: int
+    GEZ: Optional[int] = None
+    DU_TEXT: Optional[str] = None
     BEG_GUID: Optional[str] = None
     WEG_ID: int
     DATUM: Optional[str]
