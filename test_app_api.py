@@ -3244,3 +3244,41 @@ def test_route_and_summit_moves_preserve_source_fields_and_descendants(canonical
     with sqlite3.connect(backend.get_db_path()) as con:
         con.row_factory = sqlite3.Row
         assert dict(con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 71').fetchone()) == before_ascent
+
+
+@pytest.mark.parametrize('gez', [None, 0, 1, 99])
+def test_ascent_number_position_and_read_only_metadata(canonical_client, gez):
+    summit = _canonical_summit(canonical_client)
+    route = canonical_client.post('/api/wege', json={'WEG': 'Route', 'GIPFEL_ID': summit['ID']}).json()
+    response = canonical_client.post('/api/begehungen', json={'WEG_ID': route['ID'], 'DATUM': '2025-01-01', 'GEZ': gez, 'POSNR': 7, 'NOTIZ': 'Keep'})
+    assert response.status_code == 201
+    ascent = response.json()
+    assert ascent['GEZ'] == gez and ascent['POSNR'] == 7
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE BEGEHUNGEN SET DU = ?, DU_TEXT = ?, TB_BEGNR = ?, TB_VORSTEIGER = ? WHERE ID = ?',
+                    ('T', 'Historical', 71, 'Legacy', ascent['ID']))
+        guid = con.execute('SELECT BEG_GUID FROM BEGEHUNGEN WHERE ID = ?', (ascent['ID'],)).fetchone()[0]
+    response = canonical_client.put(f"/api/begehungen/{ascent['ID']}", json={'WEG_ID': route['ID'], 'DATUM': '2025-01-01'})
+    assert response.status_code == 200
+    assert response.json()['GEZ'] == gez and response.json()['POSNR'] == 7 and response.json()['NOTIZ'] == 'Keep'
+    assert response.json()['DU'] == 'T' and response.json()['DU_TEXT'] == 'Historical'
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT BEG_GUID, TB_BEGNR, TB_VORSTEIGER FROM BEGEHUNGEN WHERE ID = ?', (ascent['ID'],)).fetchone() == (guid, 71, 'Legacy')
+
+
+@pytest.mark.parametrize('field,value', [('GEZ', -1), ('GEZ', 100), ('DATUM', '2025-02-30'), ('DATUM', '2025')])
+def test_ascent_invalid_number_or_date_preserves_row_and_team(client, field, value):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 5000').fetchone()
+        team = con.execute('SELECT * FROM SEILSCHAFT WHERE BEGEHUNG_ID = 5000').fetchall()
+    response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'seilschaft': [], field: value})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT * FROM BEGEHUNGEN WHERE ID = 5000').fetchone() == before
+        assert con.execute('SELECT * FROM SEILSCHAFT WHERE BEGEHUNG_ID = 5000').fetchall() == team
+
+
+def test_ascent_minimal_schema_preserves_omitted_team(client):
+    response = client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01'})
+    assert response.status_code == 200 and len(response.json()['seilschaft']) == 1
+    assert client.put('/api/begehungen/5000', json={'WEG_ID': 1000, 'DATUM': '2025-01-01', 'GEZ': 1}).status_code == 503

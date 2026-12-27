@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Ascent writes support historical numbering (`GEZ`, unset or 1..99) and stored position; optional-field updates preserve notes, positions, uncertain-date/TB5 metadata, and omitted rope teams while dates remain strict ISO (#23).
 - Route writes atomically replace any supplied requirement, character, suitability, information, location, inclination, and protection collections using stable lookup IDs; omitted collections remain unchanged, empty collections clear memberships, and duplicate/invalid IDs roll back the entire edit (#23).
 - Route scalar writes now cover jump/original grades, protection and aspect, flags/status, first-ascent fields, and both guidebooks' ratings/grades; edits preserve omitted fields and source keys, including valid zero protection (#23).
 - Summit writes now cover optional groups, child-friendliness, notable/marked flags, status, and recurring closure bounds; omission-preserving edits retain source metadata and reject area/group mismatches unless membership is explicitly cleared or replaced (#23).

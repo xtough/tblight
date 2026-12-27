@@ -681,6 +681,8 @@ class BegehungPayload(BaseModel):
     DATUM: str
     NOTIZ: Optional[str] = None
     seilschaft: list[SeilschaftEntry] = Field(default_factory=list)
+    GEZ: Optional[int] = Field(default=None, ge=0, le=99)
+    POSNR: Optional[int] = None
 
     @field_validator("DATUM")
     @classmethod
@@ -3205,19 +3207,13 @@ def get_begehung_detail(beg_id: int):
 
 @app.post("/api/begehungen", status_code=201, response_model=BegehungDetail)
 def create_begehung(payload: BegehungPayload):
-    now = _now_tb_timestamp()
-    guid = _new_guid()
     try:
         with write_db() as con:
-            cur = con.execute(
-                """
-                INSERT INTO BEGEHUNGEN (
-                    BEG_GUID, WEG_ID, DATUM, NOTIZ, X, DU, INDATE, LASTUPDATE
-                ) VALUES (?, ?, ?, ?, 'F', 'F', ?, ?)
-                """,
-                (guid, payload.WEG_ID, payload.DATUM, payload.NOTIZ, now, now),
-            )
-            beg_id = cur.lastrowid
+            data = payload.model_dump(exclude_unset=True, exclude={"seilschaft"})
+            data.update(BEG_GUID=_new_guid(), X="F", DU="F", INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
+            _ensure_table_writable(con, "BEGEHUNGEN", tuple(data), (("WEG_ID", "WEGE", "ID"),))
+            _check_reference(con, "WEGE", data["WEG_ID"], "WEG_ID")
+            beg_id = _persist_record(con, "BEGEHUNGEN", data)
             _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
             return _fetch_begehung_detail(con, beg_id)
     except sqlite3.IntegrityError as exc:
@@ -3226,22 +3222,19 @@ def create_begehung(payload: BegehungPayload):
 
 @app.put("/api/begehungen/{beg_id}", response_model=BegehungDetail)
 def update_begehung(beg_id: int, payload: BegehungPayload):
-    now = _now_tb_timestamp()
     try:
         with write_db() as con:
             existing = one(con, "SELECT ID FROM BEGEHUNGEN WHERE ID = ?", (beg_id,))
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Begehung {beg_id} not found")
-            con.execute(
-                """
-                UPDATE BEGEHUNGEN
-                SET WEG_ID = ?, DATUM = ?, NOTIZ = ?, LASTUPDATE = ?
-                WHERE ID = ?
-                """,
-                (payload.WEG_ID, payload.DATUM, payload.NOTIZ, now, beg_id),
-            )
-            con.execute("DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,))
-            _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
+            data = payload.model_dump(exclude_unset=True, exclude={"seilschaft"})
+            data["LASTUPDATE"] = _now_tb_timestamp()
+            _ensure_table_writable(con, "BEGEHUNGEN", tuple(data), (("WEG_ID", "WEGE", "ID"),))
+            _check_reference(con, "WEGE", data["WEG_ID"], "WEG_ID")
+            _persist_record(con, "BEGEHUNGEN", data, beg_id)
+            if "seilschaft" in payload.model_fields_set:
+                con.execute("DELETE FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,))
+                _insert_seilschaft_entries(con, beg_id, payload.seilschaft)
             return _fetch_begehung_detail(con, beg_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
