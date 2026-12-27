@@ -29,7 +29,7 @@ Enforcing response schemas on backend endpoints SHALL preserve all response fiel
 - **THEN** every returned record contains all expected fields and types without stripping fields required by existing views or write-endpoint callers
 
 #### Scenario: Missing detail record still returns empty JSON object
-- **WHEN** a client requests a non-existent ID from `/api/laender/{id}`, `/api/regionen/{id}`, `/api/gebiete/{id}`, `/api/gipfelgruppen/{id}`, `/api/gipfel/{id}`, `/api/wege/{id}`, or `/api/begehungen/{id}`
+- **WHEN** a client requests a non-existent ID from `/api/laender/{id}`, `/api/regionen/{id}`, `/api/gebiete/{id}`, `/api/gipfelgruppen/{id}`, `/api/gipfel/{id}`, `/api/wege/{id}`, `/api/begehungen/{id}`, or `/api/personen/{id}`
 - **THEN** the backend returns HTTP 200 with body `{}`
 
 ### Requirement: OpenAPI schema can be exported offline without a database or server
