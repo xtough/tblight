@@ -78,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Geographic tree branches, parent-detail children, and flat routes now follow stored sibling positions (nulls last, ID tie-breaker), keeping countries/groups alphabetical and flat routes grouped by hierarchy. Ascent lists remain newest-date-first with stored day order, and participants use stored order (#23).
 - Renamed the application from *Tourenbuch 6* to **Tourenbuch light** in the web UI (browser tab title and header brand), backend OpenAPI/CLI metadata, and documentation (#32).
 - Unified the separate *Gebiete & Gipfel* (`/gebiete`) and *Wege* (`/wege`) views into a single *Gebiete & Wege* / *Areas & routes* geographic hierarchy explorer (now the default route for `/`), reducing the header to three tabs while keeping `/gebiete` and `/gebiete/{gebietId}` bookmarks working via automatic redirects (#2).
 - Numbers follow the UI language: `3.279` in German, `3,279` in English. The statistics summary now groups digits too, and area cards say *1 Weg* instead of *1 Wege*.

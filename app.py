@@ -917,6 +917,23 @@ def _position_scope(table: str, record: dict) -> dict:
     return {field: record.get(field) for field in POSITION_SCOPES[table]}
 
 
+def _position_order_sql(con, table: str, alias: str, fallback: str) -> str:
+    if _has_column(con, table, "POSNR"):
+        return f"{alias}.POSNR IS NULL, {alias}.POSNR, {alias}.ID"
+    return f"{fallback}, {alias}.ID"
+
+
+def _route_hierarchy_order_sql(con) -> str:
+    return ", ".join((
+        "l.LAND, l.ID",
+        _position_order_sql(con, "REGIONEN", "r", "r.REGION"),
+        _position_order_sql(con, "GEBIETE", "ge", "ge.GEBIET"),
+        "gp.GRUPPE_ID IS NULL, gg.GRUPPE, gg.ID",
+        _position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL"),
+        _position_order_sql(con, "WEGE", "w", "w.GRDX, w.WEG"),
+    ))
+
+
 def _scope_positions(con, table: str, scope: dict, exclude_id: Optional[int] = None) -> list[dict]:
     where = " AND ".join(f'"{field}" IS ?' for field in POSITION_SCOPES[table])
     params = [scope[field] for field in POSITION_SCOPES[table]]
@@ -1156,7 +1173,7 @@ def get_land_detail(land_id: int):
             """,
             own_params + [land_id],
         ).fetchone()[0]
-        land["regionen"] = rows(con, """
+        land["regionen"] = rows(con, f"""
             SELECT r.ID, r.REGION, r.NAME2,
                    (SELECT COUNT(*) FROM GEBIETE g WHERE g.REGION_ID = r.ID) as N_GEBIETE,
                    (SELECT COUNT(*) FROM WEGE w
@@ -1165,7 +1182,7 @@ def get_land_detail(land_id: int):
                     WHERE g.REGION_ID = r.ID) as N_WEGE
             FROM REGIONEN r
             WHERE r.LAND_ID = ?
-            ORDER BY r.REGION
+            ORDER BY {_position_order_sql(con, "REGIONEN", "r", "r.REGION")}
         """, (land_id,))
         return land
 
@@ -1178,8 +1195,8 @@ def get_regionen(land_id: Optional[int] = None):
             FROM REGIONEN r LEFT JOIN LAND l ON l.ID = r.LAND_ID
         """
         if land_id:
-            return rows(con, sql + " WHERE r.LAND_ID = ? ORDER BY r.REGION", (land_id,))
-        return rows(con, sql + " ORDER BY r.REGION")
+            return rows(con, sql + f' WHERE r.LAND_ID = ? ORDER BY {_position_order_sql(con, "REGIONEN", "r", "r.REGION")}', (land_id,))
+        return rows(con, sql + f' ORDER BY l.LAND, l.ID, {_position_order_sql(con, "REGIONEN", "r", "r.REGION")}')
 
 
 @app.post("/api/laender", status_code=201, response_model=LandDetail)
@@ -1262,7 +1279,7 @@ def get_region_detail(region_id: int):
             """,
             own_params + [region_id],
         ).fetchone()[0]
-        region["gebiete"] = rows(con, """
+        region["gebiete"] = rows(con, f"""
             SELECT g.ID, g.GEBIET, g.NAME2,
                    (SELECT COUNT(*) FROM GIPFEL gp WHERE gp.GEBIET_ID = g.ID) as N_GIPFEL,
                    (SELECT COUNT(*) FROM WEGE w
@@ -1270,7 +1287,7 @@ def get_region_detail(region_id: int):
                     WHERE gp.GEBIET_ID = g.ID) as N_WEGE
             FROM GEBIETE g
             WHERE g.REGION_ID = ?
-            ORDER BY g.GEBIET
+            ORDER BY {_position_order_sql(con, "GEBIETE", "g", "g.GEBIET")}
         """, (region_id,))
         return region
 
@@ -1298,7 +1315,7 @@ def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
             conditions.append("r.LAND_ID = ?")
             params.append(land_id)
         where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        return rows(con, sql + where + " ORDER BY g.GEBIET", params)
+        return rows(con, sql + where + f' ORDER BY g.REGION_ID, {_position_order_sql(con, "GEBIETE", "g", "g.GEBIET")}', params)
 
 
 @app.get("/api/gebiete/{gebiet_id}", response_model=GebietDetail)
@@ -1348,7 +1365,7 @@ def get_gebiet_detail(gebiet_id: int):
                     WHERE gp.GRUPPE_ID = gg.ID) as N_WEGE
             FROM GIPFELGRUPPEN gg
             WHERE gg.GEBIET_ID = ?
-            ORDER BY gg.GRUPPE
+            ORDER BY gg.GRUPPE, gg.ID
         """, (gebiet_id,))
         gebiet["gipfel"] = rows(con, f"""
             SELECT gp.ID, gp.GIPFEL, gp.NAME2, gt.TYP as GIPFELTYP,
@@ -1359,7 +1376,7 @@ def get_gebiet_detail(gebiet_id: int):
             FROM GIPFEL gp
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
             WHERE gp.GEBIET_ID = ? AND gp.GRUPPE_ID IS NULL
-            ORDER BY gp.GIPFEL
+            ORDER BY {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
         """, own_params + [gebiet_id])
         return gebiet
 
@@ -1417,7 +1434,7 @@ def get_gipfelgruppe_detail(gruppe_id: int):
             FROM GIPFEL gp
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
             WHERE gp.GRUPPE_ID = ?
-            ORDER BY gp.GIPFEL
+            ORDER BY {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
         """, own_params + [gruppe_id])
         return gruppe
 
@@ -1598,7 +1615,7 @@ def _fetch_person_detail(con: sqlite3.Connection, person_id: int) -> Optional[di
                 SELECT 1 FROM SEILSCHAFT sp
                 WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
             )
-            ORDER BY b.DATUM DESC, b.POSNR DESC, b.ID DESC
+            ORDER BY b.DATUM DESC, {_position_order_sql(con, "BEGEHUNGEN", "b", "b.ID DESC")}
             """,
             role_params + [owner_id, person_id, person_id, owner_id, person_id],
         )
@@ -1639,7 +1656,7 @@ def _fetch_person_detail(con: sqlite3.Connection, person_id: int) -> Optional[di
                 SELECT 1 FROM SEILSCHAFT sp
                 WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
             )
-            ORDER BY b.DATUM DESC, b.POSNR DESC, b.ID DESC
+            ORDER BY b.DATUM DESC, {_position_order_sql(con, "BEGEHUNGEN", "b", "b.ID DESC")}
             """,
             [person_id, person_id, person_id, person_id, person_id],
         )
@@ -1933,7 +1950,7 @@ def get_gipfel(
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP
             {where}
-            ORDER BY ge.GEBIET, gp.GIPFEL
+            ORDER BY ge.GEBIET, ge.ID, gp.GRUPPE_ID, {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
             LIMIT ? OFFSET ?
         """
         params = own_params + params + [page_size, (page - 1) * page_size]
@@ -2027,7 +2044,7 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
         {inline_joins}
         WHERE w.GIPFEL_ID = ?
-        ORDER BY w.GRDX, w.WEG
+        ORDER BY {_position_order_sql(con, "WEGE", "w", "w.GRDX, w.WEG")}
     """, own_params + [gipfel_id])
     gipfel["wege"] = wege
     return gipfel
@@ -2267,9 +2284,7 @@ def get_wege(
             LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
             {inline_joins}
             {where}
-            ORDER BY l.LAND, r.REGION, ge.GEBIET,
-                     CASE WHEN gg.GRUPPE IS NULL THEN 1 ELSE 0 END, gg.GRUPPE,
-                     gp.GIPFEL, w.GRDX, w.WEG
+            ORDER BY {_route_hierarchy_order_sql(con)}
             LIMIT ? OFFSET ?
         """
         query_params = own_params + params + [page_size, (page - 1) * page_size]
@@ -2317,7 +2332,7 @@ def get_wege_tree(
                 {_WEG_HIERARCHY_JOINS}
                 WHERE l.ID IS NOT NULL {and_where}
                 GROUP BY l.ID, l.LAND
-                ORDER BY l.LAND
+                ORDER BY l.LAND, l.ID
             """, params)
             return {"level": "land", "items": items}
 
@@ -2327,7 +2342,7 @@ def get_wege_tree(
                 {_WEG_HIERARCHY_JOINS}
                 WHERE r.LAND_ID = ? {and_where}
                 GROUP BY r.ID, r.REGION
-                ORDER BY r.REGION
+                ORDER BY {_position_order_sql(con, "REGIONEN", "r", "r.REGION")}
             """, [parent_id] + params)
             return {"level": "region", "items": items}
 
@@ -2337,7 +2352,7 @@ def get_wege_tree(
                 {_WEG_HIERARCHY_JOINS}
                 WHERE ge.REGION_ID = ? {and_where}
                 GROUP BY ge.ID, ge.GEBIET
-                ORDER BY ge.GEBIET
+                ORDER BY {_position_order_sql(con, "GEBIETE", "ge", "ge.GEBIET")}
             """, [parent_id] + params)
             return {"level": "gebiet", "items": items}
 
@@ -2349,14 +2364,14 @@ def get_wege_tree(
                 {_WEG_HIERARCHY_JOINS}
                 WHERE gp.GEBIET_ID = ? AND gp.GRUPPE_ID IS NOT NULL {and_where}
                 GROUP BY gg.ID, gg.GRUPPE
-                ORDER BY gg.GRUPPE
+                ORDER BY gg.GRUPPE, gg.ID
             """, [parent_id] + params)
             gipfel = rows(con, f"""
                 SELECT gp.ID, gp.GIPFEL, gp.NAME2, COUNT(*) as N_WEGE
                 {_WEG_HIERARCHY_JOINS}
                 WHERE gp.GEBIET_ID = ? AND gp.GRUPPE_ID IS NULL {and_where}
                 GROUP BY gp.ID, gp.GIPFEL, gp.NAME2
-                ORDER BY gp.GIPFEL
+                ORDER BY {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
             """, [parent_id] + params)
             return {"level": "gebiet_children", "gruppen": gruppen, "gipfel": gipfel}
 
@@ -2366,7 +2381,7 @@ def get_wege_tree(
                 {_WEG_HIERARCHY_JOINS}
                 WHERE gp.GRUPPE_ID = ? {and_where}
                 GROUP BY gp.ID, gp.GIPFEL, gp.NAME2
-                ORDER BY gp.GIPFEL
+                ORDER BY {_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
             """, [parent_id] + params)
             return {"level": "gruppe_gipfel", "items": items}
 
@@ -2395,7 +2410,7 @@ def get_wege_tree(
             LEFT JOIN GRADE grp ON grp.GRDX = w.GRDXRP
             {inline_joins}
             WHERE w.GIPFEL_ID = ? {and_where}
-            ORDER BY w.GRDX, w.WEG
+            ORDER BY {_position_order_sql(con, "WEGE", "w", "w.GRDX, w.WEG")}
         """, own_params + [parent_id] + params)
         return {"level": "wege", "items": items}
 
@@ -2571,7 +2586,7 @@ def _fetch_weg_detail(con, weg_id: int):
             else ""
         )
         var_grdo = "w.GRDO" if "GRDO" in weg_cols else "NULL as GRDO"
-        var_order = "w.POSNR, w.GRDX, w.WEG" if "POSNR" in weg_cols else "w.GRDX, w.WEG"
+        var_order = _position_order_sql(con, "WEGE", "w", "w.GRDX, w.WEG")
 
         parent_id = weg.get("VAR_ZU")
         weg["parent_weg"] = (
@@ -2617,7 +2632,7 @@ def _fetch_weg_detail(con, weg_id: int):
         LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
         LEFT JOIN BEGART bg ON bg.ID = s.ART
         WHERE b.WEG_ID = ?
-        GROUP BY b.ID ORDER BY b.DATUM DESC
+        GROUP BY b.ID ORDER BY b.DATUM DESC, {_position_order_sql(con, "BEGEHUNGEN", "b", "b.ID DESC")}
     """, own_params + [weg_id])
     for beg in weg["begehungen"]:
         beg["EIGENE"] = bool(beg["EIGENE"])
@@ -2855,7 +2870,7 @@ def get_begehungen(
             LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
             {where}
             GROUP BY b.ID
-            ORDER BY b.DATUM DESC, b.ID DESC
+            ORDER BY b.DATUM DESC, {_position_order_sql(con, "BEGEHUNGEN", "b", "b.ID DESC")}
             LIMIT ? OFFSET ?
         """
         query_params = role_params + [unscoped_flag] + filter_params + [page_size, (page - 1) * page_size]
@@ -3310,7 +3325,7 @@ def _fetch_begehung_detail(con, beg_id: int):
     """, (beg_id,))
     if not beg:
         return None
-    beg["seilschaft"] = rows(con, """
+    beg["seilschaft"] = rows(con, f"""
         SELECT s.ID, s.PERSON_ID, s.ART as ART_ID, s.STIL as STIL_ID,
                s.VERSUCH, s.V, s.POSNR, s.GRDXBEG, gr.GRDR as GRAD_BEG_TEXT,
                p.NAME, p.VORNAME, p.SPITZNAME,
@@ -3321,7 +3336,7 @@ def _fetch_begehung_detail(con, beg_id: int):
         LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
         LEFT JOIN GRADE gr ON gr.GRDX = s.GRDXBEG
         WHERE s.BEGEHUNG_ID = ?
-        ORDER BY s.POSNR, s.ID
+        ORDER BY {_position_order_sql(con, "SEILSCHAFT", "s", "s.ID")}
     """, (beg_id,))
     beg.update(_owner_ascent_counters(con, _owner_id(con), beg_id))
     return beg

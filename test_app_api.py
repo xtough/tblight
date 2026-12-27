@@ -3527,3 +3527,37 @@ def test_reorder_rejects_missing_position_schema(client):
     # Countries and groups deliberately have no ordering endpoint.
     paths = backend.app.openapi()['paths']
     assert '/api/laender/reorder' not in paths and '/api/gipfelgruppen/reorder' not in paths
+
+
+def test_default_position_order_is_consistent_across_tree_detail_and_lists(canonical_client):
+    _seed_reorder_scopes()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            INSERT INTO GEBIETE (ID, REGION_ID, GEBIET) VALUES (74, 72, 'Region B area'), (75, 73, 'Region C area');
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, PRIVAT) VALUES
+                (74, 72, 'Area B summit', 'F'), (75, 73, 'Area C summit', 'F'),
+                (76, 74, 'Region B summit', 'F'), (77, 75, 'Region C summit', 'F');
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG) VALUES
+                (74, 73, 'Summit C route'), (75, 74, 'Area B route'), (76, 75, 'Area C route'),
+                (77, 76, 'Region B route'), (78, 77, 'Region C route');
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, POSNR) VALUES (74, 71, '2025-01-01', 2);
+        ''')
+    expected = [73, 71, 72]
+    for level, parent, detail_path, child_key in [
+        ('region', 71, '/api/laender/71', 'regionen'),
+        ('gebiet', 71, '/api/regionen/71', 'gebiete'),
+        ('gebiet_children', 71, '/api/gebiete/71', 'gipfel'),
+        ('wege', 71, '/api/gipfel/71', 'wege'),
+    ]:
+        tree = canonical_client.get(f'/api/wege/tree?level={level}&parent_id={parent}').json()
+        assert [r['ID'] for r in tree.get('items', tree.get(child_key, []))] == expected
+        detail = canonical_client.get(detail_path).json()
+        assert [r['ID'] for r in detail[child_key]] == expected
+    first = canonical_client.get('/api/wege?gipfel_id=71&page_size=2').json()
+    second = canonical_client.get('/api/wege?gipfel_id=71&page_size=2&page=2').json()
+    assert first['total'] == second['total'] == 3
+    assert [r['ID'] for r in [*first['items'], *second['items']]] == expected
+    assert [r['ID'] for r in canonical_client.get('/api/begehungen/zeit/2025/1/1').json()['items']] == [73, 74, 71, 72]
+    assert [r['ID'] for r in canonical_client.get('/api/begehungen?only_mine=false').json()['items']] == [99, 73, 74, 71, 72]
+    assert [r['ID'] for r in canonical_client.get('/api/wege/71').json()['begehungen']] == [74, 71]
+    assert [r['ID'] for r in canonical_client.get('/api/begehungen/71').json()['seilschaft']] == expected
