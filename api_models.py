@@ -282,6 +282,107 @@ class WegetypLookup(BaseModel):
 # ── Gipfel ───────────────────────────────────────────────────────────────────
 
 
+class GesteinLookup(BaseModel):
+    ID: int
+    GESTEIN: Optional[str]
+
+
+class SkalaLookup(BaseModel):
+    ID: int
+    SKALA: Optional[str]
+    AKZ: Optional[str]
+
+
+class QualityLookup(BaseModel):
+    ID: int
+    Q: Optional[str]
+    G_HINT: Optional[str]
+    W_HINT: Optional[str]
+    K_HINT: Optional[str]
+
+
+class SiLookup(BaseModel):
+    ID: int
+    AKZ: Optional[str]
+    TEXT: Optional[str]
+
+
+class GrdsprungLookup(BaseModel):
+    ID: int
+    GRDSP: Optional[int]
+    TEXT: Optional[str]
+
+
+class AusrichtungLookup(BaseModel):
+    ID: int
+    HR: Optional[str]
+    HRTEXT: Optional[str]
+    AUSRICHTUNG: Optional[str]
+
+
+class StatusLookup(BaseModel):
+    ID: int
+    STATUS: Optional[str]
+
+
+class WertungHeiniLookup(BaseModel):
+    ID: int
+    WHEINI: Optional[str]
+    AZ: Optional[str]
+
+
+class WertungKkfLookup(BaseModel):
+    ID: int
+    WKKF: Optional[str]
+    AZ: Optional[str]
+    WERTUNG: Optional[int]
+    K: Optional[str]
+
+
+class AnforderungLookup(BaseModel):
+    ID: int
+    ANFORDERUNG: Optional[str]
+
+
+class CharakterLookup(BaseModel):
+    ID: int
+    CHARAKTER: Optional[str]
+    CGRUPPE: Optional[str]
+    POSNR: Optional[int]
+
+
+class EignungLookup(BaseModel):
+    ID: int
+    EIGNUNG: Optional[str]
+
+
+class InfoLookup(BaseModel):
+    ID: int
+    INFO: Optional[str]
+
+
+class LageLookup(BaseModel):
+    ID: int
+    LAGE: Optional[str]
+
+
+class NeigungLookup(BaseModel):
+    ID: int
+    NEIGUNG: Optional[str]
+
+
+class SicherungLookup(BaseModel):
+    ID: int
+    SIART: Optional[str]
+    INSS: Optional[str]
+
+
+class GruppeLookup(BaseModel):
+    ID: int
+    GRUPPE: str
+    GEBIET_ID: int
+
+
 class GipfelListItem(BaseModel):
     ID: int
     GIPFEL: str

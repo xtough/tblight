@@ -2823,3 +2823,50 @@ def test_edit_ready_missing_optional_columns_and_ids(client):
     for resource in ('laender', 'regionen', 'gebiete', 'gipfelgruppen', 'gipfel', 'wege', 'begehungen'):
         response = client.get(f'/api/{resource}/999999')
         assert response.status_code == 200 and response.json() == {}
+
+
+EDIT_LOOKUPS = {
+    'gesteine': 'GESTEINE', 'skalen': 'SKALEN', 'q': 'Q', 'si': 'SI',
+    'grdsprung': 'GRDSPRUNG', 'ausrichtung': 'AUSRICHTUNG', 'status': 'STATUS',
+    'wertungheini': 'WERTUNGHEINI', 'wertungkkf': 'WERTUNGKKF',
+    'a': 'A', 'c': 'C', 'e': 'E', 'info': 'INFO', 'lage': 'LAGE', 'n': 'N', 's': 'S',
+}
+
+
+@pytest.fixture
+def canonical_client(tmp_path):
+    db_path = tmp_path / 'canonical.sqlite'
+    root = Path(__file__).parent
+    with sqlite3.connect(db_path) as con:
+        con.executescript((root / 'schema/schema.sql').read_text(encoding='utf-8'))
+        con.executescript((root / 'schema/seed_reference.sql').read_text(encoding='utf-8'))
+    yield from _use_db(db_path)
+
+
+@pytest.mark.parametrize('endpoint,table', EDIT_LOOKUPS.items())
+def test_edit_lookup_is_typed_ordered_and_binary_free(canonical_client, endpoint, table):
+    response = canonical_client.get(f'/api/{endpoint}')
+    assert response.status_code == 200
+    data = response.json()
+    assert data and [r['ID'] for r in data] == sorted(r['ID'] for r in data)
+    assert all(not {'GIF', 'SYMBOL', 'G_SYMBOL', 'W_SYMBOL', 'K_SYMBOL'} & r.keys() for r in data)
+    schema = backend.app.openapi()['paths'][f'/api/{endpoint}']['get']['responses']['200']
+    assert '$ref' in schema['content']['application/json']['schema']['items']
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute(f'DROP TABLE "{table}"')
+    missing = canonical_client.get(f'/api/{endpoint}')
+    assert missing.status_code == 200 and missing.json() == []
+
+
+def test_edit_lookups_keep_zero_and_group_parent_scope(client):
+    assert 0 in [r['ID'] for r in client.get('/api/si').json()]
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            INSERT INTO GIPFELGRUPPEN (ID, GEBIET_ID, GRUPPE) VALUES
+                (71, 10, 'Empty group'), (72, 20, 'Other group');
+        ''')
+    response = client.get('/api/gipfelgruppen?gebiet_id=10')
+    assert response.status_code == 200
+    assert response.json() == [{'ID': 71, 'GEBIET_ID': 10, 'GRUPPE': 'Empty group'}]
+    assert client.get('/api/gipfelgruppen?gebiet_id=999').json() == []
+    assert len(client.get('/api/gipfelgruppen').json()) == 2

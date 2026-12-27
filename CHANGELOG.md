@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Edit-ready geographic details expose stored positions, country typical and area marked flags; route attribute memberships include stable lookup IDs and positions while retaining existing labels (#23, API groundwork).
+- Typed read-only edit dropdown APIs cover rock types, scales, quality, protection, jump grades, aspect, closure status, guidebook ratings, all seven route attributes, and area-scoped summit groups; binary symbols are excluded and missing optional lookups return empty collections (#23, API groundwork).
 - Upper hierarchy and summit read-detail metadata parity (#38):
   - Region/area/group notable flags, area/group ratings, group/summit child-friendliness hints, and summit alternate name/type, quality, coordinates, and notable/marked/private flags; valid zero ratings and coordinates remain visible while empty fields stay hidden.
   - Recurring summit closure bounds display localized day/month intervals, including partial and year-crossing ranges; unknown positive status still shows a warning. APIs preserve raw metadata/area rock and scale IDs and support missing optional columns/lookups.

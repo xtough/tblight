@@ -23,6 +23,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 
 from api_models import (
+    AnforderungLookup,
+    AusrichtungLookup,
     BackupFormat,
     BackupRestoreResult,
     BackupStatus,
@@ -35,22 +37,35 @@ from api_models import (
     BegehungenTreeResponse,
     BegehungenYearDetail,
     BegstilLookup,
+    CharakterLookup,
     DeleteResult,
+    EignungLookup,
     Gebiet,
     GebietDetail,
+    GesteinLookup,
     GipfelDetail,
     GipfelListItem,
     GipfeltypLookup,
     Grade,
+    GrdsprungLookup,
     GruppeDetail,
+    GruppeLookup,
+    InfoLookup,
+    LageLookup,
     Land,
     LandDetail,
+    NeigungLookup,
     OwnerResponse,
     PageResponse,
     Person,
     PersonDetail,
+    QualityLookup,
     Region,
     RegionDetail,
+    SicherungLookup,
+    SiLookup,
+    SkalaLookup,
+    StatusLookup,
     Stats,
     Tagesnotiz,
     WegDetail,
@@ -58,6 +73,8 @@ from api_models import (
     WegeTreeLevel,
     WegeTreeResponse,
     WegetypLookup,
+    WertungHeiniLookup,
+    WertungKkfLookup,
 )
 
 from backup_db import (
@@ -1000,6 +1017,16 @@ def get_gebiet_detail(gebiet_id: int):
         return gebiet
 
 
+@app.get("/api/gipfelgruppen", response_model=list[GruppeLookup])
+def get_gipfelgruppen(gebiet_id: Optional[int] = None):
+    with db() as con:
+        if not _has_table(con, "GIPFELGRUPPEN"):
+            return []
+        where = " WHERE GEBIET_ID = ?" if gebiet_id is not None else ""
+        params = (gebiet_id,) if gebiet_id is not None else ()
+        return rows(con, "SELECT ID, GRUPPE, GEBIET_ID FROM GIPFELGRUPPEN" + where + " ORDER BY GRUPPE, ID", params)
+
+
 @app.get("/api/gipfelgruppen/{gruppe_id}", response_model=GruppeDetail)
 def get_gipfelgruppe_detail(gruppe_id: int):
     with db() as con:
@@ -1052,6 +1079,95 @@ def get_gipfelgruppe_detail(gruppe_id: int):
 def get_grade_lookup():
     with db() as con:
         return rows(con, "SELECT GRDX, GRD, GRDR FROM GRADE ORDER BY GRDX")
+
+
+def _edit_lookup(table: str, columns: tuple[str, ...]):
+    """Only called with static table/column names; never returns binary symbols."""
+    with db() as con:
+        if not _has_column(con, table, "ID"):
+            return []
+        projection = _optional_columns_sql(con, table, "l", columns)
+        return rows(con, f'SELECT l.ID, {projection} FROM "{table}" l ORDER BY l.ID')
+
+
+@app.get("/api/gesteine", response_model=list[GesteinLookup])
+def get_gesteine():
+    return _edit_lookup("GESTEINE", ("GESTEIN",))
+
+
+@app.get("/api/skalen", response_model=list[SkalaLookup])
+def get_skalen():
+    return _edit_lookup("SKALEN", ("SKALA", "AKZ"))
+
+
+@app.get("/api/q", response_model=list[QualityLookup])
+def get_quality():
+    return _edit_lookup("Q", ("Q", "G_HINT", "W_HINT", "K_HINT"))
+
+
+@app.get("/api/si", response_model=list[SiLookup])
+def get_si():
+    return _edit_lookup("SI", ("AKZ", "TEXT"))
+
+
+@app.get("/api/grdsprung", response_model=list[GrdsprungLookup])
+def get_grdsprung():
+    return _edit_lookup("GRDSPRUNG", ("GRDSP", "TEXT"))
+
+
+@app.get("/api/ausrichtung", response_model=list[AusrichtungLookup])
+def get_ausrichtung():
+    return _edit_lookup("AUSRICHTUNG", ("HR", "HRTEXT", "AUSRICHTUNG"))
+
+
+@app.get("/api/status", response_model=list[StatusLookup])
+def get_status():
+    return _edit_lookup("STATUS", ("STATUS",))
+
+
+@app.get("/api/wertungheini", response_model=list[WertungHeiniLookup])
+def get_wertungheini():
+    return _edit_lookup("WERTUNGHEINI", ("WHEINI", "AZ"))
+
+
+@app.get("/api/wertungkkf", response_model=list[WertungKkfLookup])
+def get_wertungkkf():
+    return _edit_lookup("WERTUNGKKF", ("WKKF", "AZ", "WERTUNG", "K"))
+
+
+@app.get("/api/a", response_model=list[AnforderungLookup])
+def get_anforderungen():
+    return _edit_lookup("A", ("ANFORDERUNG",))
+
+
+@app.get("/api/c", response_model=list[CharakterLookup])
+def get_charakter():
+    return _edit_lookup("C", ("CHARAKTER", "CGRUPPE", "POSNR"))
+
+
+@app.get("/api/e", response_model=list[EignungLookup])
+def get_eignung():
+    return _edit_lookup("E", ("EIGNUNG",))
+
+
+@app.get("/api/info", response_model=list[InfoLookup])
+def get_info():
+    return _edit_lookup("INFO", ("INFO",))
+
+
+@app.get("/api/lage", response_model=list[LageLookup])
+def get_lage():
+    return _edit_lookup("LAGE", ("LAGE",))
+
+
+@app.get("/api/n", response_model=list[NeigungLookup])
+def get_neigung():
+    return _edit_lookup("N", ("NEIGUNG",))
+
+
+@app.get("/api/s", response_model=list[SicherungLookup])
+def get_sicherung():
+    return _edit_lookup("S", ("SIART", "INSS"))
 
 
 def _person_columns(con: sqlite3.Connection) -> set[str]:
