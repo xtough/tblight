@@ -468,12 +468,6 @@ def _in_clause(ids: list[int]) -> str:
     return ", ".join("?" for _ in ids)
 
 
-def _weg_selection(selection: list[int] | tuple[str, list]) -> tuple[str, list]:
-    if isinstance(selection, tuple):
-        return selection
-    return _in_clause(selection), selection
-
-
 def _count_begehung_dependents(con: sqlite3.Connection, beg_id: int) -> dict[str, int]:
     count = con.execute(
         "SELECT COUNT(*) FROM SEILSCHAFT WHERE BEGEHUNG_ID = ?", (beg_id,)
@@ -482,11 +476,13 @@ def _count_begehung_dependents(con: sqlite3.Connection, beg_id: int) -> dict[str
 
 
 def _count_weg_dependents(
-    con: sqlite3.Connection, weg_ids: list[int] | tuple[str, list], existing: set[str]
+    con: sqlite3.Connection, weg_ids: list[int], existing: set[str],
+    *, selection_sql: Optional[str] = None, selection_params: Optional[list] = None,
 ) -> dict[str, int]:
-    if not weg_ids:
+    if not weg_ids and selection_sql is None:
         return {}
-    ph, params = _weg_selection(weg_ids)
+    ph = _in_clause(weg_ids) if selection_sql is None else selection_sql
+    params = weg_ids if selection_sql is None else selection_params
     dependents: dict[str, int] = {}
 
     beg_count = con.execute(
@@ -522,11 +518,13 @@ def _count_weg_dependents(
 
 
 def _delete_wege_cascade(
-    con: sqlite3.Connection, weg_ids: list[int] | tuple[str, list], existing: set[str]
+    con: sqlite3.Connection, weg_ids: list[int], existing: set[str],
+    *, selection_sql: Optional[str] = None, selection_params: Optional[list] = None,
 ) -> dict[str, int]:
-    if not weg_ids:
+    if not weg_ids and selection_sql is None:
         return {}
-    ph, params = _weg_selection(weg_ids)
+    ph = _in_clause(weg_ids) if selection_sql is None else selection_sql
+    params = weg_ids if selection_sql is None else selection_params
     deleted: dict[str, int] = {}
 
     ext_var_cur = con.execute(
@@ -666,7 +664,8 @@ def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
                 if child != table and count:
                     counts[child] = count
             existing = _existing_tables(con)
-            counts.update(_count_weg_dependents(con, selections["WEGE"], existing))
+            route_sql, route_params = selections["WEGE"]
+            counts.update(_count_weg_dependents(con, [], existing, selection_sql=route_sql, selection_params=route_params))
             for child, key, lookup, _ in ROUTE_ATTRIBUTES.values():
                 if counts.get(child):
                     _ensure_table_writable(con, child, ("WEG_ID", key), (("WEG_ID", "WEGE", "ID"), (key, lookup, "ID")))
@@ -702,7 +701,7 @@ def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
                         cursor = con.execute(f'DELETE FROM "{child}" WHERE {clause}', params)
                         if cursor.rowcount:
                             deleted[child] = cursor.rowcount
-            deleted.update(_delete_wege_cascade(con, selections["WEGE"], existing))
+            deleted.update(_delete_wege_cascade(con, [], existing, selection_sql=route_sql, selection_params=route_params))
             for child in ("GIPFEL", "GIPFELGRUPPEN", "GEBIETE", "REGIONEN", "LAND"):
                 if child in selections:
                     query, params = selections[child]
