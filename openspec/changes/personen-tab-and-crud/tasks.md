@@ -23,8 +23,8 @@
 
 ## 5. End-to-End Verification & Project Documentation
 
-- [ ] 5.1 Run full backend test suite (`py -m pytest`) and full frontend verification (`npm --prefix frontend run typecheck`, `npm --prefix frontend run lint`, `npm --prefix frontend run test`, `npm --prefix frontend run build`), verifying zero errors and a clean `git status` with no tracked generated OpenAPI/TS files.
-- [ ] 5.2 Update `CHANGELOG.md` (Keep a Changelog format) and `.github/development-journal.md` with the new `Personen` tab and `PERSONEN` CRUD decisions; verify both files reflect the delivered behavior accurately.
+- [x] 5.1 Run full backend test suite (`py -m pytest`) and full frontend verification (`npm --prefix frontend run typecheck`, `npm --prefix frontend run lint`, `npm --prefix frontend run test`, `npm --prefix frontend run build`), verifying zero errors and a clean `git status` with no tracked generated OpenAPI/TS files.
+- [x] 5.2 Update `CHANGELOG.md` (Keep a Changelog format) and `.github/development-journal.md` with the new `Personen` tab and `PERSONEN` CRUD decisions; verify both files reflect the delivered behavior accurately.
 
 ## Workflow follow-up
 
