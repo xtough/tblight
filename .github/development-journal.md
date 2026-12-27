@@ -124,6 +124,7 @@ Pure helpers in `frontend/src/domain/` take the locale or `t` as a parameter ins
 
 ## Core Features
 
+- Geographic inline create/edit/delete at all six hierarchy levels (#23): parent/group context, full raw-metadata editors, zero/unresolved value preservation, recoverable dependency confirmation, compatible-scope/parent recovery, and layout-scoped dirty/pending navigation protection. Backend append/reorder is implemented; ascent editor and drag-and-drop UI are still pending.
 - Country/region POST/PUT APIs (#23 groundwork): complete detail responses, explicit reference validation, per-table integrity guards, and optional-field omission preservation. Hierarchy deletion, positioned append/reorder, and inline UI editing remain pending.
 - Area/group POST/PUT APIs (#23 groundwork): complete metadata writes with manually validated lookup references even where TB6 omitted FK declarations; omitted update fields preserve stored data, explicit null clears nullable metadata, and zero ratings remain valid.
 - Read-detail metadata parity for routes, upper hierarchy/summits, and ascents (#30, #38, #53): quality/child-friendliness, populated flags/coordinates, recurring summit closure dates, historical ascent numbering/uncertain dates, participant notes, original grades in ascent rows, and live personal ascent/lead/summit counters. These complete the read-model prerequisites for #23; inline hierarchy/ascent CRUD and reordering remain separate work.

@@ -136,6 +136,16 @@ In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in 
 
 Use **Bearbeiten** / **Edit** in country, region, area, and group detail to update metadata and parent choices without leaving the explorer. Unchanged optional fields are omitted, preserving stored values even when their lookup labels cannot be resolved; selecting no value explicitly clears nullable fields. Moving an occupied group explains that its summits move too. Save retains the selected ID, updates its ancestors, and clears only incompatible geographic filters; text, grade, owner, and compatible scope filters remain. Failed saves retain the draft, and Cancel makes no write.
 
+| Geographic UI action | Entry point | Behavior |
+|---|---|---|
+| Create | Root country button or parent detail's child-add buttons | Prefilled parent/group, selected saved record, feedback if active filters exclude it |
+| Edit | **Bearbeiten / Edit** in any geographic detail pane | Complete raw metadata initialization; changed optional fields only; basic/advanced route fields |
+| Save | **Speichern / Save** | Validated atomic write and refreshed related views without leaving the explorer |
+| Cancel or navigate away | **Abbrechen / Cancel**, close, replacement, or browser navigation | Dirty drafts require discard confirmation; pending writes cannot be discarded; failures retain drafts |
+| Delete | **Löschen / Delete** in any geographic detail pane | Initial confirmation, separate dependency confirmation, protected-dependency refusal, surviving-parent selection |
+
+Countries, regions, areas, summit groups, summits, and routes all use this workflow. Database names, notes, and lookup labels remain as stored in both UI languages. Reordering is currently available through the API; drag-and-drop UI and dual-entry-point ascent editing remain pending.
+
 Unfiltered geographic browsing includes empty countries, regions, areas, groups, and summits, with zero route counts. Geographic scope alone retains an empty branch, allowing a fresh database to be populated. Route search, grade filters, and owner-only filtering (when an owner exists) still hide branches without matching routes. `GET /api/laender` includes empty countries for parent selection.
 
 ### Safe Hierarchy Deletion
