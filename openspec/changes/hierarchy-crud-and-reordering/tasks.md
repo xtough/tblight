@@ -17,7 +17,7 @@
 
 ## 3. Complete summit and route writes
 
-- [ ] 3.1 Extend summit writes with group, child-friendliness, flags, status, and recurring closure bounds using omission-aware optional updates; verify full/minimal detail round-trips, explicit group clearing, mismatched area/group rejection, zero/partial/wrap-around bounds, and unchanged legacy metadata tests.
+- [x] 3.1 Extend summit writes with group, child-friendliness, flags, status, and recurring closure bounds using omission-aware optional updates; verify full/minimal detail round-trips, explicit group clearing, mismatched area/group rejection, zero/partial/wrap-around bounds, and unchanged legacy metadata tests.
 - [ ] 3.2 Extend route scalar writes with jump/original grades, protection/aspect/status/flags, guidebook number/first-ascent fields, and both guidebooks' warning/rating/grade fields; verify name-only edits preserve fully populated metadata and `SI=0` remains valid.
 - [ ] 3.3 Implement ordered replacement of all seven route attribute collections using explicit table/key mappings and the route transaction; verify omitted-versus-empty behavior, duplicate/nonexistent ID rejection, supplied ordering, and rollback of scalar and all join changes on failure.
 - [ ] 3.4 Preserve existing source keys/GUIDs/uneditable data and support route summit moves and explicit summit area/group moves; verify complete GET→edit→PUT→GET and direct SQLite row comparisons catch unrelated field loss and descendant detachment.

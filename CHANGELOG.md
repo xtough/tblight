@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Summit writes now cover optional groups, child-friendliness, notable/marked flags, status, and recurring closure bounds; omission-preserving edits retain source metadata and reject area/group mismatches unless membership is explicitly cleared or replaced (#23).
 - Country and region create/update APIs with complete detail responses, validated names/country codes/flags/parents, nullable region country, and omission-preserving metadata updates (#23).
 - Area and summit-group create/update APIs validate parents, rock/scale/quality lookups, preserve omitted fields and zero ratings, and support explicit nullable-field clearing (#23).
 - Validated country/region/area re-parenting and atomic summit-group moves preserve descendant IDs and metadata, moving member summits into the group's destination area without detaching routes or ascents (#23).

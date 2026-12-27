@@ -583,6 +583,13 @@ class GipfelPayload(BaseModel):
     QG: Optional[int] = None
     NOTIZ: Optional[str] = None
     PRIVAT: Optional[str] = None
+    GRUPPE_ID: Optional[int] = None
+    KINDF: Optional[int] = None
+    B: Literal["F", "T"] = "F"
+    X: Literal["F", "T"] = "F"
+    STATUS: Optional[int] = None
+    SPERRDATAB: Optional[int] = Field(default=None, ge=0, le=365)
+    SPERRDATBIS: Optional[int] = Field(default=None, ge=0, le=365)
 
     @field_validator("GIPFEL")
     @classmethod
@@ -1857,32 +1864,13 @@ def get_gipfel_detail(gipfel_id: int):
 
 @app.post("/api/gipfel", status_code=201, response_model=GipfelDetail)
 def create_gipfel(payload: GipfelPayload):
-    now = _now_tb_timestamp()
     try:
         with write_db() as con:
-            cur = con.execute(
-                """
-                INSERT INTO GIPFEL (
-                    GEBIET_ID, GIPFEL, NAME2, H, GPS_B, GPS_L, TYP, QG, NOTIZ,
-                    B, X, PRIVAT, INDATE, LASTUPDATE
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'F', 'F', ?, ?, ?)
-                """,
-                (
-                    payload.GEBIET_ID,
-                    payload.GIPFEL,
-                    payload.NAME2,
-                    payload.H,
-                    payload.GPS_B,
-                    payload.GPS_L,
-                    payload.TYP,
-                    payload.QG,
-                    payload.NOTIZ,
-                    payload.PRIVAT or "F",
-                    now,
-                    now,
-                ),
-            )
-            new_id = cur.lastrowid
+            data = payload.model_dump(exclude_unset=True)
+            data.update(B=data.get("B", "F"), X=data.get("X", "F"), PRIVAT=data.get("PRIVAT") or "F",
+                        INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
+            _validate_gipfel_data(con, data)
+            new_id = _persist_record(con, "GIPFEL", data)
             return _fetch_gipfel_detail(con, new_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -1890,37 +1878,48 @@ def create_gipfel(payload: GipfelPayload):
 
 @app.put("/api/gipfel/{gipfel_id}", response_model=GipfelDetail)
 def update_gipfel(gipfel_id: int, payload: GipfelPayload):
-    now = _now_tb_timestamp()
     try:
         with write_db() as con:
-            existing = one(con, "SELECT ID, PRIVAT FROM GIPFEL WHERE ID = ?", (gipfel_id,))
+            existing = one(con, "SELECT * FROM GIPFEL WHERE ID = ?", (gipfel_id,))
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Gipfel {gipfel_id} not found")
-            con.execute(
-                """
-                UPDATE GIPFEL
-                SET GEBIET_ID = ?, GIPFEL = ?, NAME2 = ?, H = ?, GPS_B = ?, GPS_L = ?,
-                    TYP = ?, QG = ?, NOTIZ = ?, PRIVAT = ?, LASTUPDATE = ?
-                WHERE ID = ?
-                """,
-                (
-                    payload.GEBIET_ID,
-                    payload.GIPFEL,
-                    payload.NAME2,
-                    payload.H,
-                    payload.GPS_B,
-                    payload.GPS_L,
-                    payload.TYP,
-                    payload.QG,
-                    payload.NOTIZ,
-                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
-                    now,
-                    gipfel_id,
-                ),
-            )
+            data = payload.model_dump(exclude_unset=True)
+            if data.get("PRIVAT", "F") is None:
+                data.pop("PRIVAT")
+            data["LASTUPDATE"] = _now_tb_timestamp()
+            _validate_gipfel_data(con, data, existing)
+            _persist_record(con, "GIPFEL", data, gipfel_id)
             return _fetch_gipfel_detail(con, gipfel_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+def _check_quality(con, value: Optional[int], field: str) -> None:
+    if value is None:
+        return
+    if not -2 <= value <= 3:
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: expected a quality index -2..3")
+    # Supported minimal TB6 schemas lack Q; its fixed quality scale still applies.
+    if _has_table(con, "Q"):
+        _check_reference(con, "Q", value, field)
+
+
+def _validate_gipfel_data(con, data: dict, existing: Optional[dict] = None):
+    _ensure_table_writable(con, "GIPFEL", tuple(data), (("GEBIET_ID", "GEBIETE", "ID"),))
+    _check_reference(con, "GEBIETE", data["GEBIET_ID"], "GEBIET_ID")
+    if "TYP" in data:
+        _check_reference(con, "GIPFELTYPEN", data["TYP"], "TYP")
+    for field in ("QG", "KINDF"):
+        if field in data:
+            _check_quality(con, data[field], field)
+    if "STATUS" in data and data["STATUS"] not in (None, 0):
+        _check_reference(con, "STATUS", data["STATUS"], "STATUS")
+    group_id = data.get("GRUPPE_ID", (existing or {}).get("GRUPPE_ID"))
+    if group_id is not None:
+        _check_reference(con, "GIPFELGRUPPEN", group_id, "GRUPPE_ID")
+        group = one(con, "SELECT GEBIET_ID FROM GIPFELGRUPPEN WHERE ID = ?", (group_id,))
+        if group["GEBIET_ID"] != data["GEBIET_ID"]:
+            raise HTTPException(status_code=422, detail="GRUPPE_ID must belong to GEBIET_ID; explicitly clear or replace the group")
 
 
 @app.delete("/api/gipfel/{gipfel_id}", response_model=DeleteResult)

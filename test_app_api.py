@@ -3064,3 +3064,58 @@ def test_upper_region_area_moves_validate_and_preserve_descendants(canonical_cli
     failed = canonical_client.put(f"/api/gebiete/{area['ID']}", json={'GEBIET': 'Bad', 'REGION_ID': 99999})
     assert failed.status_code == 422
     assert canonical_client.get(f"/api/gebiete/{area['ID']}").json()['GEBIET'] == 'Area'
+
+
+def test_summit_write_full_metadata_and_lossless_update(canonical_client):
+    region = _canonical_region(canonical_client)
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': area['ID']}).json()
+    payload = {'GIPFEL': 'Summit', 'GEBIET_ID': area['ID'], 'GRUPPE_ID': group['ID'],
+               'NAME2': 'Alias', 'QG': 0, 'KINDF': 0, 'B': 'T', 'X': 'T', 'PRIVAT': 'T',
+               'GPS_B': 0, 'GPS_L': 0, 'STATUS': 2, 'SPERRDATAB': 46, 'SPERRDATBIS': 45, 'NOTIZ': 'Keep'}
+    response = canonical_client.post('/api/gipfel', json=payload)
+    assert response.status_code == 201
+    detail = response.json()
+    assert all(detail[k] == v for k, v in payload.items())
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE GIPFEL SET GIP_GUID = ?, GIPFEL_MID = ? WHERE ID = ?', ('source-guid', 71, detail['ID']))
+    update = canonical_client.put(f"/api/gipfel/{detail['ID']}", json={'GIPFEL': 'Renamed', 'GEBIET_ID': area['ID']})
+    assert update.status_code == 200
+    assert all(update.json()[k] == v for k, v in payload.items() if k != 'GIPFEL')
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT GIP_GUID, GIPFEL_MID FROM GIPFEL WHERE ID = ?', (detail['ID'],)).fetchone() == ('source-guid', 71)
+    cleared = canonical_client.put(f"/api/gipfel/{detail['ID']}", json={
+        'GIPFEL': 'Renamed', 'GEBIET_ID': area['ID'], 'GRUPPE_ID': None, 'SPERRDATBIS': None,
+    })
+    assert cleared.status_code == 200
+    assert cleared.json()['GRUPPE_ID'] is None and cleared.json()['SPERRDATBIS'] is None
+    assert cleared.json()['SPERRDATAB'] == 46
+
+
+@pytest.mark.parametrize('field,value', [('SPERRDATAB', -1), ('SPERRDATBIS', 366), ('B', 'X'), ('KINDF', 99), ('STATUS', 99999)])
+def test_summit_write_rejects_invalid_metadata(canonical_client, field, value):
+    region = _canonical_region(canonical_client)
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    response = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Summit', 'GEBIET_ID': area['ID'], field: value})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM GIPFEL').fetchone()[0] == 0
+
+
+def test_summit_group_mismatch_and_explicit_clear(canonical_client):
+    region = _canonical_region(canonical_client)
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Area', 'REGION_ID': region['ID']}).json()
+    other = canonical_client.post('/api/gebiete', json={'GEBIET': 'Other', 'REGION_ID': region['ID']}).json()
+    group = canonical_client.post('/api/gipfelgruppen', json={'GRUPPE': 'Group', 'GEBIET_ID': area['ID']}).json()
+    summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Summit', 'GEBIET_ID': area['ID'], 'GRUPPE_ID': group['ID']}).json()
+    assert canonical_client.put(f"/api/gipfel/{summit['ID']}", json={'GIPFEL': 'Summit', 'GEBIET_ID': other['ID']}).status_code == 422
+    response = canonical_client.put(f"/api/gipfel/{summit['ID']}", json={'GIPFEL': 'Summit', 'GEBIET_ID': other['ID'], 'GRUPPE_ID': None})
+    assert response.status_code == 200 and response.json()['GRUPPE_ID'] is None
+
+
+def test_summit_minimal_write_preserves_unsupplied_metadata(client):
+    response = client.put('/api/gipfel/100', json={'GIPFEL': 'Renamed', 'GEBIET_ID': 10})
+    assert response.status_code == 200
+    assert response.json()['H'] == 381
+    # New metadata requires its own column, without disabling ordinary legacy writes.
+    assert client.put('/api/gipfel/100', json={'GIPFEL': 'Renamed', 'GEBIET_ID': 10, 'KINDF': 0}).status_code == 503
