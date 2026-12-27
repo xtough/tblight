@@ -181,6 +181,62 @@ class Person(BaseModel):
     VORNAME: Optional[str]
     SPITZNAME: Optional[str]
     N_BEGEHUNGEN: int
+    LAST_DATUM: Optional[str]
+    IS_OWNER: bool
+    IS_SEILPARTNER: bool
+    IS_NUTZER: bool
+
+
+class PersonTopArea(BaseModel):
+    GEBIET_ID: int
+    GEBIET: str
+    N_BEGEHUNGEN: int
+
+
+class PersonSummary(BaseModel):
+    N_BEGEHUNGEN: int
+    N_LEAD: int
+    N_FOLLOW: int
+    N_ATTEMPTS: int
+    ERSTE: Optional[str]
+    LETZTE: Optional[str]
+    MAX_GRDX: Optional[int]
+    MAX_GRAD_TEXT: Optional[str]
+    top_areas: list[PersonTopArea]
+
+
+class PersonBegehung(BaseModel):
+    ID: int
+    DATUM: Optional[str]
+    WEG_ID: int
+    WEG: Optional[str]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GIPFEL_ID: int
+    GIPFEL: Optional[str]
+    GEBIET_ID: Optional[int]
+    GEBIET: Optional[str]
+    ART: Optional[str]
+    STIL: Optional[str]
+    VERSUCH: bool
+    OWNER_ROLE: OwnerRole
+    NOTIZ: Optional[str]
+
+
+class PersonDetail(BaseModel):
+    ID: int
+    NAME: Optional[str]
+    VORNAME: Optional[str]
+    SPITZNAME: Optional[str]
+    GEB: Optional[str]
+    GEST: Optional[str]
+    NOTIZ: Optional[str]
+    PRIOR: Optional[int]
+    IS_OWNER: bool
+    IS_SEILPARTNER: bool
+    IS_NUTZER: bool
+    summary: PersonSummary
+    begehungen: list[PersonBegehung]
 
 
 class BegartLookup(BaseModel):

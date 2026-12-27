@@ -48,6 +48,7 @@ from api_models import (
     OwnerResponse,
     PageResponse,
     Person,
+    PersonDetail,
     Region,
     RegionDetail,
     Stats,
@@ -946,16 +947,250 @@ def get_grade_lookup():
         return rows(con, "SELECT GRDX, GRD, GRDR FROM GRADE ORDER BY GRDX")
 
 
+def _person_columns(con: sqlite3.Connection) -> set[str]:
+    return {r[1] for r in con.execute('PRAGMA table_info("PERSONEN")').fetchall()}
+
+
+def _fetch_person_detail(con: sqlite3.Connection, person_id: int) -> Optional[dict]:
+    cols = _person_columns(con)
+    opt_select = ", ".join(
+        col if col in cols else f"NULL AS {col}"
+        for col in ("GEB", "GEST", "NOTIZ", "PRIOR")
+    )
+    person = one(
+        con,
+        f"SELECT ID, NAME, VORNAME, SPITZNAME, {opt_select} FROM PERSONEN WHERE ID = ?",
+        (person_id,),
+    )
+    if not person:
+        return None
+
+    owner_id = _owner_id(con)
+    has_nutzer = _has_table(con, "NUTZER")
+    is_owner = owner_id is not None and person_id == owner_id
+    is_nutzer = bool(
+        has_nutzer
+        and one(con, "SELECT 1 AS ok FROM NUTZER WHERE PERSON = ? LIMIT 1", (person_id,))
+    )
+    is_seilpartner = bool(
+        owner_id is not None
+        and person_id != owner_id
+        and one(
+            con,
+            """
+            SELECT 1 AS ok
+            FROM SEILSCHAFT s1
+            JOIN SEILSCHAFT s2 ON s2.BEGEHUNG_ID = s1.BEGEHUNG_ID
+            WHERE s1.PERSON_ID = ? AND s2.PERSON_ID = ?
+            LIMIT 1
+            """,
+            (owner_id, person_id),
+        )
+    )
+
+    if owner_id is not None:
+        role_cte, role_params = owner_role_cte(owner_id)
+        begehungen_rows = rows(
+            con,
+            f"""
+            WITH {role_cte}
+            SELECT b.ID, b.DATUM, b.WEG_ID, b.NOTIZ,
+                   w.WEG,
+                   COALESCE(
+                       (SELECT MAX(so.GRDXBEG) FROM SEILSCHAFT so
+                        WHERE so.BEGEHUNG_ID = b.ID AND so.PERSON_ID = ? AND so.GRDXBEG > 0),
+                       w.GRDX
+                   ) AS GRDX,
+                   g_eff.GRDR AS GRAD_TEXT,
+                   gp.ID AS GIPFEL_ID, gp.GIPFEL,
+                   ge.ID AS GEBIET_ID, ge.GEBIET,
+                   (SELECT ba.ART FROM SEILSCHAFT sp
+                    LEFT JOIN BEGART ba ON ba.ID = sp.ART
+                    WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+                    ORDER BY sp.POSNR, sp.ID LIMIT 1) AS ART,
+                   (SELECT bs.STIL FROM SEILSCHAFT sp
+                    LEFT JOIN BEGSTIL bs ON bs.ID = sp.STIL
+                    WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+                    ORDER BY sp.POSNR, sp.ID LIMIT 1) AS STIL,
+                   o.is_attempt AS IS_ATTEMPT,
+                   {OWNER_ROLE_CASE} AS OWNER_ROLE
+            FROM BEGEHUNGEN b
+            JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+            JOIN WEGE w ON w.ID = b.WEG_ID
+            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            LEFT JOIN GRADE g_eff ON g_eff.GRDX = COALESCE(
+                (SELECT MAX(so.GRDXBEG) FROM SEILSCHAFT so
+                 WHERE so.BEGEHUNG_ID = b.ID AND so.PERSON_ID = ? AND so.GRDXBEG > 0),
+                w.GRDX
+            )
+            WHERE EXISTS (
+                SELECT 1 FROM SEILSCHAFT sp
+                WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+            )
+            ORDER BY b.DATUM DESC, b.POSNR DESC, b.ID DESC
+            """,
+            role_params + [owner_id, person_id, person_id, owner_id, person_id],
+        )
+    else:
+        begehungen_rows = rows(
+            con,
+            """
+            SELECT b.ID, b.DATUM, b.WEG_ID, b.NOTIZ,
+                   w.WEG,
+                   COALESCE(
+                       (SELECT MAX(sp.GRDXBEG) FROM SEILSCHAFT sp
+                        WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ? AND sp.GRDXBEG > 0),
+                       w.GRDX
+                   ) AS GRDX,
+                   g_eff.GRDR AS GRAD_TEXT,
+                   gp.ID AS GIPFEL_ID, gp.GIPFEL,
+                   ge.ID AS GEBIET_ID, ge.GEBIET,
+                   (SELECT ba.ART FROM SEILSCHAFT sp
+                    LEFT JOIN BEGART ba ON ba.ID = sp.ART
+                    WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+                    ORDER BY sp.POSNR, sp.ID LIMIT 1) AS ART,
+                   (SELECT bs.STIL FROM SEILSCHAFT sp
+                    LEFT JOIN BEGSTIL bs ON bs.ID = sp.STIL
+                    WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+                    ORDER BY sp.POSNR, sp.ID LIMIT 1) AS STIL,
+                   0 AS IS_ATTEMPT,
+                   'other' AS OWNER_ROLE
+            FROM BEGEHUNGEN b
+            JOIN WEGE w ON w.ID = b.WEG_ID
+            JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            LEFT JOIN GRADE g_eff ON g_eff.GRDX = COALESCE(
+                (SELECT MAX(sp.GRDXBEG) FROM SEILSCHAFT sp
+                 WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ? AND sp.GRDXBEG > 0),
+                w.GRDX
+            )
+            WHERE EXISTS (
+                SELECT 1 FROM SEILSCHAFT sp
+                WHERE sp.BEGEHUNG_ID = b.ID AND sp.PERSON_ID = ?
+            )
+            ORDER BY b.DATUM DESC, b.POSNR DESC, b.ID DESC
+            """,
+            [person_id, person_id, person_id, person_id, person_id],
+        )
+
+    begehungen: list[dict] = []
+    n_begehungen = 0
+    n_lead = 0
+    n_follow = 0
+    n_attempts = 0
+    dates: list[str] = []
+    max_grdx: Optional[int] = None
+    max_grad_text: Optional[str] = None
+    area_counts: dict[tuple[int, str], int] = {}
+
+    for row in begehungen_rows:
+        is_attempt = bool(row.pop("IS_ATTEMPT"))
+        row["VERSUCH"] = is_attempt
+        begehungen.append(row)
+        if is_attempt:
+            n_attempts += 1
+        else:
+            n_begehungen += 1
+            if row["OWNER_ROLE"] == "lead":
+                n_lead += 1
+            elif row["OWNER_ROLE"] == "follow":
+                n_follow += 1
+            if row["DATUM"]:
+                dates.append(row["DATUM"])
+            grdx = row["GRDX"]
+            if grdx is not None and grdx > 0 and (max_grdx is None or grdx > max_grdx):
+                max_grdx = grdx
+                max_grad_text = row["GRAD_TEXT"]
+            if row["GEBIET_ID"] is not None and row["GEBIET"]:
+                key = (int(row["GEBIET_ID"]), str(row["GEBIET"]))
+                area_counts[key] = area_counts.get(key, 0) + 1
+
+    top_areas = [
+        {"GEBIET_ID": gid, "GEBIET": name, "N_BEGEHUNGEN": count}
+        for (gid, name), count in sorted(
+            area_counts.items(), key=lambda kv: (-kv[1], kv[0][1])
+        )[:5]
+    ]
+
+    person["IS_OWNER"] = is_owner
+    person["IS_SEILPARTNER"] = is_seilpartner
+    person["IS_NUTZER"] = is_nutzer
+    person["summary"] = {
+        "N_BEGEHUNGEN": n_begehungen,
+        "N_LEAD": n_lead,
+        "N_FOLLOW": n_follow,
+        "N_ATTEMPTS": n_attempts,
+        "ERSTE": min(dates) if dates else None,
+        "LETZTE": max(dates) if dates else None,
+        "MAX_GRDX": max_grdx,
+        "MAX_GRAD_TEXT": max_grad_text,
+        "top_areas": top_areas,
+    }
+    person["begehungen"] = begehungen
+    return person
+
+
 @app.get("/api/personen", response_model=list[Person])
 def get_personen():
     with db() as con:
-        own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID", successful_only=True)
-        return rows(con, f"""
+        owner_id = _owner_id(con)
+        has_nutzer = _has_table(con, "NUTZER")
+        own, p = owner_ascent_filter(owner_id, "s.BEGEHUNG_ID", successful_only=True)
+
+        params: list = list(p) + list(p)
+        if owner_id is not None:
+            is_owner_sql = "CASE WHEN PERSONEN.ID = ? THEN 1 ELSE 0 END"
+            params.append(owner_id)
+            is_partner_sql = (
+                "CASE WHEN PERSONEN.ID != ? AND EXISTS ("
+                "SELECT 1 FROM SEILSCHAFT s1 "
+                "JOIN SEILSCHAFT s2 ON s2.BEGEHUNG_ID = s1.BEGEHUNG_ID "
+                "WHERE s1.PERSON_ID = ? AND s2.PERSON_ID = PERSONEN.ID"
+                ") THEN 1 ELSE 0 END"
+            )
+            params.extend([owner_id, owner_id])
+        else:
+            is_owner_sql = "0"
+            is_partner_sql = "0"
+
+        is_nutzer_sql = (
+            "CASE WHEN EXISTS (SELECT 1 FROM NUTZER n WHERE n.PERSON = PERSONEN.ID) THEN 1 ELSE 0 END"
+            if has_nutzer
+            else "0"
+        )
+
+        items = rows(
+            con,
+            f"""
             SELECT ID, NAME, VORNAME, SPITZNAME,
                    (SELECT COUNT(*) FROM SEILSCHAFT s
-                    WHERE s.PERSON_ID = PERSONEN.ID AND {own}) as N_BEGEHUNGEN
-            FROM PERSONEN ORDER BY NAME, VORNAME
-        """, p)
+                    WHERE s.PERSON_ID = PERSONEN.ID AND {own}) AS N_BEGEHUNGEN,
+                   (SELECT MAX(b.DATUM) FROM SEILSCHAFT s
+                    JOIN BEGEHUNGEN b ON b.ID = s.BEGEHUNG_ID
+                    WHERE s.PERSON_ID = PERSONEN.ID AND {own}) AS LAST_DATUM,
+                   {is_owner_sql} AS IS_OWNER,
+                   {is_partner_sql} AS IS_SEILPARTNER,
+                   {is_nutzer_sql} AS IS_NUTZER
+            FROM PERSONEN
+            ORDER BY NAME, VORNAME
+            """,
+            params,
+        )
+        for item in items:
+            item["IS_OWNER"] = bool(item["IS_OWNER"])
+            item["IS_SEILPARTNER"] = bool(item["IS_SEILPARTNER"])
+            item["IS_NUTZER"] = bool(item["IS_NUTZER"])
+        return items
+
+
+@app.get("/api/personen/{person_id}", response_model=PersonDetail)
+def get_person_detail(person_id: int):
+    with db() as con:
+        detail = _fetch_person_detail(con, person_id)
+        if not detail:
+            return JSONResponse({})
+        return detail
 
 
 @app.get("/api/begart", response_model=list[BegartLookup])

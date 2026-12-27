@@ -2,8 +2,8 @@
 
 ## 1. Backend `PERSONEN` Read API & Models
 
-- [ ] 1.1 Extend `Person` and add `PersonTopArea`, `PersonSummary`, `PersonBegehung`, and `PersonDetail` Pydantic response models in `api_models.py`, ensuring every new field is explicitly typed for OpenAPI 3.1 export; verify `py export_openapi.py` exits 0 without schema warnings.
-- [ ] 1.2 Enrich `GET /api/personen` in `app.py` with `LAST_DATUM`, `IS_OWNER`, `IS_SEILPARTNER`, and `IS_NUTZER` (preserving `ID`, `NAME`, `VORNAME`, `SPITZNAME`, `N_BEGEHUNGEN` and handling databases without `NUTZER`) and implement `GET /api/personen/{person_id}` (defensively reading optional columns `GEB`, `GEST`, `NOTIZ`, `PRIOR`, computing owner-scoped shared summary statistics + top areas + newest-first shared `begehungen`, and returning HTTP 200 `{}` when not found); add unit tests in `test_app_api.py` covering owner, partner, zero-ascent person, missing ID `{}`, minimal 4-column `PERSONEN` schema, and missing-`NUTZER` fallback, and verify `py -m pytest test_app_api.py` passes.
+- [x] 1.1 Extend `Person` and add `PersonTopArea`, `PersonSummary`, `PersonBegehung`, and `PersonDetail` Pydantic response models in `api_models.py`, ensuring every new field is explicitly typed for OpenAPI 3.1 export; verify `py export_openapi.py` exits 0 without schema warnings.
+- [x] 1.2 Enrich `GET /api/personen` in `app.py` with `LAST_DATUM`, `IS_OWNER`, `IS_SEILPARTNER`, and `IS_NUTZER` (preserving `ID`, `NAME`, `VORNAME`, `SPITZNAME`, `N_BEGEHUNGEN` and handling databases without `NUTZER`) and implement `GET /api/personen/{person_id}` (defensively reading optional columns `GEB`, `GEST`, `NOTIZ`, `PRIOR`, computing owner-scoped shared summary statistics + top areas + newest-first shared `begehungen`, and returning HTTP 200 `{}` when not found); add unit tests in `test_app_api.py` covering owner, partner, zero-ascent person, missing ID `{}`, minimal 4-column `PERSONEN` schema, and missing-`NUTZER` fallback, and verify `py -m pytest test_app_api.py` passes.
 
 ## 2. Backend `PERSONEN` Write API
 
