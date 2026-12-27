@@ -768,6 +768,70 @@ class PersonPayload(BaseModel):
         return self
 
 
+class HierarchyPayload(BaseModel):
+    @field_validator("LAND", "NKZ", "REGION", "GEBIET", "GRUPPE", check_fields=False)
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        return _validate_non_empty(value)
+
+    @field_validator("NAME2", "NOTIZ", check_fields=False)
+    @classmethod
+    def clean_text(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(value)
+
+
+class LandPayload(HierarchyPayload):
+    LAND: str
+    NKZ: str
+    TYPISCH: Literal["F", "T"] = "F"
+
+
+class RegionPayload(HierarchyPayload):
+    REGION: str
+    LAND_ID: Optional[int] = None
+    NAME2: Optional[str] = None
+    B: Literal["F", "T"] = "F"
+    NOTIZ: Optional[str] = None
+
+
+def _check_reference(con, table: str, value: Optional[int], field: str) -> None:
+    if value is None:
+        return
+    if not _has_column(con, table, "ID"):
+        raise HTTPException(status_code=503, detail=f"Required lookup/parent table {table} is unavailable")
+    if not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (value,)).fetchone():
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: {value} does not exist in {table}")
+
+
+def _persist_record(con, table: str, data: dict, record_id: Optional[int] = None) -> int:
+    """Persist explicit model fields only; omitted update fields stay untouched."""
+    if record_id is None:
+        columns = ", ".join(f'"{key}"' for key in data)
+        placeholders = ", ".join("?" for _ in data)
+        return con.execute(f'INSERT INTO "{table}" ({columns}) VALUES ({placeholders})', tuple(data.values())).lastrowid
+    if not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (record_id,)).fetchone():
+        raise HTTPException(status_code=404, detail=f"{table} {record_id} not found")
+    if data:
+        assignments = ", ".join(f'"{key}" = ?' for key in data)
+        con.execute(f'UPDATE "{table}" SET {assignments} WHERE ID = ?', (*data.values(), record_id))
+    return record_id
+
+
+def _save_upper_record(table: str, payload: HierarchyPayload, record_id: Optional[int] = None) -> int:
+    foreign_keys = (("LAND_ID", "LAND", "ID"),) if table == "REGIONEN" else ()
+    try:
+        with write_db() as con:
+            _ensure_table_writable(con, table, tuple(type(payload).model_fields), foreign_keys)
+            data = payload.model_dump(exclude_unset=record_id is not None)
+            if record_id is not None and not con.execute(f'SELECT 1 FROM "{table}" WHERE ID = ?', (record_id,)).fetchone():
+                raise HTTPException(status_code=404, detail=f"{table} {record_id} not found")
+            if "LAND_ID" in data:
+                _check_reference(con, "LAND", data["LAND_ID"], "LAND_ID")
+            return _persist_record(con, table, data, record_id)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
 def _ensure_personen_writable(con: sqlite3.Connection) -> None:
     if not _has_table(con, "PERSONEN"):
         raise HTTPException(
@@ -895,6 +959,26 @@ def get_regionen(land_id: Optional[int] = None):
         if land_id:
             return rows(con, sql + " WHERE r.LAND_ID = ? ORDER BY r.REGION", (land_id,))
         return rows(con, sql + " ORDER BY r.REGION")
+
+
+@app.post("/api/laender", status_code=201, response_model=LandDetail)
+def create_land(payload: LandPayload):
+    return get_land_detail(_save_upper_record("LAND", payload))
+
+
+@app.put("/api/laender/{land_id}", response_model=LandDetail)
+def update_land(land_id: int, payload: LandPayload):
+    return get_land_detail(_save_upper_record("LAND", payload, land_id))
+
+
+@app.post("/api/regionen", status_code=201, response_model=RegionDetail)
+def create_region(payload: RegionPayload):
+    return get_region_detail(_save_upper_record("REGIONEN", payload))
+
+
+@app.put("/api/regionen/{region_id}", response_model=RegionDetail)
+def update_region(region_id: int, payload: RegionPayload):
+    return get_region_detail(_save_upper_record("REGIONEN", payload, region_id))
 
 
 @app.get("/api/regionen/{region_id}", response_model=RegionDetail)

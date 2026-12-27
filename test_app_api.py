@@ -2909,3 +2909,52 @@ def test_affected_table_guard_preserves_minimal_reads_and_unrelated_writes(clien
         assert error.value.status_code == 503
     assert client.get('/api/regionen/1').status_code == 200
     assert client.post('/api/personen', json={'NAME': 'Unrelated'}).status_code == 201
+
+
+def test_upper_country_region_writes_round_trip(canonical_client):
+    country = canonical_client.post('/api/laender', json={'LAND': ' Testland ', 'NKZ': ' TL ', 'TYPISCH': 'T'})
+    assert country.status_code == 201
+    land = country.json()
+    assert land['LAND'] == 'Testland' and land['NKZ'] == 'TL' and land['TYPISCH'] == 'T'
+    assert land['regionen'] == [] and land['N_WEGE'] == 0
+    region = canonical_client.post('/api/regionen', json={
+        'REGION': ' First ', 'LAND_ID': land['ID'], 'NAME2': ' Alternate ', 'NOTIZ': ' Note ', 'B': 'T',
+    })
+    assert region.status_code == 201
+    data = region.json()
+    assert data['REGION'] == 'First' and data['LAND_ID'] == land['ID'] and data['LAND'] == 'Testland'
+    assert data['NAME2'] == 'Alternate' and data['NOTIZ'] == 'Note' and data['B'] == 'T'
+    updated = canonical_client.put(f"/api/regionen/{data['ID']}", json={'REGION': 'Renamed'})
+    assert updated.status_code == 200
+    assert updated.json()['NAME2'] == 'Alternate' and updated.json()['B'] == 'T'
+    cleared = canonical_client.put(f"/api/regionen/{data['ID']}", json={'REGION': 'Renamed', 'LAND_ID': None, 'NAME2': None})
+    assert cleared.status_code == 200
+    assert cleared.json()['LAND_ID'] is None and cleared.json()['NAME2'] is None
+    renamed_land = canonical_client.put(f"/api/laender/{land['ID']}", json={'LAND': 'Renamed', 'NKZ': 'TL'})
+    assert renamed_land.status_code == 200 and renamed_land.json()['TYPISCH'] == 'T'
+    assert canonical_client.post('/api/regionen', json={'REGION': 'No country'}).json()['LAND_ID'] is None
+
+
+@pytest.mark.parametrize('resource,payload', [
+    ('laender', {'LAND': ' ', 'NKZ': 'TL'}), ('laender', {'LAND': 'Valid', 'NKZ': ' '}),
+    ('laender', {'LAND': 'Valid', 'NKZ': 'TL', 'TYPISCH': 'X'}),
+    ('regionen', {'REGION': ' '}), ('regionen', {'REGION': 'Valid', 'B': 'X'}),
+    ('regionen', {'REGION': 'Valid', 'LAND_ID': 999999}),
+])
+def test_upper_country_region_invalid_writes_are_atomic(canonical_client, resource, payload):
+    table = 'LAND' if resource == 'laender' else 'REGIONEN'
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute(f'SELECT * FROM {table}').fetchall()
+    assert canonical_client.post(f'/api/{resource}', json=payload).status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute(f'SELECT * FROM {table}').fetchall() == before
+
+
+def test_upper_country_region_missing_ids(canonical_client):
+    assert canonical_client.put('/api/laender/99999', json={'LAND': 'Missing', 'NKZ': 'M'}).status_code == 404
+    assert canonical_client.put('/api/regionen/99999', json={'REGION': 'Missing'}).status_code == 404
+
+
+def test_upper_country_region_schema_errors(client):
+    assert client.post('/api/laender', json={'LAND': 'Blocked', 'NKZ': 'B'}).status_code == 503
+    assert client.post('/api/regionen', json={'REGION': 'Blocked'}).status_code == 503
