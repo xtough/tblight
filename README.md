@@ -130,7 +130,17 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23: upper hierarchy deletion and inline hierarchy/ascent UI forms are not yet delivered.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. These APIs are the groundwork for #23; inline hierarchy/ascent UI forms are not yet delivered.
+
+Unfiltered geographic browsing includes empty countries, regions, areas, groups, and summits, with zero route counts. Geographic scope alone retains an empty branch, allowing a fresh database to be populated. Route search, grade filters, and owner-only filtering (when an owner exists) still hide branches without matching routes. `GET /api/laender` includes empty countries for parent selection.
+
+### Safe Hierarchy Deletion
+
+`DELETE /api/laender/<id>`, `/api/regionen/<id>`, `/api/gebiete/<id>`, and `/api/gipfelgruppen/<id>` remove a geographic subtree. With descendants, the initial request returns **409** and per-table counts without changing data. After reviewing those counts, explicitly repeat with `?force=true` to delete atomically. Empty targets delete without a force flag; missing IDs return 404.
+
+**Deleting a summit group deletes its member summits and their routes/ascents—it does not merely detach them.** Cascades include participants, all route attributes, multi-pitch metadata, and target-linked tags/source keys. Surviving routes referring to deleted routes as variants have those links cleared, with counts reported. Other persons, day notes, hierarchy branches, and shared source/lookup tables remain intact. Unknown foreign-key dependents block deletion even with `force=true`; the warning includes `blocked: true`. Failures roll back the complete operation.
+
+Back up valuable logbook data through the existing Database tab or `backup_db.py` before destructive work. Deletion does not automatically create a backup. Typed API documentation is available under `/docs`; inline UI confirmations remain pending.
 
 ### Summit and Route Write APIs
 

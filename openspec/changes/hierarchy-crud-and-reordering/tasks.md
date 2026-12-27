@@ -44,7 +44,7 @@
 - [x] 6.1 Extend set-based dependency counts and bottom-up deletion to country/region/area/group subtrees using existing route/ascent helpers; verify initial 409 counts, force success, no-dependent success, missing 404, group-member cascades, external variant clearing, all joins/MSL, and unchanged persons/day notes/unrelated subtrees.
 - [x] 6.2 Handle target-scoped polymorphic tags/source keys through explicit ZIELTYPEN mappings and refuse unsupported extra FK dependencies; verify count accuracy, only target-linked rows removed, unknown dependency rollback, and a large-subtree fixture avoiding SQLite parameter limits.
 - [x] 6.3 Include empty scoped geographic nodes in unfiltered lazy tree and country lookups while retaining route-content filter pruning; verify empty-database population, zero counts, grouped/ungrouped branches, owner attempts, ownerless fallback, and route-list/tree matching total regression tests.
-- [ ] 6.4 Document destructive subtree semantics, dependency warnings, and unfiltered empty-node reachability in runtime docs, changelog, and journal; verify the docs explicitly distinguish group-subtree deletion from detachment and preserve backup guidance.
+- [x] 6.4 Document destructive subtree semantics, dependency warnings, and unfiltered empty-node reachability in runtime docs, changelog, and journal; verify the docs explicitly distinguish group-subtree deletion from detachment and preserve backup guidance.
 
 ## 7. Geographic inline forms and mutation integration
 
