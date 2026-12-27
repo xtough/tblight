@@ -46,6 +46,8 @@ export const queries = {
     queryOptions({ queryKey: ['gipfeltypen'], queryFn: ({ signal }) => api.fetchGipfeltypen(signal), ...STATIC_LOOKUP }),
   wegetypen: () =>
     queryOptions({ queryKey: ['wegetypen'], queryFn: ({ signal }) => api.fetchWegetypen(signal), ...STATIC_LOOKUP }),
+  begart: () => queryOptions({ queryKey: ['begart'], queryFn: ({ signal }) => api.fetchBegart(signal), ...STATIC_LOOKUP }),
+  begstil: () => queryOptions({ queryKey: ['begstil'], queryFn: ({ signal }) => api.fetchBegstil(signal), ...STATIC_LOOKUP }),
   personen: () =>
     queryOptions({ queryKey: ['personen'], queryFn: ({ signal }) => api.fetchPersonen(signal), ...STATIC_LOOKUP }),
   personDetail: (id: number) =>
