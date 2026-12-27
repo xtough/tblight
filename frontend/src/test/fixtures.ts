@@ -172,6 +172,7 @@ export const landDetail: LandDetail = {
 
 export const regionDetail: RegionDetail = {
   ID: 1,
+  B: null,
   REGION: 'Sächsische Schweiz',
   NAME2: 'Elbsandsteingebirge',
   NOTIZ: 'Sandsteinklettern',
@@ -189,6 +190,10 @@ export const regionDetail: RegionDetail = {
 
 export const gebietDetail: GebietDetail = {
   ID: 12,
+  Q: null,
+  B: null,
+  GESTEIN_ID: 1,
+  SKALA_ID: 1,
   GEBIET: 'Schrammsteine',
   NAME2: null,
   NOTIZ: 'Beliebtes Gebiet',
@@ -209,6 +214,10 @@ export const gebietDetail: GebietDetail = {
 
 export const gruppeDetail: GruppeDetail = {
   ID: 40,
+  QGR: null,
+  KINDFGR: null,
+  KINDFGR_HINT: null,
+  B: null,
   GRUPPE: 'Gruppe am Falkenstein',
   NOTIZ: 'Markante Gruppe',
   GEBIET_ID: 12,
@@ -225,6 +234,14 @@ export const gruppeDetail: GruppeDetail = {
 
 export const gipfelDetail: GipfelDetail = {
   ID: 88,
+  KINDF: null,
+  KINDF_HINT: null,
+  STATUS: null,
+  STATUS_TEXT: null,
+  SPERRDATAB: null,
+  SPERRDATBIS: null,
+  OWNER_GIPFEL_NR: null,
+  OWNER_N_BEGEHUNGEN: null,
   GIPFEL: 'Schrammtorwächter',
   GEBIET_ID: 12,
   GEBIET: 'Schrammsteine',
@@ -458,6 +475,11 @@ export const begehungDayDetail: BegehungenDayDetail = {
 
 export const begehungDetail: BegehungDetail = {
   ID: 501,
+  GEZ: null,
+  DU: 'F',
+  DU_TEXT: null,
+  OWNER_BEG_NR: null,
+  OWNER_VORSTIEG_NR: null,
   WEG_ID: 7,
   DATUM: '2024-05-17',
   WEG: 'Alter Weg',
