@@ -3690,3 +3690,69 @@ def test_upper_delete_empty_targets_and_missing_ids(canonical_client, resource):
     assert result.status_code == 200
     assert sum(result.json()['deleted'].values()) == 1
     assert canonical_client.delete(f'/api/{resource}/999999').status_code == 404
+
+
+def test_upper_delete_cleans_only_target_typed_tags_and_source_keys(canonical_client):
+    summit, group, route, ascent, person, note, outside, outside_route = _upper_delete_fixture(canonical_client)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        types = dict(con.execute('SELECT TYP, ID FROM ZIELTYPEN'))
+        targets = [('Land', summit['LAND_ID']), ('Region', summit['REGION_ID']), ('Gebiet', summit['GEBIET_ID']),
+                   ('Gruppe', group['ID']), ('Gipfel', summit['ID']), ('Weg', route['ID']),
+                   ('Begehung', ascent['ID']), ('Seilschaft', ascent['seilschaft'][0]['ID'])]
+        con.executemany('INSERT INTO FKEY (ZIEL_TYP, ZIEL_ID, QUELLE_ID, FKEY) VALUES (?, ?, 1, ?)',
+                        [(types[name], target, f'target-{name}') for name, target in targets])
+        con.executemany('INSERT INTO FKEY (ZIEL_TYP, ZIEL_ID, QUELLE_ID, FKEY) VALUES (?, ?, 1, ?)',
+                        [(types['Person'], person['ID'], 'keep-person'), (types['Weg'], outside_route['ID'], 'keep-route')])
+        con.executemany('INSERT INTO VTAG (ZIEL_TYP, ZIEL_ID, NUTZER_ID, TAG_ID, ZEITSTEMPEL) VALUES (?, ?, 1, 1, ?)',
+                        [(types['Weg'], route['ID'], '2025-01-01'), (types['Person'], person['ID'], '2025-01-01'),
+                         (types['Weg'], outside_route['ID'], '2025-01-01')])
+        sources = con.execute('SELECT * FROM QUELLEN').fetchall()
+    path = f"/api/laender/{summit['LAND_ID']}"
+    warning = canonical_client.delete(path)
+    assert warning.status_code == 409
+    assert warning.json()['detail']['dependents']['FKEY'] == 8
+    assert warning.json()['detail']['dependents']['VTAG'] == 1
+    result = canonical_client.delete(path + '?force=true')
+    assert result.status_code == 200
+    assert result.json()['deleted']['FKEY'] == 8 and result.json()['deleted']['VTAG'] == 1
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert sorted(r[0] for r in con.execute('SELECT FKEY FROM FKEY')) == ['keep-person', 'keep-route']
+        assert con.execute('SELECT COUNT(*) FROM VTAG').fetchone()[0] == 2
+        assert con.execute('SELECT * FROM QUELLEN').fetchall() == sources
+        assert con.execute('PRAGMA foreign_key_check').fetchall() == []
+
+
+def test_upper_delete_refuses_unknown_foreign_keys_even_when_forced(canonical_client):
+    summit, group, route, ascent, person, note, outside, outside_route = _upper_delete_fixture(canonical_client)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''CREATE TABLE EXTRA_REFERENCE (
+            ID INTEGER PRIMARY KEY, WEG_ID INTEGER, BEG_ID INTEGER,
+            FOREIGN KEY (WEG_ID) REFERENCES WEGE(ID) ON DELETE RESTRICT,
+            FOREIGN KEY (BEG_ID) REFERENCES BEGEHUNGEN(ID) ON DELETE RESTRICT);''')
+        con.execute('INSERT INTO EXTRA_REFERENCE VALUES (1, ?, ?)', (route['ID'], ascent['ID']))
+        con.execute('INSERT INTO EXTRA_REFERENCE VALUES (2, ?, NULL)', (outside_route['ID'],))
+    for suffix in ('', '?force=true'):
+        response = canonical_client.delete(f"/api/laender/{summit['LAND_ID']}" + suffix)
+        assert response.status_code == 409
+        assert response.json()['detail']['blocked'] is True
+        assert response.json()['detail']['dependents'] == {'EXTRA_REFERENCE': 1}
+        assert canonical_client.get(f"/api/wege/{route['ID']}").json()['ID'] == route['ID']
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM EXTRA_REFERENCE').fetchone()[0] == 2
+        assert con.execute('PRAGMA foreign_key_check').fetchall() == []
+
+
+def test_upper_delete_large_subtree_uses_bounded_parameters(canonical_client, monkeypatch):
+    summit, group, route, ascent, person, note, outside, outside_route = _upper_delete_fixture(canonical_client)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executemany('INSERT INTO WEGE (ID, GIPFEL_ID, WEG) VALUES (?, ?, ?)',
+                        [(10000 + i, summit['ID'], f'Route {i}') for i in range(2000)])
+    original_connect = sqlite3.connect
+    def limited_connect(*args, **kwargs):
+        con = original_connect(*args, **kwargs)
+        con.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+        return con
+    monkeypatch.setattr(backend.sqlite3, 'connect', limited_connect)
+    response = canonical_client.delete(f"/api/laender/{summit['LAND_ID']}?force=true")
+    assert response.status_code == 200 and response.json()['deleted']['WEGE'] == 2001
+    assert canonical_client.get(f"/api/wege/{outside_route['ID']}").json()['ID'] == outside_route['ID']

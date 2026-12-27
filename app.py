@@ -590,6 +590,61 @@ def _hierarchy_subtree(table: str, record_id: int) -> dict[str, tuple[str, list]
     return selections
 
 
+def _subtree_dependents(selections: dict[str, tuple[str, list]]) -> dict[str, tuple[str, list]]:
+    result = dict(selections)
+    query, params = result["WEGE"]
+    result["BEGEHUNGEN"] = (f'SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({query})', params)
+    query, params = result["BEGEHUNGEN"]
+    result["SEILSCHAFT"] = (f'SELECT ID FROM SEILSCHAFT WHERE BEGEHUNG_ID IN ({query})', params)
+    return result
+
+
+def _polymorphic_subtree_clause(con, selections: dict[str, tuple[str, list]]) -> tuple[str, list]:
+    """Resolve the stored target-type IDs by their explicit TB6 entity meanings."""
+    meanings = {"Land": "LAND", "Region": "REGIONEN", "Gebiet": "GEBIETE", "Gruppe": "GIPFELGRUPPEN",
+                "Gipfel": "GIPFEL", "Weg": "WEGE", "Begehung": "BEGEHUNGEN", "Seilschaft": "SEILSCHAFT"}
+    if not {"ID", "TYP"} <= _table_columns(con, "ZIELTYPEN"):
+        raise HTTPException(status_code=503, detail="ZIELTYPEN is required to safely delete target-linked tags/source keys")
+    conditions, params = [], []
+    for target in rows(con, 'SELECT ID, TYP FROM ZIELTYPEN'):
+        table = meanings.get(target["TYP"])
+        if table in selections:
+            query, root_params = selections[table]
+            conditions.append(f'(ZIEL_TYP = ? AND ZIEL_ID IN ({query}))')
+            params.extend([target["ID"], *root_params])
+    return " OR ".join(conditions) or "0", params
+
+
+def _quoted_name(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
+def _unsupported_subtree_dependencies(con, selections: dict[str, tuple[str, list]]) -> dict[str, int]:
+    supported = {
+        ("REGIONEN", "LAND_ID", "LAND"), ("GEBIETE", "REGION_ID", "REGIONEN"),
+        ("GIPFELGRUPPEN", "GEBIET_ID", "GEBIETE"), ("GIPFEL", "GEBIET_ID", "GEBIETE"),
+        ("GIPFEL", "GRUPPE_ID", "GIPFELGRUPPEN"), ("WEGE", "GIPFEL_ID", "GIPFEL"),
+        ("WEGE", "VAR_ZU", "WEGE"), ("BEGEHUNGEN", "WEG_ID", "WEGE"),
+        ("SEILSCHAFT", "BEGEHUNG_ID", "BEGEHUNGEN"),
+        *((child, "WEG_ID", "WEGE") for child in WEG_CHILD_TABLES),
+    }
+    blocked = {}
+    for child in _existing_tables(con):
+        conditions, params = [], []
+        for fk in con.execute(f'PRAGMA foreign_key_list({_quoted_name(child)})'):
+            parent = fk[2].upper()
+            if parent not in selections or (child.upper(), fk[3].upper(), parent) in supported:
+                continue
+            query, root_params = selections[parent]
+            conditions.append(f'{_quoted_name(fk[3])} IN (SELECT {_quoted_name(fk[4] or "ID")} FROM {_quoted_name(parent)} WHERE ID IN ({query}))')
+            params.extend(root_params)
+        if conditions:
+            count = con.execute(f'SELECT COUNT(*) FROM {_quoted_name(child)} WHERE ' + ' OR '.join(conditions), params).fetchone()[0]
+            if count:
+                blocked[child] = count
+    return blocked
+
+
 def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
     relationships = {
         "LAND": (), "REGIONEN": (("LAND_ID", "LAND", "ID"),),
@@ -612,12 +667,42 @@ def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
                     counts[child] = count
             existing = _existing_tables(con)
             counts.update(_count_weg_dependents(con, selections["WEGE"], existing))
+            for child, key, lookup, _ in ROUTE_ATTRIBUTES.values():
+                if counts.get(child):
+                    _ensure_table_writable(con, child, ("WEG_ID", key), (("WEG_ID", "WEGE", "ID"), (key, lookup, "ID")))
+            if counts.get("MSL"):
+                _ensure_table_writable(con, "MSL", ("WEG_ID",), (("WEG_ID", "WEGE", "ID"),))
+            dependent_selections = _subtree_dependents(selections)
+            blocked = _unsupported_subtree_dependencies(con, dependent_selections)
+            if blocked:
+                raise HTTPException(status_code=409, detail={
+                    "message": "Unsupported foreign-key dependents prevent safe deletion, even with force=true.",
+                    "dependents": blocked, "blocked": True,
+                })
+            polymorphic = None
+            if {"VTAG", "FKEY"} & existing:
+                polymorphic = _polymorphic_subtree_clause(con, dependent_selections)
+                clause, params = polymorphic
+                for child in ("VTAG", "FKEY"):
+                    if child in existing:
+                        _ensure_table_writable(con, child, ("ZIEL_TYP", "ZIEL_ID"))
+                        count = con.execute(f'SELECT COUNT(*) FROM "{child}" WHERE {clause}', params).fetchone()[0]
+                        if count:
+                            counts[child] = count
             if counts and not force:
                 raise HTTPException(status_code=409, detail={
                     "message": f"{table} {record_id} has dependent records; confirm with force=true to delete its subtree.",
                     "dependents": counts,
                 })
-            deleted = _delete_wege_cascade(con, selections["WEGE"], existing)
+            deleted = {}
+            if polymorphic:
+                clause, params = polymorphic
+                for child in ("VTAG", "FKEY"):
+                    if child in existing:
+                        cursor = con.execute(f'DELETE FROM "{child}" WHERE {clause}', params)
+                        if cursor.rowcount:
+                            deleted[child] = cursor.rowcount
+            deleted.update(_delete_wege_cascade(con, selections["WEGE"], existing))
             for child in ("GIPFEL", "GIPFELGRUPPEN", "GEBIETE", "REGIONEN", "LAND"):
                 if child in selections:
                     query, params = selections[child]
