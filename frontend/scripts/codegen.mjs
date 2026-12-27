@@ -55,7 +55,7 @@ if (!existsSync(openapiJsonPath)) {
 
 const gen = spawnSync(
   process.execPath,
-  [typekitCliPath, openapiJsonPath, '-o', schemaTsPath],
+  [typekitCliPath, openapiJsonPath, '-o', schemaTsPath, '--default-non-nullable', 'false'],
   {
     cwd: frontendDir,
     stdio: 'inherit',

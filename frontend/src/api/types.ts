@@ -29,6 +29,30 @@ export type ChildGipfelItem = Schemas['ChildGipfelItem']
 export type GebietDetail = Schemas['GebietDetail']
 export type GruppeDetail = Schemas['GruppeDetail']
 export type GruppeLookup = Schemas['GruppeLookup']
+export type LandInput = Schemas['LandPayload']
+export type RegionInput = Schemas['RegionPayload']
+export type GebietInput = Schemas['GebietPayload']
+export type GruppeInput = Schemas['GruppePayload']
+export type GipfelInput = Schemas['GipfelPayload']
+export type WegInput = Schemas['WegPayload']
+export type BegehungInput = Schemas['BegehungPayload']
+export type SeilschaftInput = Schemas['SeilschaftEntry']
+export type HierarchyEntity = 'land' | 'region' | 'gebiet' | 'gruppe' | 'gipfel' | 'weg'
+export type HierarchySaveRequest = { id?: number } & (
+  | { entity: 'land'; payload: LandInput }
+  | { entity: 'region'; payload: RegionInput }
+  | { entity: 'gebiet'; payload: GebietInput }
+  | { entity: 'gruppe'; payload: GruppeInput }
+  | { entity: 'gipfel'; payload: GipfelInput }
+  | { entity: 'weg'; payload: WegInput }
+)
+export interface HierarchyDeleteRequest { entity: HierarchyEntity; id: number; force?: boolean }
+export type ReorderResult = Schemas['ReorderResult']
+export type ReorderRequest =
+  | { entity: 'regionen'; payload: Schemas['RegionReorderPayload'] }
+  | { entity: 'gipfel'; payload: Schemas['GipfelReorderPayload'] }
+  | { entity: 'begehungen'; payload: Schemas['DayReorderPayload'] }
+  | { entity: 'gebiete' | 'wege' | 'seilschaft'; payload: Schemas['ParentReorderPayload'] }
 export type EditLookupName =
   | 'gesteine' | 'skalen' | 'q' | 'si' | 'grdsprung' | 'ausrichtung' | 'status'
   | 'wertungheini' | 'wertungkkf' | 'a' | 'c' | 'e' | 'info' | 'lage' | 'n' | 's'

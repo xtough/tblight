@@ -4,6 +4,9 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   useCreatePerson,
+  useCreateBegehung,
+  useDeleteBegehung,
+  useDeleteHierarchy,
   useDeletePerson,
   useEditLookup,
   useGebietDetail,
@@ -13,10 +16,31 @@ import {
   useOwner,
   usePersonDetail,
   useRegionDetail,
+  useReorderEntity,
+  useSaveHierarchy,
+  useUpdateBegehung,
   useUpdatePerson,
   useWege,
 } from './queries.ts'
-import type { EditLookupName } from './types.ts'
+import type { EditLookupName, HierarchySaveRequest, ReorderRequest } from './types.ts'
+
+const saves: HierarchySaveRequest[] = [
+  { entity: 'land', payload: { LAND: 'Country', NKZ: 'C' } },
+  { entity: 'region', payload: { REGION: 'Region', LAND_ID: 1 } },
+  { entity: 'gebiet', payload: { GEBIET: 'Area', REGION_ID: 1, Q: 0 } },
+  { entity: 'gruppe', payload: { GRUPPE: 'Group', GEBIET_ID: 1, KINDFGR: 0 } },
+  { entity: 'gipfel', payload: { GIPFEL: 'Summit', GEBIET_ID: 1, GRUPPE_ID: null } },
+  { entity: 'weg', payload: { WEG: 'Route', GIPFEL_ID: 1, SI: 0, charakter: [] } },
+]
+const resourcePaths = { land: 'laender', region: 'regionen', gebiet: 'gebiete', gruppe: 'gipfelgruppen', gipfel: 'gipfel', weg: 'wege' }
+const reorders: ReorderRequest[] = [
+  { entity: 'regionen', payload: { id: 2, anchor_id: 1, placement: 'before', parent_id: null } },
+  { entity: 'gebiete', payload: { id: 2, anchor_id: 1, placement: 'after', parent_id: 4 } },
+  { entity: 'gipfel', payload: { id: 2, anchor_id: 1, placement: 'before', parent_id: 4, gruppe_id: null } },
+  { entity: 'wege', payload: { id: 2, anchor_id: 1, placement: 'after', parent_id: 4 } },
+  { entity: 'begehungen', payload: { id: 2, anchor_id: 1, placement: 'before', datum: '2025-01-01' } },
+  { entity: 'seilschaft', payload: { id: 2, anchor_id: 1, placement: 'after', parent_id: 4 } },
+]
 
 function setup() {
   const fetchSpy = vi.fn<typeof fetch>(async () =>
@@ -35,6 +59,77 @@ afterEach(() => {
 })
 
 describe('query hooks', () => {
+  it.each(saves)('creates and updates typed hierarchy resource $entity', async (request) => {
+    const { client, fetchSpy, wrapper } = setup()
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ ID: 4 }), { status: 200 }))
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    const hook = renderHook(() => useSaveHierarchy(), { wrapper })
+    await hook.result.current.mutateAsync(request)
+    await hook.result.current.mutateAsync({ ...request, id: 4 })
+    const requests = fetchSpy.mock.calls.map(([input]) => input as Request)
+    expect(requests.map((r) => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', `/api/${resourcePaths[request.entity]}`], ['PUT', `/api/${resourcePaths[request.entity]}/4`],
+    ])
+    expect(await requests[0]!.json()).toEqual(request.payload)
+    expect(await requests[1]!.json()).toEqual(request.payload)
+    const keys = invalidation.mock.calls.map(([arg]) => (arg as { queryKey: string[] }).queryKey[0])
+    for (const key of ['laender', 'regionen', 'gebiete', 'gipfelgruppen', 'gipfel', 'wege', 'begehungen', 'personen', 'owner', 'stats', 'backup']) expect(keys).toContain(key)
+  })
+
+  it.each(saves)('deletes typed hierarchy resource $entity with explicit force', async ({ entity }) => {
+    const { fetchSpy, wrapper } = setup()
+    const hook = renderHook(() => useDeleteHierarchy(), { wrapper })
+    await hook.result.current.mutateAsync({ entity, id: 4, force: true })
+    const request = fetchSpy.mock.calls[0]![0] as Request
+    expect(request.method).toBe('DELETE')
+    expect(new URL(request.url).pathname).toBe(`/api/${resourcePaths[entity]}/4`)
+    expect(new URL(request.url).searchParams.get('force')).toBe('true')
+  })
+
+  it.each(reorders)('sends only typed relative-anchor scope for $entity', async (input) => {
+    const { client, fetchSpy, wrapper } = setup()
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    const hook = renderHook(() => useReorderEntity(), { wrapper })
+    await hook.result.current.mutateAsync(input)
+    const request = fetchSpy.mock.calls[0]![0] as Request
+    expect(new URL(request.url).pathname).toBe(`/api/${input.entity}/reorder`)
+    expect(await request.json()).toEqual(input.payload)
+    expect(invalidation).toHaveBeenCalledWith({ queryKey: ['begehungen'] })
+    expect(invalidation).toHaveBeenCalledWith({ queryKey: ['gipfel'] })
+  })
+
+  it('uses ascent write/delete paths and refreshes related views', async () => {
+    const { client, fetchSpy, wrapper } = setup()
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ ID: 4 }), { status: 200 }))
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    const create = renderHook(() => useCreateBegehung(), { wrapper })
+    const update = renderHook(() => useUpdateBegehung(), { wrapper })
+    const remove = renderHook(() => useDeleteBegehung(), { wrapper })
+    const payload = { WEG_ID: 1, DATUM: '2025-01-01', GEZ: 0, seilschaft: [] }
+    await create.result.current.mutateAsync(payload)
+    await update.result.current.mutateAsync({ id: 4, payload })
+    await remove.result.current.mutateAsync({ id: 4 })
+    const requests = fetchSpy.mock.calls.map(([input]) => input as Request)
+    expect(requests.map((r) => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', '/api/begehungen'], ['PUT', '/api/begehungen/4'], ['DELETE', '/api/begehungen/4'],
+    ])
+    expect(await requests[0]!.json()).toEqual(payload)
+    expect(await requests[1]!.json()).toEqual(payload)
+    expect(new URL(requests[2]!.url).search).toBe('')
+    expect(invalidation).toHaveBeenCalledWith({ queryKey: ['personen'] })
+    expect(invalidation).toHaveBeenCalledWith({ queryKey: ['stats'] })
+  })
+
+  it('does not invalidate or automatically force a failed deletion', async () => {
+    const { client, fetchSpy, wrapper } = setup()
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ detail: { dependents: { WEGE: 2 }, blocked: true } }), { status: 409 }))
+    const invalidation = vi.spyOn(client, 'invalidateQueries')
+    const hook = renderHook(() => useDeleteHierarchy(), { wrapper })
+    await expect(hook.result.current.mutateAsync({ entity: 'gipfel', id: 4 })).rejects.toMatchObject({ status: 409 })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(invalidation).not.toHaveBeenCalled()
+  })
+
   it.each<EditLookupName>([
     'gesteine', 'skalen', 'q', 'si', 'grdsprung', 'ausrichtung', 'status',
     'wertungheini', 'wertungkkf', 'a', 'c', 'e', 'info', 'lage', 'n', 's',

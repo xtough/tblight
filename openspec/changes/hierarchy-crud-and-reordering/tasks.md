@@ -48,7 +48,7 @@
 
 ## 7. Geographic inline forms and mutation integration
 
-- [ ] 7.1 Add typed geographic/ascent write/delete/reorder API adapters and mutation hooks with narrowly shared error/dependency parsing and query invalidation; verify exact generated payloads/paths and invalidation of affected geographic, temporal, person, progress, and statistics caches in frontend tests.
+- [x] 7.1 Add typed geographic/ascent write/delete/reorder API adapters and mutation hooks with narrowly shared error/dependency parsing and query invalidation; verify exact generated payloads/paths and invalidation of affected geographic, temporal, person, progress, and statistics caches in frontend tests.
 - [ ] 7.2 Add shared form actions, numeric/flag conversion helpers, and recoverable confirmation UI based on existing Personen patterns; verify null-versus-zero, T/F mapping, pending/failed/cancelled states, dependency parsing, and typed DE/EN messages with Vitest and typecheck.
 - [ ] 7.3 Wire root country and parent child-create actions into the master explorer/tree and responsive panes; verify creation at all six geographic levels, prefilled parent, selected created ID, zero-route nodes, and filtered-out selection feedback in view tests.
 - [ ] 7.4 Add explicit country/region/area/group inline edit forms and parent selectors; verify full prefill, save/cancel, occupied-group move explanation, returned ancestors, and preserved unrelated filters in panel/view tests.

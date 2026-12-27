@@ -3,9 +3,13 @@ import * as api from './endpoints.ts'
 import type {
   BegehungenParams,
   BegehungenTreeParams,
+  BegehungInput,
   EditLookupName,
   GipfelParams,
+  HierarchyDeleteRequest,
+  HierarchySaveRequest,
   PersonInput,
+  ReorderRequest,
   TagesnotizCreateInput,
   TagesnotizUpdateInput,
   TemporalFilterParams,
@@ -125,6 +129,42 @@ export const useBegehungenDay = (year: number, month: number, day: number, param
 export const useBegehungDetail = (id: number) => useQuery(queries.begehungDetail(id))
 export const useStats = () => useQuery(queries.stats())
 export const useBackupStatus = () => useQuery(queries.backupStatus())
+
+function invalidateLogbook(qc: ReturnType<typeof useQueryClient>) {
+  for (const key of ['laender', 'regionen', 'gebiete', 'gipfelgruppen', 'gipfel', 'wege', 'begehungen', 'personen', 'owner', 'stats', 'backup']) {
+    void qc.invalidateQueries({ queryKey: [key] })
+  }
+}
+
+export function useSaveHierarchy() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (request: HierarchySaveRequest) => api.saveHierarchy(request), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useDeleteHierarchy() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (request: HierarchyDeleteRequest) => api.deleteHierarchy(request), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useCreateBegehung() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (payload: BegehungInput) => api.createBegehung(payload), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useUpdateBegehung() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: ({ id, payload }: { id: number; payload: BegehungInput }) => api.updateBegehung(id, payload), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useDeleteBegehung() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: ({ id, force = false }: { id: number; force?: boolean }) => api.deleteBegehung(id, force), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useReorderEntity() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (request: ReorderRequest) => api.reorderEntity(request), onSuccess: () => invalidateLogbook(qc) })
+}
 
 export function useCreateTagesnotiz() {
   const qc = useQueryClient()
