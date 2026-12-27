@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Route scalar writes now cover jump/original grades, protection and aspect, flags/status, first-ascent fields, and both guidebooks' ratings/grades; edits preserve omitted fields and source keys, including valid zero protection (#23).
 - Summit writes now cover optional groups, child-friendliness, notable/marked flags, status, and recurring closure bounds; omission-preserving edits retain source metadata and reject area/group mismatches unless membership is explicitly cleared or replaced (#23).
 - Country and region create/update APIs with complete detail responses, validated names/country codes/flags/parents, nullable region country, and omission-preserving metadata updates (#23).
 - Area and summit-group create/update APIs validate parents, rock/scale/quality lookups, preserve omitted fields and zero ratings, and support explicit nullable-field clearing (#23).

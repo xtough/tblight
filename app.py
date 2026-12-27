@@ -617,6 +617,28 @@ class WegPayload(BaseModel):
     TIPP: Optional[str] = None
     BESCHREIBUNG: Optional[str] = None
     PRIVAT: Optional[str] = None
+    GRDSP: Optional[int] = None
+    GRDO: Optional[str] = None
+    SI: Optional[int] = None
+    AUSRICHTUNG: Optional[int] = None
+    B: Literal["F", "T"] = "F"
+    X: Literal["F", "T"] = "F"
+    STATUS: Optional[int] = None
+    NR: Optional[int] = None
+    EB_TEXT: Optional[str] = None
+    EBEG: Optional[int] = None
+    A_HEINI: Literal["F", "T"] = "F"
+    W_HEINI: Optional[int] = None
+    GRDX_HEINI: Optional[int] = None
+    GRDXOU_HEINI: Optional[int] = None
+    GRDXRP_HEINI: Optional[int] = None
+    GRDSP_HEINI: Optional[int] = None
+    A_KKF: Literal["F", "T"] = "F"
+    W_KKF: Optional[int] = None
+    GRDX_KKF: Optional[int] = None
+    GRDXOU_KKF: Optional[int] = None
+    GRDXRP_KKF: Optional[int] = None
+    GRDSP_KKF: Optional[int] = None
 
     @field_validator("WEG")
     @classmethod
@@ -2428,41 +2450,14 @@ def get_weg_detail(weg_id: int):
 
 @app.post("/api/wege", status_code=201, response_model=WegDetail)
 def create_weg(payload: WegPayload):
-    now = _now_tb_timestamp()
     try:
         with write_db() as con:
-            _check_grades_exist(
-                con,
-                {"GRDX": payload.GRDX, "GRDXOU": payload.GRDXOU, "GRDXRP": payload.GRDXRP},
-            )
-            cur = con.execute(
-                """
-                INSERT INTO WEGE (
-                    GIPFEL_ID, WEG, NAME2, GRDX, GRDXOU, GRDXRP, QW, TYP, VAR_ZU,
-                    NOTIZ, CRUX, TIPP, BESCHREIBUNG,
-                    B, X, A_HEINI, A_KKF, PRIVAT, INDATE, LASTUPDATE
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'F', 'F', 'F', 'F', ?, ?, ?)
-                """,
-                (
-                    payload.GIPFEL_ID,
-                    payload.WEG,
-                    payload.NAME2,
-                    payload.GRDX,
-                    payload.GRDXOU,
-                    payload.GRDXRP,
-                    payload.QW,
-                    payload.TYP,
-                    payload.VAR_ZU,
-                    payload.NOTIZ,
-                    payload.CRUX,
-                    payload.TIPP,
-                    payload.BESCHREIBUNG,
-                    payload.PRIVAT or "F",
-                    now,
-                    now,
-                ),
-            )
-            new_id = cur.lastrowid
+            data = payload.model_dump(exclude_unset=True)
+            for field in ("B", "X", "A_HEINI", "A_KKF"):
+                data.setdefault(field, "F")
+            data.update(PRIVAT=data.get("PRIVAT") or "F", INDATE=_now_tb_timestamp(), LASTUPDATE=_now_tb_timestamp())
+            _validate_weg_data(con, data)
+            new_id = _persist_record(con, "WEGE", data)
             return _fetch_weg_detail(con, new_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -2472,46 +2467,37 @@ def create_weg(payload: WegPayload):
 def update_weg(weg_id: int, payload: WegPayload):
     if payload.VAR_ZU is not None and payload.VAR_ZU == weg_id:
         raise HTTPException(status_code=422, detail="VAR_ZU cannot reference the route itself")
-    now = _now_tb_timestamp()
     try:
         with write_db() as con:
-            existing = one(con, "SELECT ID, PRIVAT FROM WEGE WHERE ID = ?", (weg_id,))
+            existing = one(con, "SELECT * FROM WEGE WHERE ID = ?", (weg_id,))
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
-            _check_grades_exist(
-                con,
-                {"GRDX": payload.GRDX, "GRDXOU": payload.GRDXOU, "GRDXRP": payload.GRDXRP},
-            )
-            con.execute(
-                """
-                UPDATE WEGE
-                SET GIPFEL_ID = ?, WEG = ?, NAME2 = ?, GRDX = ?, GRDXOU = ?, GRDXRP = ?,
-                    QW = ?, TYP = ?, VAR_ZU = ?, NOTIZ = ?, CRUX = ?, TIPP = ?,
-                    BESCHREIBUNG = ?, PRIVAT = ?, LASTUPDATE = ?
-                WHERE ID = ?
-                """,
-                (
-                    payload.GIPFEL_ID,
-                    payload.WEG,
-                    payload.NAME2,
-                    payload.GRDX,
-                    payload.GRDXOU,
-                    payload.GRDXRP,
-                    payload.QW,
-                    payload.TYP,
-                    payload.VAR_ZU,
-                    payload.NOTIZ,
-                    payload.CRUX,
-                    payload.TIPP,
-                    payload.BESCHREIBUNG,
-                    payload.PRIVAT if payload.PRIVAT is not None else existing["PRIVAT"],
-                    now,
-                    weg_id,
-                ),
-            )
+            data = payload.model_dump(exclude_unset=True)
+            if data.get("PRIVAT", "F") is None:
+                data.pop("PRIVAT")
+            data["LASTUPDATE"] = _now_tb_timestamp()
+            _validate_weg_data(con, data)
+            _persist_record(con, "WEGE", data, weg_id)
             return _fetch_weg_detail(con, weg_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+def _validate_weg_data(con, data: dict):
+    _ensure_table_writable(con, "WEGE", tuple(data), (("GIPFEL_ID", "GIPFEL", "ID"),))
+    _check_reference(con, "GIPFEL", data["GIPFEL_ID"], "GIPFEL_ID")
+    _check_grades_exist(con, {key: value for key, value in data.items() if key.startswith("GRDX")})
+    for field, lookup in {"SI": "SI", "AUSRICHTUNG": "AUSRICHTUNG", "TYP": "WEGETYPEN", "VAR_ZU": "WEGE"}.items():
+        if field in data:
+            _check_reference(con, lookup, data[field], field)
+    for field, lookup in {
+        "GRDSP": "GRDSPRUNG", "GRDSP_HEINI": "GRDSPRUNG", "GRDSP_KKF": "GRDSPRUNG",
+        "W_HEINI": "WERTUNGHEINI", "W_KKF": "WERTUNGKKF", "STATUS": "STATUS",
+    }.items():
+        if field in data and data[field] not in (None, 0):
+            _check_reference(con, lookup, data[field], field)
+    if "QW" in data:
+        _check_quality(con, data["QW"], "QW")
 
 
 @app.delete("/api/wege/{weg_id}", response_model=DeleteResult)

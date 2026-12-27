@@ -3119,3 +3119,35 @@ def test_summit_minimal_write_preserves_unsupplied_metadata(client):
     assert response.json()['H'] == 381
     # New metadata requires its own column, without disabling ordinary legacy writes.
     assert client.put('/api/gipfel/100', json={'GIPFEL': 'Renamed', 'GEBIET_ID': 10, 'KINDF': 0}).status_code == 503
+
+
+def test_route_scalar_write_and_lossless_update(client):
+    payload = {'WEG': 'Full route', 'GIPFEL_ID': 100, 'NAME2': 'Alias', 'GRDX': 7, 'GRDXOU': 8, 'GRDXRP': 8,
+               'GRDSP': 2, 'GRDO': '6+', 'SI': 0, 'AUSRICHTUNG': 4, 'B': 'T', 'X': 'T', 'STATUS': 3,
+               'NR': 12, 'EB_TEXT': 'Historical text', 'EBEG': 1905, 'NOTIZ': 'Keep', 'CRUX': 'Crux',
+               'TIPP': 'Tip', 'BESCHREIBUNG': 'Description', 'PRIVAT': 'T', 'QW': 0,
+               'A_HEINI': 'T', 'W_HEINI': 2, 'GRDX_HEINI': 7, 'GRDXOU_HEINI': 8, 'GRDXRP_HEINI': 8, 'GRDSP_HEINI': 2,
+               'A_KKF': 'T', 'W_KKF': 14, 'GRDX_KKF': 7, 'GRDXOU_KKF': 8, 'GRDXRP_KKF': 8, 'GRDSP_KKF': 2}
+    response = client.post('/api/wege', json=payload)
+    assert response.status_code == 201
+    detail = response.json()
+    assert all(detail[k] == v for k, v in payload.items())
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE WEGE SET WEG_GUID = ?, KEY_TT = ? WHERE ID = ?', ('source-guid', 71, detail['ID']))
+    update = client.put(f"/api/wege/{detail['ID']}", json={'WEG': 'Renamed', 'GIPFEL_ID': 100})
+    assert update.status_code == 200
+    assert all(update.json()[k] == v for k, v in payload.items() if k != 'WEG')
+    assert update.json()['WEG_GUID'] == 'source-guid' and update.json()['KEY_TT'] == 71
+    assert update.json()['SI_AKZ'] == '±'
+    cleared = client.put(f"/api/wege/{detail['ID']}", json={'WEG': 'Renamed', 'GIPFEL_ID': 100, 'GRDO': None, 'SI': None})
+    assert cleared.status_code == 200 and cleared.json()['GRDO'] is None and cleared.json()['SI'] is None
+
+
+@pytest.mark.parametrize('field,value', [('SI', 999), ('AUSRICHTUNG', 999), ('GRDSP', 999), ('W_HEINI', 999), ('W_KKF', 999), ('GRDX_HEINI', 999), ('STATUS', 999), ('B', 'X'), ('A_HEINI', 'X'), ('QW', 99)])
+def test_route_scalar_invalid_update_rolls_back(client, field, value):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        before = con.execute('SELECT * FROM WEGE WHERE ID = 1000').fetchone()
+    response = client.put('/api/wege/1000', json={'WEG': 'Changed', 'GIPFEL_ID': 100, field: value})
+    assert response.status_code == 422
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT * FROM WEGE WHERE ID = 1000').fetchone() == before
