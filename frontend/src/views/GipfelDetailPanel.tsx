@@ -1,11 +1,13 @@
 import { useGipfelDetail } from '../api/queries.ts'
-import type { GipfelWeg } from '../api/types.ts'
-import { RouteGrade } from '../components/Badges.tsx'
+import type { ReactNode } from 'react'
+import type { GipfelDetail, GipfelWeg } from '../api/types.ts'
+import { Rating, RouteGrade, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
-import { DetailPanel, DetailSection, type DetailPanelMode } from '../components/DetailPanel.tsx'
+import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
-import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
-import { useI18n } from '../i18n/LocaleProvider.tsx'
+import { formatCoordinate, formatCount, formatRecurringInterval, orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
+import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
+import styles from './GipfelDetailPanel.module.css'
 
 interface Props {
   id: number
@@ -14,8 +16,24 @@ interface Props {
   mode?: DetailPanelMode
 }
 
+function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, ReactNode][] {
+  const items: [string, ReactNode][] = []
+  if (g.GIPFELTYP?.trim()) items.push([t('col.typ'), g.GIPFELTYP])
+  if (g.QG != null) items.push([t('col.quality'), <Rating key="quality" value={g.QG} hint={qualityLabel(g.QG, t)} />])
+  if (g.KINDF != null) items.push([t('detail.childFriendly'), <Rating key="children" value={g.KINDF} hint={g.KINDF_HINT} />])
+  const latitude = formatCoordinate(g.GPS_B, locale)
+  const longitude = formatCoordinate(g.GPS_L, locale)
+  if (latitude !== null) items.push([t('detail.latitude'), latitude])
+  if (longitude !== null) items.push([t('detail.longitude'), longitude])
+  if (g.STATUS != null && g.STATUS > 0) {
+    const season = formatRecurringInterval(g.SPERRDATAB, g.SPERRDATBIS, locale, { from: t('detail.from'), to: t('detail.until') })
+    if (season) items.push([t('detail.season'), season])
+  }
+  return items
+}
+
 export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Props) {
-  const { t } = useI18n()
+  const { t, tn, locale } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
 
@@ -30,6 +48,7 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Pr
       subtitle={
         g?.ID ? (
           <>
+            {g.NAME2?.trim() ? <div>{g.NAME2}</div> : null}
             {locationParts.length ? locationParts.join(' · ') : `${orDash(g.GEBIET)} · ${orDash(g.REGION)}`}
             {g.H ? <div>{t('gipfel.height', { height: g.H })}</div> : null}
           </>
@@ -37,11 +56,25 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Pr
       }
     >
       <QueryView query={query}>
-        {(gipfel) =>
-          !gipfel.ID ? (
-            <Empty>{t('gipfel.notFound')}</Empty>
-          ) : (
+        {(gipfel) => {
+          if (!gipfel.ID) return <Empty>{t('gipfel.notFound')}</Empty>
+          const items = metadataItems(gipfel, t, locale)
+          const hasClosure = gipfel.STATUS != null && gipfel.STATUS > 0
+          const hasProgress = (gipfel.OWNER_N_BEGEHUNGEN ?? 0) > 0
+          const hasBadges = hasClosure || hasProgress || gipfel.B === 'T' || gipfel.X === 'T' || gipfel.PRIVAT === 'T'
+          return (
             <>
+              {hasBadges ? (
+                <div className={styles.badges}>
+                  {hasClosure ? <span className={styles.closureBadge}>{gipfel.STATUS_TEXT?.trim() || t('detail.closureUnknown')}</span> : null}
+                  {gipfel.B === 'T' ? <Tag>{t('weg.flagNotable')}</Tag> : null}
+                  {gipfel.X === 'T' ? <Tag>{t('weg.flagMarked')}</Tag> : null}
+                  {gipfel.PRIVAT === 'T' ? <Tag>{t('weg.flagPrivate')}</Tag> : null}
+                  {(gipfel.OWNER_GIPFEL_NR ?? 0) > 0 ? <Tag>{t('gipfel.ownerOrdinal', { count: formatCount(gipfel.OWNER_GIPFEL_NR!, locale) })}</Tag> : null}
+                  {hasProgress ? <Tag>{tn('gipfel.ownerAscents', gipfel.OWNER_N_BEGEHUNGEN!)}</Tag> : null}
+                </div>
+              ) : null}
+              {items.length ? <DetailSection title={t('detail.overview')}><KeyValue items={items} /></DetailSection> : null}
               <DetailSection title={t('gipfel.routes', { count: gipfel.wege.length })}>
                 <DataTable<GipfelWeg>
                   label={t('gipfel.routesTable')}
@@ -74,7 +107,7 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Pr
               ) : null}
             </>
           )
-        }
+        }}
       </QueryView>
     </DetailPanel>
   )

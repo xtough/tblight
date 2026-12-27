@@ -1,0 +1,17 @@
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.closureBadge {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.14rem 0.5rem;
+  border-radius: 3px;
+  background: rgba(233, 69, 96, 0.16);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
