@@ -766,6 +766,8 @@ class SeilschaftMember(BaseModel):
 
 class BegehungDetail(BaseModel):
     ID: int
+    OWNER_BEG_NR: Optional[int] = None
+    OWNER_VORSTIEG_NR: Optional[int] = None
     GEZ: Optional[int] = None
     DU_TEXT: Optional[str] = None
     BEG_GUID: Optional[str] = None

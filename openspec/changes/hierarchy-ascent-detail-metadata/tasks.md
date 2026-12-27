@@ -9,7 +9,7 @@
 
 ## 2. Shared Live Owner Progress
 
-- [ ] 2.1 Implement shared set-based owner-success history derivation in `app.py` using existing owner/role semantics and date/day order; expose `OWNER_BEG_NR` and cumulative `OWNER_VORSTIEG_NR` on ascent detail; add tests for leads/follows, zero lead count, attempts, foreign/ownerless records, duplicate owner entries, tied/null/missing `POSNR`, invalid/undated records, and live history changes; verify `py -m pytest test_app_api.py -k 'owner or counter'` passes.
+- [x] 2.1 Implement shared set-based owner-success history derivation in `app.py` using existing owner/role semantics and date/day order; expose `OWNER_BEG_NR` and cumulative `OWNER_VORSTIEG_NR` on ascent detail; add tests for leads/follows, zero lead count, attempts, foreign/ownerless records, duplicate owner entries, tied/null/missing `POSNR`, invalid/undated records, and live history changes; verify `py -m pytest test_app_api.py -k 'owner or counter'` passes.
 - [ ] 2.2 Derive `OWNER_GIPFEL_NR` from first dated successes and `OWNER_N_BEGEHUNGEN` from all successful owner ascents; add summit tests covering repeats, same-day discovery order, attempt-only/foreign history, undated successes, and ownerless nulls; verify `py -m pytest test_app_api.py -k 'gipfel or counter'` passes and progress remains independent of browsing filters.
 - [ ] 2.3 Document counter ordering/null semantics and the rejection of legacy caches in `.github/development-journal.md`; inspect query plans and representative read-only detail timings with a bounded number of set-based queries (no per-history-row query loop), and verify no reads/writes of legacy counter tables or new indexes/schema changes were introduced.
 

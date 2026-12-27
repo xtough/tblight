@@ -1410,6 +1410,56 @@ def test_begehungen_original_grade_preserves_filters_and_orders(mixed_client, mi
     assert mixed_client.get("/api/begehungen/999999").json() == {}
 
 
+def test_owner_ascent_counters_global_live_history(mixed_client):
+    def counters(beg_id):
+        b = mixed_client.get(f"/api/begehungen/{beg_id}").json()
+        return b["OWNER_BEG_NR"], b["OWNER_VORSTIEG_NR"]
+
+    assert counters(5005) == (1, 1)  # partner's attempt does not change owner's success
+    assert counters(5004) == (None, None)  # owner's attempt
+    assert counters(5003) == (2, 1)  # successful follow, not a second lead
+    assert counters(5000) == (3, 2)
+    assert counters(5001) == counters(5002) == (None, None)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript("""
+            UPDATE BEGEHUNGEN SET DATUM = '2026-08-15', POSNR = 1 WHERE ID = 5003;
+            UPDATE BEGEHUNGEN SET POSNR = 1 WHERE ID = 5000;
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, VERSUCH)
+                VALUES (9999, 5000, 1, 1, 'F');
+        """)
+    assert counters(5000) == (2, 2)  # tie breaks by ascent ID, duplicate owner counted once
+    assert counters(5003) == (3, 2)
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE BEGEHUNGEN SET POSNR = NULL WHERE ID = 5000")
+        con.execute("UPDATE SEILSCHAFT SET ART = 2 WHERE BEGEHUNG_ID = 5005 AND PERSON_ID = 1")
+    assert counters(5003) == (2, 0)
+    assert counters(5000) == (3, 1)  # null position last, live role change affects earlier lead count
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("ALTER TABLE BEGEHUNGEN DROP COLUMN POSNR")
+    assert counters(5000) == (2, 1)  # missing position column uses ID
+    assert counters(5003) == (3, 1)
+
+
+@pytest.mark.parametrize("datum", [None, "", "um 1940", "2026-02-30", "2026-13-01", "0000-01-01"])
+def test_owner_counters_exclude_invalid_or_undated_ascents(client, datum):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE BEGEHUNGEN SET DATUM = ? WHERE ID = 5000", (datum,))
+    b = client.get("/api/begehungen/5000").json()
+    assert b["OWNER_BEG_NR"] is None and b["OWNER_VORSTIEG_NR"] is None
+
+
+def test_owner_counters_ownerless(ownerless_client):
+    b = ownerless_client.get("/api/begehungen/5000").json()
+    assert b["OWNER_BEG_NR"] is None and b["OWNER_VORSTIEG_NR"] is None
+
+
+def test_owner_counters_follow_before_any_lead(client):
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE SEILSCHAFT SET ART = 2 WHERE PERSON_ID = 1")
+    b = client.get("/api/begehungen/5000").json()
+    assert (b["OWNER_BEG_NR"], b["OWNER_VORSTIEG_NR"]) == (1, 0)
+
+
 def test_hierarchy_detail_endpoints_and_ancestors(client):
     _seed_hierarchy_db()
     con = sqlite3.connect(backend.get_db_path())

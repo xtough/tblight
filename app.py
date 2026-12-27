@@ -332,6 +332,43 @@ def _owner_id(con: sqlite3.Connection) -> Optional[int]:
     return owner["ID"] if owner else None
 
 
+OWNER_HISTORY_ORDER = "DATUM, POSNR IS NULL, POSNR, ID"
+
+
+def _owner_success_history_cte(con, owner_id: int) -> tuple[str, list]:
+    """One live row per successful owner ascent, with a separately dated history."""
+    role_cte, params = owner_role_cte(owner_id)
+    posnr = "b.POSNR" if _has_column(con, "BEGEHUNGEN", "POSNR") else "NULL"
+    return f"""{role_cte}, owner_success AS (
+        SELECT b.ID, b.DATUM, {posnr} AS POSNR, w.GIPFEL_ID, o.is_lead
+        FROM BEGEHUNGEN b
+        JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+        JOIN WEGE w ON w.ID = b.WEG_ID
+        WHERE o.is_attempt = 0
+    ), owner_dated AS (
+        SELECT * FROM owner_success
+        WHERE DATUM GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+          AND DATUM >= '0001-01-01' AND date(DATUM, '+0 days') = DATUM
+    )""", params
+
+
+def _owner_ascent_counters(con, owner_id: Optional[int], beg_id: int) -> dict:
+    empty = {"OWNER_BEG_NR": None, "OWNER_VORSTIEG_NR": None}
+    if owner_id is None:
+        return empty
+    history, params = _owner_success_history_cte(con, owner_id)
+    return one(con, f"""
+        WITH {history}, numbered AS (
+            SELECT ID, ROW_NUMBER() OVER (ORDER BY {OWNER_HISTORY_ORDER}) AS OWNER_BEG_NR,
+                   SUM(is_lead) OVER (
+                       ORDER BY {OWNER_HISTORY_ORDER} ROWS UNBOUNDED PRECEDING
+                   ) AS OWNER_VORSTIEG_NR
+            FROM owner_dated
+        )
+        SELECT OWNER_BEG_NR, OWNER_VORSTIEG_NR FROM numbered WHERE ID = ?
+    """, params + [beg_id]) or empty
+
+
 def _now_tb_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S.0000")
 
@@ -2818,6 +2855,7 @@ def _fetch_begehung_detail(con, beg_id: int):
         WHERE s.BEGEHUNG_ID = ?
         ORDER BY s.POSNR, s.ID
     """, (beg_id,))
+    beg.update(_owner_ascent_counters(con, _owner_id(con), beg_id))
     return beg
 
 
