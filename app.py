@@ -18,9 +18,46 @@ from typing import Literal, Optional
 
 import anyio
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
+
+from api_models import (
+    BackupFormat,
+    BackupRestoreResult,
+    BackupStatus,
+    BegartLookup,
+    BegehungDetail,
+    BegehungListItem,
+    BegehungenDayDetail,
+    BegehungenMonthDetail,
+    BegehungenTreeLevel,
+    BegehungenTreeResponse,
+    BegehungenYearDetail,
+    BegstilLookup,
+    DeleteResult,
+    Gebiet,
+    GebietDetail,
+    GipfelDetail,
+    GipfelListItem,
+    GipfeltypLookup,
+    Grade,
+    GruppeDetail,
+    Land,
+    LandDetail,
+    OwnerResponse,
+    PageResponse,
+    Person,
+    Region,
+    RegionDetail,
+    Stats,
+    Tagesnotiz,
+    WegDetail,
+    WegListItem,
+    WegeTreeLevel,
+    WegeTreeResponse,
+    WegetypLookup,
+)
 
 from backup_db import (
     BackupSizeError,
@@ -630,13 +667,13 @@ def _ensure_tagesnotiz_writable(con: sqlite3.Connection) -> None:
 
 # ── Lookups ─────────────────────────────────────────────────────────────────
 
-@app.get("/api/owner")
+@app.get("/api/owner", response_model=OwnerResponse)
 def get_owner():
     with db() as con:
         return {"owner": resolve_owner(con)}
 
 
-@app.get("/api/laender")
+@app.get("/api/laender", response_model=list[Land])
 def get_laender():
     with db() as con:
         return rows(con, """
@@ -647,12 +684,12 @@ def get_laender():
         """)
 
 
-@app.get("/api/laender/{land_id}")
+@app.get("/api/laender/{land_id}", response_model=LandDetail)
 def get_land_detail(land_id: int):
     with db() as con:
         land = one(con, "SELECT ID, LAND, NKZ FROM LAND WHERE ID = ?", (land_id,))
         if not land:
-            return {}
+            return JSONResponse({})
         owner_id = _owner_id(con)
         own, own_params = owner_ascent_filter(owner_id, "b.ID", successful_only=True)
         land["N_REGIONEN"] = con.execute(
@@ -706,7 +743,7 @@ def get_land_detail(land_id: int):
         return land
 
 
-@app.get("/api/regionen")
+@app.get("/api/regionen", response_model=list[Region])
 def get_regionen(land_id: Optional[int] = None):
     with db() as con:
         sql = """
@@ -718,7 +755,7 @@ def get_regionen(land_id: Optional[int] = None):
         return rows(con, sql + " ORDER BY r.REGION")
 
 
-@app.get("/api/regionen/{region_id}")
+@app.get("/api/regionen/{region_id}", response_model=RegionDetail)
 def get_region_detail(region_id: int):
     with db() as con:
         region = one(con, """
@@ -728,7 +765,7 @@ def get_region_detail(region_id: int):
             WHERE r.ID = ?
         """, (region_id,))
         if not region:
-            return {}
+            return JSONResponse({})
         owner_id = _owner_id(con)
         own, own_params = owner_ascent_filter(owner_id, "b.ID", successful_only=True)
         region["N_GEBIETE"] = con.execute(
@@ -770,7 +807,7 @@ def get_region_detail(region_id: int):
         return region
 
 
-@app.get("/api/gebiete")
+@app.get("/api/gebiete", response_model=list[Gebiet])
 def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
     with db() as con:
         sql = """
@@ -796,7 +833,7 @@ def get_gebiete(region_id: Optional[int] = None, land_id: Optional[int] = None):
         return rows(con, sql + where + " ORDER BY g.GEBIET", params)
 
 
-@app.get("/api/gebiete/{gebiet_id}")
+@app.get("/api/gebiete/{gebiet_id}", response_model=GebietDetail)
 def get_gebiet_detail(gebiet_id: int):
     with db() as con:
         gebiet = one(con, """
@@ -811,7 +848,7 @@ def get_gebiet_detail(gebiet_id: int):
             WHERE g.ID = ?
         """, (gebiet_id,))
         if not gebiet:
-            return {}
+            return JSONResponse({})
         owner_id = _owner_id(con)
         own, own_params = owner_ascent_filter(owner_id, "b.ID", successful_only=True)
         gebiet["N_GRUPPEN"] = con.execute(
@@ -857,7 +894,7 @@ def get_gebiet_detail(gebiet_id: int):
         return gebiet
 
 
-@app.get("/api/gipfelgruppen/{gruppe_id}")
+@app.get("/api/gipfelgruppen/{gruppe_id}", response_model=GruppeDetail)
 def get_gipfelgruppe_detail(gruppe_id: int):
     with db() as con:
         gruppe = one(con, """
@@ -870,7 +907,7 @@ def get_gipfelgruppe_detail(gruppe_id: int):
             WHERE gg.ID = ?
         """, (gruppe_id,))
         if not gruppe:
-            return {}
+            return JSONResponse({})
         owner_id = _owner_id(con)
         own, own_params = owner_ascent_filter(owner_id, "b.ID", successful_only=True)
         gruppe["N_GIPFEL"] = con.execute(
@@ -903,13 +940,13 @@ def get_gipfelgruppe_detail(gruppe_id: int):
         return gruppe
 
 
-@app.get("/api/grade_lookup")
+@app.get("/api/grade_lookup", response_model=list[Grade])
 def get_grade_lookup():
     with db() as con:
         return rows(con, "SELECT GRDX, GRD, GRDR FROM GRADE ORDER BY GRDX")
 
 
-@app.get("/api/personen")
+@app.get("/api/personen", response_model=list[Person])
 def get_personen():
     with db() as con:
         own, p = owner_ascent_filter(_owner_id(con), "s.BEGEHUNG_ID", successful_only=True)
@@ -921,25 +958,25 @@ def get_personen():
         """, p)
 
 
-@app.get("/api/begart")
+@app.get("/api/begart", response_model=list[BegartLookup])
 def get_begart():
     with db() as con:
         return rows(con, "SELECT ID, ART, TEXT, V FROM BEGART ORDER BY ID")
 
 
-@app.get("/api/begstil")
+@app.get("/api/begstil", response_model=list[BegstilLookup])
 def get_begstil():
     with db() as con:
         return rows(con, "SELECT ID, STIL, TEXT, BEWERTUNG, ORIGINAL FROM BEGSTIL ORDER BY ID")
 
 
-@app.get("/api/gipfeltypen")
+@app.get("/api/gipfeltypen", response_model=list[GipfeltypLookup])
 def get_gipfeltypen():
     with db() as con:
         return rows(con, "SELECT ID, TYP, INFO, GIF FROM GIPFELTYPEN ORDER BY ID")
 
 
-@app.get("/api/wegetypen")
+@app.get("/api/wegetypen", response_model=list[WegetypLookup])
 def get_wegetypen():
     with db() as con:
         return rows(con, "SELECT ID, WEGTYP FROM WEGETYPEN ORDER BY ID")
@@ -947,7 +984,7 @@ def get_wegetypen():
 
 # ── Gipfel ───────────────────────────────────────────────────────────────────
 
-@app.get("/api/gipfel")
+@app.get("/api/gipfel", response_model=PageResponse[GipfelListItem])
 def get_gipfel(
     gebiet_id: Optional[int] = None,
     search: Optional[str] = None,
@@ -1019,13 +1056,14 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     return gipfel
 
 
-@app.get("/api/gipfel/{gipfel_id}")
+@app.get("/api/gipfel/{gipfel_id}", response_model=GipfelDetail)
 def get_gipfel_detail(gipfel_id: int):
     with db() as con:
-        return _fetch_gipfel_detail(con, gipfel_id) or {}
+        detail = _fetch_gipfel_detail(con, gipfel_id)
+        return detail if detail is not None else JSONResponse({})
 
 
-@app.post("/api/gipfel", status_code=201)
+@app.post("/api/gipfel", status_code=201, response_model=GipfelDetail)
 def create_gipfel(payload: GipfelPayload):
     now = _now_tb_timestamp()
     try:
@@ -1058,7 +1096,7 @@ def create_gipfel(payload: GipfelPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.put("/api/gipfel/{gipfel_id}")
+@app.put("/api/gipfel/{gipfel_id}", response_model=GipfelDetail)
 def update_gipfel(gipfel_id: int, payload: GipfelPayload):
     now = _now_tb_timestamp()
     try:
@@ -1093,7 +1131,7 @@ def update_gipfel(gipfel_id: int, payload: GipfelPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.delete("/api/gipfel/{gipfel_id}")
+@app.delete("/api/gipfel/{gipfel_id}", response_model=DeleteResult)
 def delete_gipfel(gipfel_id: int, force: bool = Query(False)):
     try:
         with write_db() as con:
@@ -1197,7 +1235,7 @@ def _weg_filter_sql(
     return conditions, params
 
 
-@app.get("/api/wege")
+@app.get("/api/wege", response_model=PageResponse[WegListItem])
 def get_wege(
     land_id: Optional[int] = None,
     region_id: Optional[int] = None,
@@ -1262,9 +1300,9 @@ def get_wege(
         return {"total": total, "page": page, "page_size": page_size, "items": rows(con, sql, query_params)}
 
 
-@app.get("/api/wege/tree")
+@app.get("/api/wege/tree", response_model=WegeTreeResponse)
 def get_wege_tree(
-    level: str = "land",
+    level: WegeTreeLevel = "land",
     parent_id: Optional[int] = None,
     land_id: Optional[int] = None,
     region_id: Optional[int] = None,
@@ -1437,13 +1475,14 @@ def _fetch_weg_detail(con, weg_id: int):
     return weg
 
 
-@app.get("/api/wege/{weg_id}")
+@app.get("/api/wege/{weg_id}", response_model=WegDetail)
 def get_weg_detail(weg_id: int):
     with db() as con:
-        return _fetch_weg_detail(con, weg_id) or {}
+        detail = _fetch_weg_detail(con, weg_id)
+        return detail if detail is not None else JSONResponse({})
 
 
-@app.post("/api/wege", status_code=201)
+@app.post("/api/wege", status_code=201, response_model=WegDetail)
 def create_weg(payload: WegPayload):
     now = _now_tb_timestamp()
     try:
@@ -1485,7 +1524,7 @@ def create_weg(payload: WegPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.put("/api/wege/{weg_id}")
+@app.put("/api/wege/{weg_id}", response_model=WegDetail)
 def update_weg(weg_id: int, payload: WegPayload):
     if payload.VAR_ZU is not None and payload.VAR_ZU == weg_id:
         raise HTTPException(status_code=422, detail="VAR_ZU cannot reference the route itself")
@@ -1531,7 +1570,7 @@ def update_weg(weg_id: int, payload: WegPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.delete("/api/wege/{weg_id}")
+@app.delete("/api/wege/{weg_id}", response_model=DeleteResult)
 def delete_weg(weg_id: int, force: bool = Query(False)):
     try:
         with write_db() as con:
@@ -1641,7 +1680,7 @@ def _begehungen_filter_sql(
     return conditions, params
 
 
-@app.get("/api/begehungen")
+@app.get("/api/begehungen", response_model=PageResponse[BegehungListItem])
 def get_begehungen(
     person_id: Optional[int] = None,
     year: Optional[int] = None,
@@ -1707,9 +1746,9 @@ def get_begehungen(
         return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
-@app.get("/api/begehungen/tree")
+@app.get("/api/begehungen/tree", response_model=BegehungenTreeResponse)
 def get_begehungen_tree(
-    level: str = "year",
+    level: BegehungenTreeLevel = "year",
     year: Optional[int] = None,
     month: Optional[int] = None,
     person_id: Optional[int] = None,
@@ -1893,7 +1932,7 @@ def _fetch_temporal_summary(
     }
 
 
-@app.get("/api/begehungen/zeit/{year}")
+@app.get("/api/begehungen/zeit/{year}", response_model=BegehungenYearDetail)
 def get_begehungen_year(
     year: int,
     person_id: Optional[int] = None,
@@ -1976,7 +2015,7 @@ def get_begehungen_year(
         return {"YEAR": year, "summary": summary, "months": months, "days": days}
 
 
-@app.get("/api/begehungen/zeit/{year}/{month}")
+@app.get("/api/begehungen/zeit/{year}/{month}", response_model=BegehungenMonthDetail)
 def get_begehungen_month(
     year: int,
     month: int,
@@ -2036,7 +2075,7 @@ def get_begehungen_month(
         return {"YEAR": year, "MONTH": month, "summary": summary, "days": days}
 
 
-@app.get("/api/begehungen/zeit/{year}/{month}/{day}")
+@app.get("/api/begehungen/zeit/{year}/{month}/{day}", response_model=BegehungenDayDetail)
 def get_begehungen_day(
     year: int,
     month: int,
@@ -2188,13 +2227,14 @@ def _insert_seilschaft_entries(con, beg_id: int, entries: list[SeilschaftEntry])
         )
 
 
-@app.get("/api/begehungen/{beg_id}")
+@app.get("/api/begehungen/{beg_id}", response_model=BegehungDetail)
 def get_begehung_detail(beg_id: int):
     with db() as con:
-        return _fetch_begehung_detail(con, beg_id) or {}
+        detail = _fetch_begehung_detail(con, beg_id)
+        return detail if detail is not None else JSONResponse({})
 
 
-@app.post("/api/begehungen", status_code=201)
+@app.post("/api/begehungen", status_code=201, response_model=BegehungDetail)
 def create_begehung(payload: BegehungPayload):
     now = _now_tb_timestamp()
     guid = _new_guid()
@@ -2215,7 +2255,7 @@ def create_begehung(payload: BegehungPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.put("/api/begehungen/{beg_id}")
+@app.put("/api/begehungen/{beg_id}", response_model=BegehungDetail)
 def update_begehung(beg_id: int, payload: BegehungPayload):
     now = _now_tb_timestamp()
     try:
@@ -2238,7 +2278,7 @@ def update_begehung(beg_id: int, payload: BegehungPayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.delete("/api/begehungen/{beg_id}")
+@app.delete("/api/begehungen/{beg_id}", response_model=DeleteResult)
 def delete_begehung(beg_id: int, force: bool = Query(False)):
     try:
         with write_db() as con:
@@ -2284,7 +2324,7 @@ def _fetch_tagesnotiz(con: sqlite3.Connection, notiz_id: int) -> Optional[dict]:
     )
 
 
-@app.post("/api/tagesnotizen", status_code=201)
+@app.post("/api/tagesnotizen", status_code=201, response_model=Tagesnotiz)
 def create_tagesnotiz(payload: TagesnotizCreatePayload):
     try:
         with write_db() as con:
@@ -2314,7 +2354,7 @@ def create_tagesnotiz(payload: TagesnotizCreatePayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.put("/api/tagesnotizen/{notiz_id}")
+@app.put("/api/tagesnotizen/{notiz_id}", response_model=Tagesnotiz)
 def update_tagesnotiz(notiz_id: int, payload: TagesnotizUpdatePayload):
     try:
         with write_db() as con:
@@ -2342,7 +2382,7 @@ def update_tagesnotiz(notiz_id: int, payload: TagesnotizUpdatePayload):
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
-@app.delete("/api/tagesnotizen/{notiz_id}")
+@app.delete("/api/tagesnotizen/{notiz_id}", response_model=DeleteResult)
 def delete_tagesnotiz(notiz_id: int):
     try:
         with write_db() as con:
@@ -2359,7 +2399,7 @@ def delete_tagesnotiz(notiz_id: int):
 
 # ── Statistik ────────────────────────────────────────────────────────────────
 
-@app.get("/api/stats")
+@app.get("/api/stats", response_model=Stats)
 def get_stats():
     with db() as con:
         owner_id = _owner_id(con)
@@ -2493,13 +2533,25 @@ def get_stats():
 # ── Database Backup & Restore ────────────────────────────────────────────────
 
 
-@app.get("/api/backup/status")
+@app.get("/api/backup/status", response_model=BackupStatus)
 def get_backup_status():
     return database_status(get_db_path())
 
 
-@app.get("/api/backup")
-def download_backup(format: Literal["zip", "sqlite"] = Query("zip")):
+@app.get(
+    "/api/backup",
+    response_class=FileResponse,
+    responses={
+        200: {
+            "description": "SQLite database backup archive or raw SQLite file",
+            "content": {
+                "application/zip": {"schema": {"type": "string", "format": "binary"}},
+                "application/vnd.sqlite3": {"schema": {"type": "string", "format": "binary"}},
+            },
+        }
+    },
+)
+def download_backup(format: BackupFormat = Query("zip")):
     target = get_db_path()
     problem = database_missing_problem(target)
     if problem:
@@ -2524,7 +2576,20 @@ def download_backup(format: Literal["zip", "sqlite"] = Query("zip")):
     )
 
 
-@app.post("/api/backup/restore")
+@app.post(
+    "/api/backup/restore",
+    response_model=BackupRestoreResult,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+                "application/zip": {"schema": {"type": "string", "format": "binary"}},
+                "application/vnd.sqlite3": {"schema": {"type": "string", "format": "binary"}},
+            },
+        }
+    },
+)
 async def restore_backup(request: Request):
     if not _RESTORE_LOCK.acquire(blocking=False):
         raise HTTPException(

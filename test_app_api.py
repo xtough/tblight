@@ -1968,3 +1968,66 @@ def test_tagesnotiz_rejects_unconstrained_schema_with_503(legacy_client, tmp_pat
     finally:
         backend.app.state.db_path = prev_db
         backend.app.state._integrity_cache = {}
+
+
+# ── OpenAPI Contract & Schema Completeness ───────────────────────────────────
+
+
+def test_openapi_every_api_endpoint_publishes_explicit_response_schema():
+    schema = backend.app.openapi()
+    assert schema["openapi"].startswith("3.1")
+
+    api_paths = {p: ops for p, ops in schema["paths"].items() if p.startswith("/api/")}
+    assert len(api_paths) >= 31
+
+    for path, operations in api_paths.items():
+        for method, op in operations.items():
+            if method.lower() not in {"get", "post", "put", "delete", "patch"}:
+                continue
+            responses = op["responses"]
+            success_status = next((s for s in ("200", "201") if s in responses), None)
+            assert success_status is not None, f"{method.upper()} {path} missing 200/201 response"
+            content = responses[success_status].get("content", {})
+
+            if path == "/api/backup" and method.lower() == "get":
+                assert "application/json" not in content
+                assert "application/zip" in content
+                assert "application/vnd.sqlite3" in content
+                assert content["application/zip"]["schema"] == {"type": "string", "format": "binary"}
+                assert content["application/vnd.sqlite3"]["schema"] == {"type": "string", "format": "binary"}
+                continue
+
+            assert "application/json" in content, f"{method.upper()} {path} missing application/json"
+            body_schema = content["application/json"].get("schema")
+            assert body_schema and body_schema != {}, (
+                f"{method.upper()} {path} has empty untyped response schema"
+            )
+
+
+def test_openapi_tree_endpoints_publish_enums_and_discriminators():
+    schema = backend.app.openapi()
+
+    for path, expected_levels in (
+        ("/api/wege/tree", ["land", "region", "gebiet", "gebiet_children", "gruppe_gipfel", "wege"]),
+        ("/api/begehungen/tree", ["year", "month", "day"]),
+    ):
+        op = schema["paths"][path]["get"]
+        level_param = next(p for p in op["parameters"] if p["name"] == "level")
+        assert level_param["schema"]["enum"] == expected_levels
+        resp_schema = op["responses"]["200"]["content"]["application/json"]["schema"]
+        assert resp_schema["discriminator"]["propertyName"] == "level"
+        assert set(resp_schema["discriminator"]["mapping"].keys()) == set(expected_levels)
+
+
+def test_missing_detail_records_still_return_http_200_empty_object(client):
+    for url in (
+        "/api/laender/99999",
+        "/api/regionen/99999",
+        "/api/gebiete/99999",
+        "/api/gipfelgruppen/99999",
+        "/api/gipfel/99999",
+        "/api/wege/99999",
+        "/api/begehungen/99999",
+    ):
+        r = client.get(url)
+        assert r.status_code == 200 and r.json() == {}, url

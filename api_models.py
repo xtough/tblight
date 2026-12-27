@@ -1,0 +1,721 @@
+"""Pydantic response models for the Tourenbuch light HTTP API.
+
+Defines the single source of truth for OpenAPI response schemas emitted by
+``app.py`` and consumed by frontend TypeScript code generation.
+"""
+
+from typing import Annotated, Generic, Literal, Optional, TypeVar, Union
+
+from pydantic import BaseModel, Field
+
+T = TypeVar("T")
+
+OwnerRole = Literal["lead", "follow", "attempt", "other"]
+WegeTreeLevel = Literal[
+    "land", "region", "gebiet", "gebiet_children", "gruppe_gipfel", "wege"
+]
+BegehungenTreeLevel = Literal["year", "month", "day"]
+BackupFormat = Literal["zip", "sqlite"]
+FlagChar = Literal["F", "T"]
+
+
+# ── Pagination & Generic Helpers ─────────────────────────────────────────────
+
+
+class PageResponse(BaseModel, Generic[T]):
+    total: int
+    page: int
+    page_size: int
+    items: list[T]
+
+
+class DeleteResult(BaseModel):
+    deleted: dict[str, int]
+
+
+# ── Owner & Static Lookups ───────────────────────────────────────────────────
+
+
+class OwnerPerson(BaseModel):
+    ID: int
+    NAME: Optional[str]
+    VORNAME: Optional[str]
+    SPITZNAME: Optional[str]
+
+
+class OwnerResponse(BaseModel):
+    owner: Optional[OwnerPerson]
+
+
+class Land(BaseModel):
+    ID: int
+    LAND: str
+    NKZ: Optional[str]
+
+
+class LandRegionItem(BaseModel):
+    ID: int
+    REGION: str
+    NAME2: Optional[str]
+    N_GEBIETE: int
+    N_WEGE: int
+
+
+class LandDetail(BaseModel):
+    ID: int
+    LAND: str
+    NKZ: Optional[str]
+    N_REGIONEN: int
+    N_GEBIETE: int
+    N_GIPFEL: int
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+    regionen: list[LandRegionItem]
+
+
+class Region(BaseModel):
+    ID: int
+    REGION: str
+    NAME2: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+
+
+class RegionGebietItem(BaseModel):
+    ID: int
+    GEBIET: str
+    NAME2: Optional[str]
+    N_GIPFEL: int
+    N_WEGE: int
+
+
+class RegionDetail(BaseModel):
+    ID: int
+    REGION: str
+    NAME2: Optional[str]
+    NOTIZ: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    N_GEBIETE: int
+    N_GIPFEL: int
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+    gebiete: list[RegionGebietItem]
+
+
+class Gebiet(BaseModel):
+    ID: int
+    GEBIET: str
+    NAME2: Optional[str]
+    REGION_ID: Optional[int]
+    NOTIZ: Optional[str]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    GESTEIN: Optional[str]
+    N_GIPFEL: int
+    N_WEGE: int
+
+
+class ChildGipfelItem(BaseModel):
+    ID: int
+    GIPFEL: str
+    NAME2: Optional[str]
+    GIPFELTYP: Optional[str]
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+
+
+class WegeTreeGruppeItem(BaseModel):
+    ID: int
+    GRUPPE: str
+    N_GIPFEL: int
+    N_WEGE: int
+
+
+class GebietDetail(BaseModel):
+    ID: int
+    GEBIET: str
+    NAME2: Optional[str]
+    NOTIZ: Optional[str]
+    REGION_ID: Optional[int]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    GESTEIN: Optional[str]
+    SKALA: Optional[str]
+    SKALA_AKZ: Optional[str]
+    N_GRUPPEN: int
+    N_GIPFEL: int
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+    gruppen: list[WegeTreeGruppeItem]
+    gipfel: list[ChildGipfelItem]
+
+
+class GruppeDetail(BaseModel):
+    ID: int
+    GRUPPE: str
+    NOTIZ: Optional[str]
+    GEBIET_ID: Optional[int]
+    GEBIET: Optional[str]
+    REGION_ID: Optional[int]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    N_GIPFEL: int
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+    gipfel: list[ChildGipfelItem]
+
+
+class Grade(BaseModel):
+    GRDX: int
+    GRD: Optional[str]
+    GRDR: Optional[str]
+
+
+class Person(BaseModel):
+    ID: int
+    NAME: Optional[str]
+    VORNAME: Optional[str]
+    SPITZNAME: Optional[str]
+    N_BEGEHUNGEN: int
+
+
+class BegartLookup(BaseModel):
+    ID: int
+    ART: Optional[str]
+    TEXT: Optional[str]
+    V: Optional[str]
+
+
+class BegstilLookup(BaseModel):
+    ID: int
+    STIL: Optional[str]
+    TEXT: Optional[str]
+    BEWERTUNG: Optional[int]
+    ORIGINAL: Optional[str]
+
+
+class GipfeltypLookup(BaseModel):
+    ID: int
+    TYP: Optional[str]
+    INFO: Optional[str]
+    GIF: Optional[str]
+
+
+class WegetypLookup(BaseModel):
+    ID: int
+    WEGTYP: Optional[str]
+
+
+# ── Gipfel ───────────────────────────────────────────────────────────────────
+
+
+class GipfelListItem(BaseModel):
+    ID: int
+    GIPFEL: str
+    NAME2: Optional[str]
+    H: Optional[int]
+    GPS_B: Optional[float]
+    GPS_L: Optional[float]
+    GEBIET: Optional[str]
+    GEBIET_ID: Optional[int]
+    GIPFELTYP: Optional[str]
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+
+
+class GipfelWeg(BaseModel):
+    ID: int
+    WEG: str
+    NAME2: Optional[str]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GRDXOU: Optional[int]
+    GRDXRP: Optional[int]
+    QW: Optional[int]
+    NOTIZ: Optional[str]
+    CRUX: Optional[str]
+    TIPP: Optional[str]
+    N_BEGEHUNGEN: int
+
+
+class GipfelDetail(BaseModel):
+    ID: int
+    GIP_GUID: Optional[str] = None
+    GEBIET_ID: Optional[int]
+    GRUPPE_ID: Optional[int] = None
+    GIPFEL: str
+    NAME2: Optional[str] = None
+    QG: Optional[int] = None
+    NOTIZ: Optional[str]
+    TYP: Optional[int] = None
+    H: Optional[int]
+    GPS_B: Optional[float] = None
+    GPS_L: Optional[float] = None
+    B: Optional[str] = None
+    X: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    INDATE: Optional[str] = None
+    LASTUPDATE: Optional[str] = None
+    GRUPPE: Optional[str]
+    GEBIET: Optional[str]
+    REGION_ID: Optional[int]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    GIPFELTYP: Optional[str]
+    wege: list[GipfelWeg]
+
+
+# ── Wege & Hierarchy Tree ────────────────────────────────────────────────────
+
+
+class WegListItem(BaseModel):
+    ID: int
+    WEG: Optional[str]
+    NAME2: Optional[str]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GRDXOU: Optional[int]
+    GRAD_OU_TEXT: Optional[str]
+    GRDXRP: Optional[int]
+    GRAD_RP_TEXT: Optional[str]
+    QW: Optional[int]
+    BESCHREIBUNG: Optional[str]
+    CRUX: Optional[str]
+    TIPP: Optional[str]
+    GIPFEL: Optional[str]
+    GIPFEL_ID: int
+    GRUPPE_ID: Optional[int]
+    GRUPPE: Optional[str]
+    GEBIET: Optional[str]
+    GEBIET_ID: Optional[int]
+    REGION_ID: Optional[int]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    N_BEGEHUNGEN: int
+    CHARAKTER: Optional[str]
+    SICHERUNG: Optional[str]
+
+
+class WegeTreeLandItem(BaseModel):
+    ID: int
+    LAND: str
+    N_WEGE: int
+
+
+class WegeTreeRegionItem(BaseModel):
+    ID: int
+    REGION: str
+    N_WEGE: int
+
+
+class WegeTreeGebietItem(BaseModel):
+    ID: int
+    GEBIET: str
+    N_WEGE: int
+
+
+class WegeTreeGipfelItem(BaseModel):
+    ID: int
+    GIPFEL: str
+    NAME2: Optional[str]
+    N_WEGE: int
+
+
+class WegeTreeWegItem(BaseModel):
+    ID: int
+    WEG: Optional[str]
+    NAME2: Optional[str]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GRDXOU: Optional[int]
+    GRAD_OU_TEXT: Optional[str]
+    GRDXRP: Optional[int]
+    GRAD_RP_TEXT: Optional[str]
+    QW: Optional[int]
+    N_BEGEHUNGEN: int
+    CHARAKTER: Optional[str]
+    SICHERUNG: Optional[str]
+
+
+class WegeTreeLandResponse(BaseModel):
+    level: Literal["land"]
+    items: list[WegeTreeLandItem]
+
+
+class WegeTreeRegionResponse(BaseModel):
+    level: Literal["region"]
+    items: list[WegeTreeRegionItem]
+
+
+class WegeTreeGebietResponse(BaseModel):
+    level: Literal["gebiet"]
+    items: list[WegeTreeGebietItem]
+
+
+class WegeTreeGebietChildrenResponse(BaseModel):
+    level: Literal["gebiet_children"]
+    gruppen: list[WegeTreeGruppeItem]
+    gipfel: list[WegeTreeGipfelItem]
+
+
+class WegeTreeGruppeGipfelResponse(BaseModel):
+    level: Literal["gruppe_gipfel"]
+    items: list[WegeTreeGipfelItem]
+
+
+class WegeTreeWegeResponse(BaseModel):
+    level: Literal["wege"]
+    items: list[WegeTreeWegItem]
+
+
+WegeTreeResponse = Annotated[
+    Union[
+        WegeTreeLandResponse,
+        WegeTreeRegionResponse,
+        WegeTreeGebietResponse,
+        WegeTreeGebietChildrenResponse,
+        WegeTreeGruppeGipfelResponse,
+        WegeTreeWegeResponse,
+    ],
+    Field(discriminator="level"),
+]
+
+
+class WegCharakterTag(BaseModel):
+    CHARAKTER: str
+
+
+class WegSicherungTag(BaseModel):
+    SIART: str
+
+
+class WegAnforderungTag(BaseModel):
+    ANFORDERUNG: str
+
+
+class WegNeigungTag(BaseModel):
+    NEIGUNG: str
+
+
+class WegBegehung(BaseModel):
+    ID: int
+    DATUM: Optional[str]
+    NOTIZ: Optional[str]
+    PARTNER: Optional[str]
+    STIL: Optional[str]
+    ART: Optional[str]
+    EIGENE: bool
+
+
+class WegDetail(BaseModel):
+    ID: int
+    WEG_GUID: Optional[str] = None
+    GIPFEL_ID: int
+    WEG: Optional[str]
+    NAME2: Optional[str] = None
+    QW: Optional[int]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GRDXOU: Optional[int]
+    GRAD_OU_TEXT: Optional[str]
+    GRDXRP: Optional[int]
+    GRAD_RP_TEXT: Optional[str]
+    GRDO: Optional[str] = None
+    SKALA: Optional[str]
+    SKALA_AKZ: Optional[str]
+    BESCHREIBUNG: Optional[str]
+    CRUX: Optional[str]
+    TIPP: Optional[str]
+    NOTIZ: Optional[str] = None
+    TYP: Optional[int] = None
+    VAR_ZU: Optional[int] = None
+    B: Optional[str] = None
+    X: Optional[str] = None
+    A_HEINI: Optional[str] = None
+    A_KKF: Optional[str] = None
+    PRIVAT: Optional[str] = None
+    INDATE: Optional[str] = None
+    LASTUPDATE: Optional[str] = None
+    GIPFEL: Optional[str]
+    GPS_B: Optional[float] = None
+    GPS_L: Optional[float] = None
+    GRUPPE_ID: Optional[int]
+    GRUPPE: Optional[str]
+    GEBIET_ID: Optional[int]
+    GEBIET: Optional[str]
+    REGION_ID: Optional[int]
+    REGION: Optional[str]
+    LAND_ID: Optional[int]
+    LAND: Optional[str]
+    charakter: list[WegCharakterTag]
+    sicherung: list[WegSicherungTag]
+    anforderung: list[WegAnforderungTag]
+    neigung: list[WegNeigungTag]
+    begehungen: list[WegBegehung]
+
+
+# ── Begehungen, Temporal Explorer & Tagesnotizen ─────────────────────────────
+
+
+class RoleSplitCounts(BaseModel):
+    N_TOTAL: int
+    N_LEAD: int
+    N_FOLLOW: int
+    N_ATTEMPTS: int
+    N_OTHER: int
+
+
+class BegehungListItem(BaseModel):
+    ID: int
+    DATUM: Optional[str]
+    NOTIZ: Optional[str]
+    WEG: Optional[str]
+    WEG_ID: int
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GIPFEL: Optional[str]
+    GIPFEL_ID: int
+    GEBIET: Optional[str]
+    GEBIET_ID: Optional[int]
+    PARTNER: Optional[str]
+    STIL: Optional[str]
+    VERSUCH: bool
+    EIGENE: bool
+    OWNER_ROLE: OwnerRole
+
+
+class BegehungenTreeYearItem(RoleSplitCounts):
+    YEAR: int
+    N_TAGE: int
+    N_NOTIZEN: int
+
+
+class BegehungenTreeMonthItem(RoleSplitCounts):
+    YEAR: int
+    MONTH: int
+    N_TAGE: int
+    N_NOTIZEN: int
+
+
+class BegehungenTreeDayItem(RoleSplitCounts):
+    DATUM: str
+    YEAR: int
+    MONTH: int
+    DAY: int
+    N_NOTIZEN: int
+    GEBIETE: Optional[str]
+
+
+class BegehungenTreeYearResponse(BaseModel):
+    level: Literal["year"]
+    items: list[BegehungenTreeYearItem]
+
+
+class BegehungenTreeMonthResponse(BaseModel):
+    level: Literal["month"]
+    items: list[BegehungenTreeMonthItem]
+
+
+class BegehungenTreeDayResponse(BaseModel):
+    level: Literal["day"]
+    items: list[BegehungenTreeDayItem]
+
+
+BegehungenTreeResponse = Annotated[
+    Union[
+        BegehungenTreeYearResponse,
+        BegehungenTreeMonthResponse,
+        BegehungenTreeDayResponse,
+    ],
+    Field(discriminator="level"),
+]
+
+
+class TemporalSummary(RoleSplitCounts):
+    N_TAGE: int
+    N_WEGE: int
+    N_GIPFEL: int
+    N_GEBIETE: int
+    N_NOTIZEN: int
+
+
+class YearHeatmapDay(RoleSplitCounts):
+    DATUM: str
+    YEAR: int
+    MONTH: int
+    DAY: int
+    N_NOTIZEN: int
+
+
+class BegehungenYearDetail(BaseModel):
+    YEAR: int
+    summary: TemporalSummary
+    months: list[BegehungenTreeMonthItem]
+    days: list[YearHeatmapDay]
+
+
+class BegehungenMonthDayItem(YearHeatmapDay):
+    GEBIETE: Optional[str]
+    GIPFEL: Optional[str]
+
+
+class BegehungenMonthDetail(BaseModel):
+    YEAR: int
+    MONTH: int
+    summary: TemporalSummary
+    days: list[BegehungenMonthDayItem]
+
+
+class Tagesnotiz(BaseModel):
+    ID: int
+    DATUM: str
+    NUTZER: int
+    TITEL: Optional[str]
+    NOTIZ: Optional[str]
+    PRIVAT: FlagChar
+    DRUCKEN: FlagChar
+
+
+class BegehungenDayItem(BegehungListItem):
+    POSNR: Optional[int]
+    ART: Optional[str]
+
+
+class BegehungenDayDetail(BaseModel):
+    DATUM: str
+    YEAR: int
+    MONTH: int
+    DAY: int
+    summary: TemporalSummary
+    tagesnotizen: list[Tagesnotiz]
+    items: list[BegehungenDayItem]
+
+
+class SeilschaftMember(BaseModel):
+    ID: int
+    PERSON_ID: int
+    ART_ID: int
+    STIL_ID: Optional[int]
+    VERSUCH: Optional[str]
+    V: Optional[str]
+    POSNR: Optional[int]
+    GRDXBEG: Optional[int]
+    GRAD_BEG_TEXT: Optional[str]
+    NAME: Optional[str]
+    VORNAME: Optional[str]
+    SPITZNAME: Optional[str]
+    ART: Optional[str]
+    STIL: Optional[str]
+    NOTIZ: Optional[str]
+
+
+class BegehungDetail(BaseModel):
+    ID: int
+    BEG_GUID: Optional[str] = None
+    WEG_ID: int
+    DATUM: Optional[str]
+    NOTIZ: Optional[str]
+    POSNR: Optional[int] = None
+    X: Optional[str] = None
+    DU: Optional[str] = None
+    INDATE: Optional[str] = None
+    LASTUPDATE: Optional[str] = None
+    WEG: Optional[str]
+    GRDX: Optional[int]
+    GRAD_TEXT: Optional[str]
+    GIPFEL: Optional[str]
+    GEBIET: Optional[str]
+    REGION: Optional[str]
+    seilschaft: list[SeilschaftMember]
+
+
+# ── Statistics ───────────────────────────────────────────────────────────────
+
+
+class StatsSummary(BaseModel):
+    N_BEGEHUNGEN: int
+    N_LEAD: int
+    N_FOLLOW: int
+    N_ATTEMPTS: int
+    N_WEGE: int
+    N_GIPFEL: int
+    N_GEBIETE: int
+    ERSTE: Optional[str]
+    LETZTE: Optional[str]
+
+
+class StatsPerYear(BaseModel):
+    JAHR: str
+    N: int
+    N_LEAD: int
+    N_FOLLOW: int
+
+
+class StatsGradeDist(BaseModel):
+    GRAD: str
+    N: int
+    N_LEAD: int
+    N_FOLLOW: int
+
+
+class StatsTopPartner(BaseModel):
+    NAME: str
+    N: int
+
+
+class StatsAreaVisited(BaseModel):
+    GEBIET: str
+    N_BEGEHUNGEN: int
+    N_GIPFEL: int
+
+
+class Stats(BaseModel):
+    summary: StatsSummary
+    per_year: list[StatsPerYear]
+    grade_dist: list[StatsGradeDist]
+    top_partners: list[StatsTopPartner]
+    areas_visited: list[StatsAreaVisited]
+
+
+# ── Database Backup & Restore ────────────────────────────────────────────────
+
+
+class BackupCounts(BaseModel):
+    gebiete: int
+    gipfel: int
+    wege: int
+    begehungen: int
+
+
+class BackupPreviousInfo(BaseModel):
+    exists: bool
+    filename: str
+    size_bytes: Optional[int]
+    modified_at: Optional[str]
+
+
+class BackupStatus(BaseModel):
+    exists: bool
+    filename: str
+    size_bytes: Optional[int]
+    modified_at: Optional[str]
+    tables: Optional[int]
+    counts: Optional[BackupCounts]
+    writable_schema: Optional[bool]
+    previous: BackupPreviousInfo
+
+
+class BackupRestoreResult(BaseModel):
+    restored: bool
+    input_format: BackupFormat
+    previous_backup_created: bool
+    previous_backup_filename: Optional[str]
+    tables: int
+    counts: BackupCounts
+    manifest_verified: bool
