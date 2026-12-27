@@ -10,11 +10,17 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 
 function api({ fail = false, historical = false, uncertain = false }: { fail?: boolean; historical?: boolean; uncertain?: boolean } = {}) {
   let record: BegehungDetail = { ...fx.begehungDetail, ...(historical || uncertain ? { DU: 'T', DU_TEXT: 'Sommer 2024', BEG_GUID: 'legacy-source', ...(historical ? { DATUM: null } : {}) } : {}) }
+  let dayReordered = false
   const spy = vi.fn<typeof fetch>(async (input) => {
     const request = input as Request
     const url = requestUrl(input)
     if (request.method !== 'GET') {
       if (fail) return new Response(JSON.stringify({ detail: 'Write refused' }), { status: 422 })
+      if (url.pathname === '/api/seilschaft/reorder') {
+        record = { ...record, seilschaft: record.seilschaft.toReversed() }
+        return json({ parent_id: 501, ordered_ids: record.seilschaft.map((row) => row.ID) })
+      }
+      if (url.pathname === '/api/begehungen/reorder') { dayReordered = true; return json({ datum: '2024-05-17', ordered_ids: [502, 501] }) }
       if (request.method === 'DELETE') return json({ deleted: true })
       const payload = await request.clone().json() as BegehungInput
       record = { ...record, ...payload, ID: 501, seilschaft: fx.begehungDetail.seilschaft }
@@ -26,7 +32,7 @@ function api({ fail = false, historical = false, uncertain = false }: { fail?: b
       '/gipfel/88': fx.gipfelDetail, '/wege': fx.page(fx.wegList), '/wege/tree': fx.wegTree(url),
       '/wege/7': fx.wegDetail, '/begehungen': fx.page(fx.begehungList),
       '/begehungen/501': record, '/begehungen/tree': fx.begehungTree(url),
-      '/begehungen/zeit/2024/5/17': fx.begehungDayDetail,
+      '/begehungen/zeit/2024/5/17': { ...fx.begehungDayDetail, items: dayReordered ? fx.begehungDayDetail.items.toReversed() : fx.begehungDayDetail.items },
       '/begehungen/zeit/2024/5/18': { ...fx.begehungDayDetail, DATUM: '2024-05-18' },
       '/begart': [{ ID: 1, ART: 'Vorstieg', V: 'T' }, { ID: 2, ART: 'Nachstieg', V: 'F' }],
       '/begstil': [{ ID: 1, STIL: 'af', BEWERTUNG: 1 }], '/grade_lookup': fx.grades,
@@ -40,6 +46,37 @@ function api({ fail = false, historical = false, uncertain = false }: { fail?: b
 const writes = (spy: ReturnType<typeof api>) => spy.mock.calls.map(([input]) => input as Request).filter((request) => request.method !== 'GET')
 
 describe('dual-entry ascent CRUD', () => {
+  it('persists day ascent order with date scope and refreshes the committed day', async () => {
+    const spy = api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen/2024/05/17?all=1')
+    await user.click(await screen.findByRole('button', { name: 'Westkante verschieben' }))
+    await user.keyboard('{Enter}{ArrowUp}{Enter}')
+    await screen.findByText('Reihenfolge gespeichert.')
+    expect(requestUrl(writes(spy)[0]!).pathname).toBe('/api/begehungen/reorder')
+    expect(await writes(spy)[0]!.clone().json()).toEqual({ id: 502, anchor_id: 501, placement: 'before', datum: '2024-05-17' })
+    const grid = screen.getByRole('grid', { name: 'Begehungen dieses Tages' })
+    await waitFor(() => expect(within(grid).getAllByRole('row')[1]).toHaveTextContent('Westkante'))
+    expect(currentUrl(history)).toBe('/begehungen/2024/05/17?all=1')
+  })
+
+  it('persists participant positions without replacing IDs/metadata and refreshes live caches', async () => {
+    const spy = api()
+    const user = userEvent.setup()
+    const { queryClient } = renderApp('/begehungen/2024/05/17?beg=501')
+    const invalidation = vi.spyOn(queryClient, 'invalidateQueries')
+    await user.click(await screen.findByRole('button', { name: 'Erika Berg verschieben' }))
+    await user.keyboard('{Enter}{ArrowUp}{Enter}')
+    await screen.findByText('Reihenfolge gespeichert.')
+    expect(requestUrl(writes(spy)[0]!).pathname).toBe('/api/seilschaft/reorder')
+    expect(await writes(spy)[0]!.clone().json()).toEqual({ id: 2, anchor_id: 1, placement: 'before', parent_id: 501 })
+    const grid = screen.getByRole('grid', { name: 'Seilschaft' })
+    await waitFor(() => expect(within(grid).getAllByRole('row')[1]).toHaveTextContent('Erika Berg'))
+    expect(queryClient.getQueryData<BegehungDetail>(['begehungen', 'detail', 501])?.seilschaft.map((row) => row.ID)).toEqual([2, 1])
+    expect(invalidation).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['personen'] }))
+    expect(invalidation).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['stats'] }))
+  })
+
   it('disables historical editing without inventing a date and still permits safe deletion', async () => {
     const spy = api({ historical: true })
     const user = userEvent.setup()
@@ -151,7 +188,7 @@ describe('dual-entry ascent CRUD', () => {
     const spy = api()
     const user = userEvent.setup()
     renderApp(entry === 'route' ? '/wege?sel=weg%3A7' : '/begehungen/2024/05/17')
-    const table = await screen.findByRole('table', { name: entry === 'route' ? 'Begehungen des Weges' : 'Begehungen dieses Tages' })
+    const table = await screen.findByRole(entry === 'route' ? 'table' : 'grid', { name: entry === 'route' ? 'Begehungen des Weges' : 'Begehungen dieses Tages' })
     await user.click(within(table).getAllByRole('row')[1]!)
     const dialog = await screen.findByRole('dialog')
     await user.click(await within(dialog).findByRole('button', { name: 'Bearbeiten' }))

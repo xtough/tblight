@@ -12,6 +12,7 @@ import type {
 } from '../api/types.ts'
 import { RouteGrade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
+import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { YearHeatmap } from '../components/YearHeatmap.tsx'
@@ -224,7 +225,9 @@ function DayPane({
 
             <DetailSection title={t('begehungen.dayAscents', { count: data.items.length })}>
               {data.items.length > 0 ? (
-                <DataTable<BegehungenDayItem>
+                <OrderedTable<BegehungenDayItem>
+                  position={(b) => ({ entity: 'begehungen', id: b.ID, datum: date })}
+                  textValue={(b) => orDash(b.WEG)}
                   label={t('begehungen.dayAscentsTable')}
                   rows={data.items}
                   rowKey={(b) => b.ID}

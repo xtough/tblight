@@ -67,7 +67,7 @@ describe('Begehungen temporal drill-down', () => {
       '/begehungen/tree': fx.begehungTree, '/begehungen/zeit/2024/5/17': { ...fx.begehungDayDetail, items },
     })
     renderApp(mode === 'list' ? '/begehungen?view=list' : '/begehungen/2024/05/17')
-    const table = await screen.findByRole('table', { name: mode === 'list' ? 'Begehungen' : 'Begehungen dieses Tages' })
+    const table = await screen.findByRole(mode === 'list' ? 'table' : 'grid', { name: mode === 'list' ? 'Begehungen' : 'Begehungen dieses Tages' })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('IV [4-]')
     expect(rows[1]).toHaveTextContent('IV')
@@ -127,7 +127,7 @@ describe('Begehungen temporal drill-down', () => {
     expect(screen.getByText('Perfekte Reibung')).toBeInTheDocument()
 
     // Day ascents listed in POSNR order (Alter Weg first, Westkante second with attempt badge)
-    const table = screen.getByRole('table', { name: 'Begehungen dieses Tages' })
+    const table = screen.getByRole('grid', { name: 'Begehungen dieses Tages' })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Alter Weg')
     expect(rows[1]).toHaveTextContent('Westkante')
@@ -218,8 +218,9 @@ describe('Begehungen list mode (?view=list)', () => {
 
     await user.click(within(table).getByText('Alter Weg'))
     const dialog = await screen.findByRole('dialog')
-    const team = await within(dialog).findByRole('table', { name: 'Rope team' })
+    const team = await within(dialog).findByRole('grid', { name: 'Rope team' })
     expect(within(team).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Order',
       'Person',
       'Role',
       'Style',

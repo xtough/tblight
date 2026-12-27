@@ -30,6 +30,20 @@ function setup(initial?: BegehungDetail, fail = false, date = '2025-01-01') {
 }
 
 describe('shared ascent editor', () => {
+  it('reorders stable-key participant drafts only until save, preserving stored values', async () => {
+    const user = userEvent.setup()
+    const { fetchSpy, saved } = setup(fx.begehungDetail)
+    await user.click(await screen.findByRole('button', { name: 'Erika Berg verschieben' }))
+    await user.keyboard('{Enter}{ArrowUp}{Enter}')
+    await screen.findByText('Reihenfolge im Entwurf geändert; wird erst beim Speichern übernommen.')
+    expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'PUT')).toHaveLength(0)
+    expect(screen.getAllByRole('combobox', { name: 'Person' }).map((input) => (input as HTMLSelectElement).value)).toEqual(['5', '83'])
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce())
+    const write = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    const payload = await write.json() as { seilschaft: { PERSON_ID: number; GRDXBEG: number | null }[] }
+    expect(payload.seilschaft.map((row) => [row.PERSON_ID, row.GRDXBEG])).toEqual([[5, null], [83, 5]])
+  })
   it('prefills route/date/owner and logs numbering, notes, style and attempts with automatic grade', async () => {
     const user = userEvent.setup()
     const { fetchSpy, saved } = setup()

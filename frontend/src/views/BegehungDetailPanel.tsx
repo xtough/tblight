@@ -7,7 +7,7 @@ import { DeleteControl } from '../components/EditControls.tsx'
 import { isExactDate } from '../domain/ascent-edit.ts'
 import editStyles from '../components/EditControls.module.css'
 import { Grade, Tag } from '../components/Badges.tsx'
-import { DataTable } from '../components/DataTable.tsx'
+import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { formatAscentDate, formatCount, orDash, personName } from '../domain/format.ts'
@@ -58,7 +58,9 @@ export function BegehungDetailPanel({ id, onClose, onSaved, onDeleted }: { id: n
 
               {beg.seilschaft.length ? (
                 <DetailSection title={t('begehung.team')}>
-                  <DataTable<SeilschaftMember>
+                  <OrderedTable<SeilschaftMember>
+                    position={(s) => ({ entity: 'seilschaft', id: s.ID, parentId: id })}
+                    textValue={(s) => personName(s.VORNAME, s.NAME)}
                     label={t('begehung.team')}
                     rows={beg.seilschaft}
                     rowKey={(s) => s.ID}

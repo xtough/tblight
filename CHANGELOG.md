@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Climbing-day ascents and saved rope-team members now support persisted drag-and-drop. Participant drafts can be reordered without writing until Save; saved-team reordering preserves participant IDs and metadata (#23).
 - Geographic parent-child tables and flat route results now support handle-based sibling reordering without altering unrelated tables or submitting filtered/page-only permutations (#23).
 - Geographic tree siblings now expose accessible drag handles and drop indicators. Reordering persists relative to same-scope anchors; countries/groups remain alphabetical, and failures preserve committed order and selection (#23).
 - Historical ascents without a valid exact date clearly disable editing while retaining safe deletion. Uncertain exact dates stay locked; notes/team edits preserve historical date/source metadata (#23).

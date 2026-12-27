@@ -9,6 +9,7 @@ export const en: Record<MessageKey, string> = {
   'order.saving': 'Saving order…',
   'order.saved': 'Order saved.',
   'order.heading': 'Order',
+  'order.draft': 'Draft order changed; it is committed only when you save.',
   'edit.addAscent': '+ Ascent',
   'edit.today': 'Today',
   'edit.lastDate': 'Last used date',

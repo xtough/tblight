@@ -6,6 +6,7 @@ import type { BegehungDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
 import { useAscentSession } from '../components/AscentSession.tsx'
+import { OrderedDraftList } from '../components/OrderedDraftList.tsx'
 import styles from '../components/EditControls.module.css'
 import { ascentPayload, initialTeam, isExactDate, localDate, newPartner, suggestedGrade, type DraftPartner } from '../domain/ascent-edit.ts'
 import { personName } from '../domain/format.ts'
@@ -73,7 +74,7 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
       {readOnlyDate ? <p>{initial.DU_TEXT || t('edit.uncertainReadOnly')}</p> : null}
       <label className={styles.field}>{t('begehung.routeNumber')}<input type="number" min={0} max={99} value={values.gez} onChange={(e) => setValues((old) => ({ ...old, gez: e.target.value }))} /></label>
       <label className={styles.field}>{t('detail.note')}<textarea value={values.note} onChange={(e) => setValues((old) => ({ ...old, note: e.target.value }))} /></label>
-      {values.team.map((row) => {
+      <OrderedDraftList items={values.team} itemKey={(row) => row.key} textValue={(row) => personName((people.data ?? []).find((person) => String(person.ID) === row.person)?.VORNAME ?? '', (people.data ?? []).find((person) => String(person.ID) === row.person)?.NAME ?? '') || `#${row.person || row.key}`} label={t('begehung.team')} disabled={pending} onChange={(team) => setValues((old) => ({ ...old, team }))}>{(row) => {
         const evaluation = (stylesQuery.data ?? []).find((style) => String(style.ID) === row.style)?.BEWERTUNG
         const suggested = suggestedGrade(selectedRoute.data, evaluation)
         const gradeLabel = (grades.data ?? []).find((grade) => grade.GRDX === suggested)?.GRDR ?? (suggested == null ? t('edit.none') : String(suggested))
@@ -87,7 +88,7 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
           {row.override ? <EditorChoice label={t('col.grad')} value={row.grade} options={(grades.data ?? []).map((grade) => ({ id: grade.GRDX, label: grade.GRDR ?? `#${grade.GRDX}` }))} onChange={(value) => changePartner(row.key, 'grade', value)} /> : <p>{t('edit.autoGrade', { grade: gradeLabel })}</p>}
           <Button type="button" className={styles.button} onPress={() => setValues((old) => ({ ...old, team: old.team.filter((entry) => entry.key !== row.key) }))}>{t('edit.removePartner')}</Button>
         </fieldset>
-      })}
+      }}</OrderedDraftList>
       <Button type="button" className={styles.button} onPress={() => { const key = `new-${nextKey.current}`; nextKey.current += 1; setValues((old) => ({ ...old, team: [...old.team, newPartner(key)] })) }}>{t('edit.addPartner')}</Button>
     </fieldset>
     <EditorError error={error} />

@@ -7,6 +7,7 @@ export const de = {
   'order.saving': 'Reihenfolge wird gespeichert…',
   'order.saved': 'Reihenfolge gespeichert.',
   'order.heading': 'Reihenfolge',
+  'order.draft': 'Reihenfolge im Entwurf geändert; wird erst beim Speichern übernommen.',
   'edit.addAscent': '+ Begehung',
   'edit.today': 'Heute',
   'edit.lastDate': 'Zuletzt verwendetes Datum',

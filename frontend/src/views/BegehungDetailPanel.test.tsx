@@ -46,7 +46,7 @@ describe('ascent metadata', () => {
     expect(dialog).not.toHaveTextContent('Historische Wegbegehung')
     expect(dialog).not.toHaveTextContent('Eigene Begehung Nr.')
     expect(dialog).not.toHaveTextContent('Eigene Vorstiege')
-    const table = within(dialog).getByRole('table', { name: 'Seilschaft' })
+    const table = within(dialog).getByRole('grid', { name: 'Seilschaft' })
     expect(within(table).queryByRole('columnheader', { name: 'Notiz' })).toBeNull()
     expect(dialog).not.toHaveTextContent('stale historical text')
   })
