@@ -8,8 +8,8 @@ import { currentUrl, renderApp, requestUrl } from '../test/render.tsx'
 afterEach(() => vi.unstubAllGlobals())
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
-function api({ fail = false, historical = false }: { fail?: boolean; historical?: boolean } = {}) {
-  let record: BegehungDetail = { ...fx.begehungDetail, ...(historical ? { DATUM: null, DU: 'T', DU_TEXT: 'Sommer 2024' } : {}) }
+function api({ fail = false, historical = false, uncertain = false }: { fail?: boolean; historical?: boolean; uncertain?: boolean } = {}) {
+  let record: BegehungDetail = { ...fx.begehungDetail, ...(historical || uncertain ? { DU: 'T', DU_TEXT: 'Sommer 2024', BEG_GUID: 'legacy-source', ...(historical ? { DATUM: null } : {}) } : {}) }
   const spy = vi.fn<typeof fetch>(async (input) => {
     const request = input as Request
     const url = requestUrl(input)
@@ -23,9 +23,9 @@ function api({ fail = false, historical = false }: { fail?: boolean; historical?
     const handlers: Record<string, unknown> = {
       '/owner': fx.owner, '/personen': fx.personen, '/laender': fx.laender,
       '/regionen': fx.regionen, '/gebiete': fx.gebiete, '/gipfel': fx.page(fx.gipfelList),
-      '/gipfel/88': fx.gipfelDetail, '/wege': fx.page(fx.wegList), '/wege/tree': fx.wegTree,
+      '/gipfel/88': fx.gipfelDetail, '/wege': fx.page(fx.wegList), '/wege/tree': fx.wegTree(url),
       '/wege/7': fx.wegDetail, '/begehungen': fx.page(fx.begehungList),
-      '/begehungen/501': record, '/begehungen/tree': fx.begehungTree,
+      '/begehungen/501': record, '/begehungen/tree': fx.begehungTree(url),
       '/begehungen/zeit/2024/5/17': fx.begehungDayDetail,
       '/begehungen/zeit/2024/5/18': { ...fx.begehungDayDetail, DATUM: '2024-05-18' },
       '/begart': [{ ID: 1, ART: 'Vorstieg', V: 'T' }, { ID: 2, ART: 'Nachstieg', V: 'F' }],
@@ -40,6 +40,41 @@ function api({ fail = false, historical = false }: { fail?: boolean; historical?
 const writes = (spy: ReturnType<typeof api>) => spy.mock.calls.map(([input]) => input as Request).filter((request) => request.method !== 'GET')
 
 describe('dual-entry ascent CRUD', () => {
+  it('disables historical editing without inventing a date and still permits safe deletion', async () => {
+    const spy = api({ historical: true })
+    const user = userEvent.setup()
+    const { history } = renderApp('/begehungen/2024/05/17?beg=501')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('button', { name: 'Bearbeiten' })).toBeDisabled()
+    expect(within(dialog).getByText(/Ohne gültiges exaktes Datum/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent('Sommer 2024')
+    expect(screen.queryByLabelText('Datum')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(writes(spy)).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+    await user.click(screen.getByRole('button', { name: 'Löschen bestätigen' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen/2024/05/17'))
+    expect(writes(spy).map((request) => request.method)).toEqual(['DELETE'])
+  })
+
+  it('locks uncertain exact dates and omits historical/source metadata from note writes', async () => {
+    const spy = api({ uncertain: true })
+    const user = userEvent.setup()
+    renderApp('/begehungen/2024/05/17?beg=501')
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Bearbeiten' }))
+    expect(screen.getByLabelText('Datum')).toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Heute' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Zuletzt verwendetes Datum' })).toBeDisabled()
+    expect(within(dialog).getAllByText('Sommer 2024')).toHaveLength(2)
+    await user.type(screen.getByRole('textbox', { name: 'Notiz' }), ' Preserved')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Notiz' })).not.toBeInTheDocument())
+    expect(await writes(spy)[0]!.clone().json()).toEqual({ WEG_ID: 7, DATUM: '2024-05-17', NOTIZ: 'Schönes Wetter Preserved' })
+    expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent('Sommer 2024')
+  })
+
   it('shares only successful date/team choices from route to day without notes or overrides', async () => {
     const spy = api()
     const user = userEvent.setup()
