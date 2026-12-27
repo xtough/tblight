@@ -3609,7 +3609,7 @@ def get_stats():
         # Top partners (by ascent count), excluding the owner
         not_owner, p_not_owner = ("s.PERSON_ID <> ?", [owner_id]) if owner_id is not None else ("1 = 1", [])
         top_partners = rows(con, f"""
-            SELECT p.VORNAME || ' ' || p.NAME as NAME, COUNT(*) as N
+            SELECT TRIM(COALESCE(p.VORNAME, '') || ' ' || COALESCE(p.NAME, '')) as NAME, COUNT(*) as N
             FROM SEILSCHAFT s
             JOIN BEGEHUNGEN b ON b.ID = s.BEGEHUNG_ID
             JOIN PERSONEN p ON p.ID = s.PERSON_ID

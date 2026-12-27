@@ -3561,3 +3561,72 @@ def test_default_position_order_is_consistent_across_tree_detail_and_lists(canon
     assert [r['ID'] for r in canonical_client.get('/api/begehungen?only_mine=false').json()['items']] == [99, 73, 74, 71, 72]
     assert [r['ID'] for r in canonical_client.get('/api/wege/71').json()['begehungen']] == [74, 71]
     assert [r['ID'] for r in canonical_client.get('/api/begehungen/71').json()['seilschaft']] == expected
+
+
+def test_day_reorder_updates_live_history_without_changing_totals_or_legacy_data(canonical_client):
+    _seed_reorder_scopes()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript('''
+            INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (71, 71, 'F');
+            UPDATE WEGE SET GIPFEL_ID = 72 WHERE ID = 72;
+            UPDATE WEGE SET GIPFEL_ID = 73 WHERE ID = 73;
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART) VALUES (74, 73, 71, 10);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, POSNR, GEZ, TB_BEGNR) VALUES (74, 71, '2025-01-01', 4, 17, 71);
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, VERSUCH) VALUES (75, 74, 71, 1, 'T');
+            UPDATE BEGEHUNGEN SET GEZ = 17, TB_BEGNR = 71 WHERE ID IN (71, 72, 73);
+        ''')
+        original = con.execute('SELECT ID, GEZ, TB_BEGNR FROM BEGEHUNGEN ORDER BY ID').fetchall()
+    def counters(ascent):
+        data = canonical_client.get(f'/api/begehungen/{ascent}').json()
+        return data['OWNER_BEG_NR'], data['OWNER_VORSTIEG_NR']
+    assert counters(73) == (1, 0)
+    assert counters(71) == (2, 1)
+    assert counters(72) == (3, 2)
+    assert counters(74) == (None, None)
+    assert [canonical_client.get(f'/api/gipfel/{i}').json()['OWNER_GIPFEL_NR'] for i in (73, 71, 72)] == [1, 2, 3]
+    summary = canonical_client.get('/api/stats').json()['summary']
+    result = canonical_client.post('/api/begehungen/reorder', json={
+        'id': 72, 'anchor_id': 73, 'placement': 'before', 'datum': '2025-01-01',
+    })
+    assert result.status_code == 200
+    assert counters(72) == (1, 1)
+    assert counters(73) == (2, 1)
+    assert counters(71) == (3, 2)
+    assert counters(74) == (None, None)
+    assert [canonical_client.get(f'/api/gipfel/{i}').json()['OWNER_GIPFEL_NR'] for i in (72, 73, 71)] == [1, 2, 3]
+    assert canonical_client.get('/api/stats').json()['summary'] == summary
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT ID, GEZ, TB_BEGNR FROM BEGEHUNGEN ORDER BY ID').fetchall() == original
+
+
+@pytest.mark.parametrize('fixture_name', ['mixed_client', 'ownerless_client'])
+@pytest.mark.parametrize('first,last,expected', [
+    (None, 'Weber', 'Weber'), ('', 'Weber', 'Weber'), ('  ', 'Weber', 'Weber'),
+    ('Anna', None, 'Anna'), ('Anna', '', 'Anna'), ('Anna', 'Weber', 'Anna Weber'),
+    (None, None, ''), ('', '', ''),
+])
+def test_statistics_partner_names_are_null_safe_without_changing_counts(request, fixture_name, first, last, expected):
+    client = request.getfixturevalue(fixture_name)
+    before = client.get('/api/stats').json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE PERSONEN SET VORNAME = ?, NAME = ? WHERE ID = 2', (first, last))
+    response = client.get('/api/stats')
+    assert response.status_code == 200
+    after = response.json()
+    assert expected in [p['NAME'] for p in after['top_partners']]
+    assert all(isinstance(p['NAME'], str) for p in after['top_partners'])
+    assert sorted(p['N'] for p in after['top_partners']) == sorted(p['N'] for p in before['top_partners'])
+    assert after['summary'] == before['summary']
+
+
+def test_statistics_accepts_partner_created_without_first_name(client):
+    partner = client.post('/api/personen', json={'NAME': 'Weber'})
+    assert partner.status_code == 201
+    ascent = client.post('/api/begehungen', json={
+        'WEG_ID': 1000, 'DATUM': '2025-01-01',
+        'seilschaft': [{'PERSON_ID': 1, 'ART': 1}, {'PERSON_ID': partner.json()['ID'], 'ART': 2}],
+    })
+    assert ascent.status_code == 201
+    response = client.get('/api/stats')
+    assert response.status_code == 200
+    assert {'NAME': 'Weber', 'N': 1} in response.json()['top_partners']
