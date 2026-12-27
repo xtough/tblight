@@ -4,6 +4,7 @@ import { dependencyWarning, mutationErrorDetail, type DependencyWarning } from '
 import { formatCount } from '../domain/format.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './EditControls.module.css'
+import { useEditGuard, useEditorGuard } from './EditorGuard.tsx'
 
 export function EditorError({ error }: { error: unknown }) {
   const { t } = useI18n()
@@ -23,9 +24,10 @@ export function EditorChoice({ label, value, options, onChange, required = false
 
 export function EditorActions({ isPending, onCancel }: { isPending: boolean; onCancel: () => void }) {
   const { t } = useI18n()
+  const guard = useEditGuard()
   return <div className={styles.actions}>
     <Button type="submit" className={`${styles.button} ${styles.primary}`} isDisabled={isPending}>{t(isPending ? 'edit.saving' : 'edit.save')}</Button>
-    <Button type="button" className={styles.button} isDisabled={isPending} onPress={onCancel}>{t('edit.cancel')}</Button>
+    <Button type="button" className={styles.button} isDisabled={isPending} onPress={() => guard.requestDiscard(onCancel)}>{t('edit.cancel')}</Button>
   </div>
 }
 
@@ -39,6 +41,7 @@ export function DeleteControl({ name, onDelete, onDeleted }: {
   const [warning, setWarning] = useState<DependencyWarning | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [pending, setPending] = useState(false)
+  const guard = useEditorGuard(false, pending)
   const close = () => {
     if (pending) return
     setStage('closed')
@@ -50,6 +53,7 @@ export function DeleteControl({ name, onDelete, onDeleted }: {
     setError(null)
     try {
       await onDelete(force)
+      guard.acceptChanges()
       setStage('closed')
       onDeleted()
     } catch (failure) {

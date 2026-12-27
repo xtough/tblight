@@ -4,6 +4,11 @@ import type { MessageKey } from './de.ts'
 export const en: Record<MessageKey, string> = {
   'edit.save': 'Save',
   'edit.name': 'Name',
+  'edit.discardTitle': 'Discard unsaved changes?',
+  'edit.discardWarning': 'Changes have not been saved. Continue without saving?',
+  'edit.discard': 'Discard changes',
+  'edit.keepEditing': 'Keep editing',
+  'edit.waitForSave': 'Please wait for the current write operation to finish.',
   'edit.baseGrade': 'Grade (a.f.)',
   'edit.guideWarning': 'Warning',
   'edit.guideRating': 'Guidebook rating',

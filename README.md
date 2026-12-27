@@ -130,7 +130,7 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic creation and metadata editing at all six geographic levels are available; ascent UI forms and deletion/navigation wiring remain pending.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic creation, editing, and safe deletion at all six levels are available; ascent UI forms and drag-and-drop wiring remain pending.
 
 In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in the selected parent's detail pane. An area can add a group or ungrouped summit; a group adds a summit with its area/group already selected; a summit adds a route. Creation asks for the name (and country code for countries), then selects the saved record without removing active filters. If filters exclude it, a status message explains why it is absent from the master view. Failed saves retain the draft; cancellation makes no write. A failed view refresh after a successful write never retries creation automatically.
 
@@ -144,7 +144,9 @@ Unfiltered geographic browsing includes empty countries, regions, areas, groups,
 
 **Deleting a summit group deletes its member summits and their routes/ascents—it does not merely detach them.** Cascades include participants, all route attributes, multi-pitch metadata, and target-linked tags/source keys. Surviving routes referring to deleted routes as variants have those links cleared, with counts reported. Other persons, day notes, hierarchy branches, and shared source/lookup tables remain intact. Unknown foreign-key dependents block deletion even with `force=true`; the warning includes `blocked: true`. Failures roll back the complete operation.
 
-Back up valuable logbook data through the existing Database tab or `backup_db.py` before destructive work. Deletion does not automatically create a backup. Typed API documentation is available under `/docs`; inline UI confirmations remain pending.
+Back up valuable logbook data through the existing Database tab or `backup_db.py` before destructive work. Deletion does not automatically create a backup. The geographic UI requires an initial confirmation and, when dependencies are reported, a separate cascade confirmation. Protected dependencies cannot be forced. Success selects a surviving parent; failure retains the current context. Typed API documentation is available under `/docs`.
+
+Unsaved geographic drafts require confirmation before closing, cancelling, replacing the editor, or navigating away (including browser Back/Forward). Pending writes cannot be discarded. Successful saves clear the guard before their own navigation; failed read-query refetches retain the editor snapshot instead of losing the draft. Browser unload protection uses the router's native blocker.
 
 ### Summit and Route Write APIs
 

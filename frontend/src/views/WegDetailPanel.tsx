@@ -14,6 +14,7 @@ import styles from './WegDetailPanel.module.css'
 import editStyles from '../components/EditControls.module.css'
 import { RouteEditor } from './RouteEditor.tsx'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
+import { HierarchyDeleteAction } from './HierarchyDeleteAction.tsx'
 
 function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [[t('col.grad'), <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
@@ -99,6 +100,7 @@ export function WegDetailPanel({
   mode = 'modal',
   actions,
   onMoved,
+  onDeleted,
 }: {
   id: number
   onClose: () => void
@@ -106,12 +108,13 @@ export function WegDetailPanel({
   mode?: DetailPanelMode
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
+  onDeleted?: () => void
 }) {
   const { t } = useI18n()
   const query = useWegDetail(id)
   const navigate = useNavigate()
   const w = query.data
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<WegDetail | null>(null)
   const subtitleParts = [w?.GIPFEL, w?.GRUPPE, w?.GEBIET, w?.REGION].filter((part): part is string => Boolean(part))
   const locationLine = w?.ID
     ? subtitleParts.length
@@ -131,7 +134,7 @@ export function WegDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => setEditing(true)}>{t('edit.edit')}</Button></div>}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => { if (w?.ID) setEditing(w) }}>{t('edit.edit')}</Button>{w?.ID ? <HierarchyDeleteAction entity="weg" id={w.ID} name={w.WEG ?? t('weg.title')} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
       subtitle={
@@ -143,10 +146,9 @@ export function WegDetailPanel({
         ) : undefined
       }
     >
-      <QueryView query={query}>
+      {editing ? <RouteEditor detail={editing} onCancel={() => setEditing(null)} onSaved={(path, moved) => { setEditing(null); if (moved) onMoved?.(path) }} /> : <QueryView query={query}>
         {(weg) => {
           if (!weg.ID) return <Empty>{t('weg.notFound')}</Empty>
-          if (editing) return <RouteEditor key={weg.ID} detail={weg} onCancel={() => setEditing(false)} onSaved={(path, moved) => { setEditing(false); if (moved) onMoved?.(path) }} />
 
           const hasBadges =
             Boolean(weg.STATUS_TEXT) || weg.B === 'T' || weg.X === 'T' || weg.PRIVAT === 'T'
@@ -300,7 +302,7 @@ export function WegDetailPanel({
             </>
           )
         }}
-      </QueryView>
+      </QueryView>}
     </DetailPanel>
   )
 }

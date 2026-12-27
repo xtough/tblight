@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GebietDetail, GruppeDetail, HierarchySaveRequest, LandDetail, RegionDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice as Choice, EditorError } from '../components/EditControls.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -53,6 +54,7 @@ export function UpperHierarchyEditor({ request, onCancel, onSaved }: { request: 
   const [baseline] = useState(() => initialValues(request))
   const [values, setValues] = useState(baseline)
   const [error, setError] = useState<unknown>(null)
+  const guard = useEditorGuard(JSON.stringify(values) !== JSON.stringify(baseline), save.isPending)
   const countries = useQuery({ ...queries.laender(), enabled: request.entity === 'region' })
   const regions = useQuery({ ...queries.regionen(), enabled: request.entity === 'gebiet' })
   const areas = useQuery({ ...queries.gebiete(), enabled: request.entity === 'gruppe' })
@@ -68,6 +70,7 @@ export function UpperHierarchyEditor({ request, onCancel, onSaved }: { request: 
       const result = await save.mutateAsync(payload(request, values, baseline))
       const key = { land: 'laender', region: 'regionen', gebiet: 'gebiete', gruppe: 'gipfelgruppen' }[request.entity]
       qc.setQueryData([key, 'detail', result.ID], result)
+      guard.acceptChanges()
       onSaved(detailPath(request.entity, result), request.entity !== 'land' && values.parent !== baseline.parent)
     } catch (failure) { setError(failure) }
   }

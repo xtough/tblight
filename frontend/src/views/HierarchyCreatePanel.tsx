@@ -4,6 +4,7 @@ import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { HierarchyEntity, HierarchySaveRequest, WegeFilterParams, WegeTreeParams } from '../api/types.ts'
 import { DetailPanel } from '../components/DetailPanel.tsx'
 import { EditorActions, EditorError } from '../components/EditControls.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 import styles from '../components/EditControls.module.css'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 
@@ -54,6 +55,7 @@ export function HierarchyCreatePanel({ context, filters, onCancel, onCreated }: 
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const guard = useEditorGuard(name !== '' || code !== '', pending)
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => { nameInput.current?.focus() }, [])
   const submit = async (event: FormEvent) => {
@@ -75,9 +77,10 @@ export function HierarchyCreatePanel({ context, filters, onCancel, onCreated }: 
       // The write succeeded. A failed view refresh must not invite a duplicate POST.
     }
     setPending(false)
+    guard.acceptChanges()
     onCreated(record.ID, excluded)
   }
-  return <DetailPanel isOpen mode="responsive" title={t('edit.createTitle', { entity: entityLabel(t, context.entity) })} onClose={() => { if (!pending) onCancel() }}>
+  return <DetailPanel isOpen mode="responsive" title={t('edit.createTitle', { entity: entityLabel(t, context.entity) })} onClose={onCancel}>
     <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
       <fieldset disabled={pending} className={styles.form}>
         <label className={styles.field}>{t('edit.name')}<input ref={nameInput} required value={name} onChange={(event) => setName(event.target.value)} /></label>

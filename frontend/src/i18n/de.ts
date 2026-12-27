@@ -2,6 +2,11 @@
 export const de = {
   'edit.save': 'Speichern',
   'edit.name': 'Name',
+  'edit.discardTitle': 'Ungespeicherte Änderungen verwerfen?',
+  'edit.discardWarning': 'Die Änderungen wurden nicht gespeichert. Ohne Speichern fortfahren?',
+  'edit.discard': 'Änderungen verwerfen',
+  'edit.keepEditing': 'Weiter bearbeiten',
+  'edit.waitForSave': 'Bitte warten, bis der laufende Schreibvorgang abgeschlossen ist.',
   'edit.baseGrade': 'Grad (a.f.)',
   'edit.guideWarning': 'Warnhinweis',
   'edit.guideRating': 'Führerbewertung',

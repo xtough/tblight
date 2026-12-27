@@ -4,6 +4,7 @@ import { Button } from 'react-aria-components'
 import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { WegDetail, WegInput } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -79,6 +80,7 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
   const [area, setArea] = useState(textInput(detail.GEBIET_ID))
   const [page, setPage] = useState(1)
   const [error, setError] = useState<unknown>(null)
+  const guard = useEditorGuard(JSON.stringify(values) !== JSON.stringify(baseline), save.isPending)
   const areas = useQuery(queries.gebiete())
   const summits = useQuery(queries.gipfel({ gebiet_id: area === '' ? undefined : Number(area), page, page_size: 50 }))
   const grades = useQuery(queries.grades())
@@ -100,6 +102,7 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
     try {
       const result = await save.mutateAsync({ entity: 'weg', id: detail.ID, payload: routePayload(values, baseline) })
       qc.setQueryData(['wege', 'detail', result.ID], result)
+      guard.acceptChanges()
       onSaved(detailPath('weg', result), values.parent !== baseline.parent)
     } catch (failure) { setError(failure) }
   }

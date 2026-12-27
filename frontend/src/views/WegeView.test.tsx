@@ -1,8 +1,10 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { createBrowserHistory } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as fx from '../test/fixtures.ts'
-import { currentUrl, mockApi, renderApp, requestUrl } from '../test/render.tsx'
+import { currentUrl, mockApi, renderApp, requestUrl, testQueryClient } from '../test/render.tsx'
+import { App } from '../App.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -53,6 +55,158 @@ async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTM
 }
 
 describe('Wege view', () => {
+  it('keeps unsaved edits on cancelled navigation and discards only after confirmation', async () => {
+    const spy = api({ '/begehungen/tree': { level: 'year', items: [] }, '/q': [], '/status': [], '/gipfeltypen': [], '/gipfelgruppen': [] })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?sel=gipfel%3A88')
+    const panel = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.clear(within(panel).getByRole('textbox', { name: 'Name' }))
+    await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Unsaved summit')
+    await user.click(screen.getByRole('link', { name: 'Begehungen' }))
+    const warning = await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen verwerfen?' })
+    await user.click(within(warning).getByRole('button', { name: 'Weiter bearbeiten' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(currentUrl(history)).toBe('/wege?sel=gipfel%3A88')
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Unsaved summit')
+    await user.click(screen.getByRole('link', { name: 'Begehungen' }))
+    await user.click(await screen.findByRole('button', { name: 'Änderungen verwerfen' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen'))
+    expect(spy.mock.calls.filter(([input]) => input instanceof Request && input.method === 'PUT')).toHaveLength(0)
+  })
+
+  it('protects dirty edits from pane closing and replacing them with root creation', async () => {
+    api()
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?sel=region%3A1&q=keep')
+    const panel = await screen.findByRole('complementary', { name: 'Sächsische Schweiz' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.clear(within(panel).getByRole('textbox', { name: 'Name' }))
+    await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Draft')
+    await user.click(within(panel).getByRole('button', { name: 'Schließen' }))
+    await user.click(await screen.findByRole('button', { name: 'Weiter bearbeiten' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft')
+    await user.click(screen.getByRole('button', { name: '+ Land' }))
+    await user.click(await screen.findByRole('button', { name: 'Änderungen verwerfen' }))
+    await screen.findByRole('complementary', { name: 'Land anlegen' })
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('')
+    expect(currentUrl(history)).toContain('sel=region%3A1')
+  })
+
+  it('blocks browser Back for unsaved route edits without changing history until confirmed', async () => {
+    api({ '/gipfel': fx.page(fx.gipfelList) })
+    const user = userEvent.setup()
+    const previous = { url: window.location.href, state: window.history.state as unknown }
+    window.history.replaceState(null, '', '/wege?sel=gipfel%3A88')
+    const history = createBrowserHistory()
+    const mounted = render(<App queryClient={testQueryClient()} history={history} lang="de" />)
+    try {
+      const summit = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+      await user.click(within(summit).getByText('Alter Weg'))
+      const route = await screen.findByRole('complementary', { name: 'Alter Weg' })
+      history.flush()
+      await user.click(within(route).getByRole('button', { name: 'Bearbeiten' }))
+      await user.clear(within(route).getByRole('textbox', { name: 'Name' }))
+      await user.type(within(route).getByRole('textbox', { name: 'Name' }), 'Draft route')
+      act(() => history.back())
+      await user.click(await screen.findByRole('button', { name: 'Weiter bearbeiten' }))
+      await waitFor(() => expect(window.location.search).toBe('?sel=weg%3A7'))
+      expect(currentUrl(history)).toBe('/wege?sel=weg%3A7')
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft route')
+      const unload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+      act(() => history.back())
+      await user.click(await screen.findByRole('button', { name: 'Änderungen verwerfen' }))
+      await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+      expect(currentUrl(history)).toBe('/wege?sel=gipfel%3A88')
+      act(() => history.forward())
+      await screen.findByRole('complementary', { name: 'Alter Weg' })
+      expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
+      const cleanUnload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(cleanUnload)
+      expect(cleanUnload.defaultPrevented).toBe(false)
+    } finally {
+      mounted.unmount()
+      history.destroy()
+      window.history.replaceState(previous.state, '', previous.url)
+    }
+  })
+
+  it('does not lose a summit draft when its read query fails during refetch', async () => {
+    let fail = false
+    const spy = api({ '/q': [], '/status': [], '/gipfeltypen': [], '/gipfelgruppen': [] })
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => fail && requestUrl(input).pathname === '/api/gipfel/88'
+      ? new Response(JSON.stringify({ detail: 'Refetch failed' }), { status: 503 }) : original(input, init))
+    const user = userEvent.setup()
+    const { queryClient } = renderApp('/wege?sel=gipfel%3A88')
+    const panel = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.clear(within(panel).getByRole('textbox', { name: 'Name' }))
+    await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Draft')
+    fail = true
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ['gipfel', 'detail', 88] }) })
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft')
+    await user.click(within(panel).getByRole('button', { name: 'Schließen' }))
+    expect(await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen verwerfen?' })).toBeInTheDocument()
+  })
+
+  it('prevents discarding during save and cancels stale navigation after a successful write', async () => {
+    let finish: ((response: Response) => void) | undefined
+    const spy = api()
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => input instanceof Request && input.method === 'PUT'
+      ? new Promise<Response>((resolve) => { finish = resolve }) : original(input, init))
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?sel=region%3A1')
+    const panel = await screen.findByRole('complementary', { name: 'Sächsische Schweiz' })
+    await user.click(within(panel).getByRole('button', { name: 'Bearbeiten' }))
+    await user.clear(within(panel).getByRole('textbox', { name: 'Name' }))
+    await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Saved region')
+    await user.click(within(panel).getByRole('button', { name: 'Speichern' }))
+    await user.click(screen.getByRole('link', { name: 'Begehungen' }))
+    const warning = await screen.findByRole('dialog', { name: 'Ungespeicherte Änderungen verwerfen?' })
+    expect(within(warning).getByRole('button', { name: 'Änderungen verwerfen' })).toBeDisabled()
+    await act(async () => { finish?.(new Response(JSON.stringify({ ...fx.regionDetail, REGION: 'Saved region' }), { status: 200 })) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(currentUrl(history)).toBe('/wege?sel=region%3A1')
+  })
+
+  it.each([
+    { selection: 'land:34', name: 'Deutschland', parent: undefined },
+    { selection: 'region:1', name: 'Sächsische Schweiz', parent: 'land:34' },
+    { selection: 'gebiet:12', name: 'Schrammsteine', parent: 'region:1' },
+    { selection: 'gruppe:40', name: 'Gruppe am Falkenstein', parent: 'gebiet:12' },
+    { selection: 'gipfel:88', name: 'Schrammtorwächter', parent: 'gebiet:12' },
+    { selection: 'weg:7', name: 'Alter Weg', parent: 'gipfel:88' },
+  ])('confirms deletion of $selection twice and selects its surviving context', async ({ selection, name, parent }) => {
+    const spy = api()
+    const original = spy.getMockImplementation()!
+    const calls: boolean[] = []
+    spy.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.method === 'DELETE') {
+        const forced = requestUrl(input).searchParams.get('force') === 'true'
+        calls.push(forced)
+        return new Response(JSON.stringify(forced ? { deleted: { WEGE: 2 } } : { detail: { dependents: { WEGE: 2 } } }), { status: forced ? 200 : 409 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp(`/wege?q=keep&mine=1&sel=${encodeURIComponent(selection)}`)
+    const panel = await screen.findByRole('complementary', { name })
+    await user.click(within(panel).getByRole('button', { name: 'Löschen' }))
+    expect(calls).toEqual([])
+    await user.click(await screen.findByRole('button', { name: 'Löschen bestätigen' }))
+    await screen.findByRole('button', { name: 'Abhängige Daten mitlöschen' })
+    expect(calls).toEqual([false])
+    await user.click(screen.getByRole('button', { name: 'Abhängige Daten mitlöschen' }))
+    await waitFor(() => expect(new URL(currentUrl(history), 'http://localhost').searchParams.get('sel')).toBe(parent ?? null))
+    expect(calls).toEqual([false, true])
+    expect(new URL(currentUrl(history), 'http://localhost').searchParams.get('q')).toBe('keep')
+    expect(new URL(currentUrl(history), 'http://localhost').searchParams.get('mine')).toBe('1')
+  })
+
   it('edits a route inline without resubmitting read-only or unresolved attributes', async () => {
     let data = fx.wegDetail
     const spy = api({ '/wege/7': () => data, '/gipfel': fx.page(fx.gipfelList), '/wegetypen': [],

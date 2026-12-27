@@ -4,6 +4,7 @@ import { Button } from 'react-aria-components'
 import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GipfelDetail, GipfelInput, GruppeLookup } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, recurringDateInput, recurringDayNumber, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -66,6 +67,7 @@ export function SummitEditor({ detail, onCancel, onSaved }: { detail: GipfelDeta
   const quality = useQuery(queries.editLookup('q'))
   const status = useQuery(queries.editLookup('status'))
   const pending = save.isPending || groupSave.isPending
+  const guard = useEditorGuard(JSON.stringify(values) !== JSON.stringify(baseline) || Boolean(newGroup?.trim()), pending)
   const change = <K extends keyof Values>(key: K, value: Values[K]) => setValues((previous) => ({ ...previous, [key]: value }))
   const mismatched = values.area !== baseline.area && values.group !== '' && !(groups.data ?? []).some((group) => String(group.ID) === values.group && group.GEBIET_ID === areaId)
   const submit = async (event: FormEvent) => {
@@ -76,6 +78,7 @@ export function SummitEditor({ detail, onCancel, onSaved }: { detail: GipfelDeta
     try {
       const result = await save.mutateAsync({ entity: 'gipfel', id: detail.ID, payload: summitPayload(values, baseline) })
       qc.setQueryData(['gipfel', 'detail', result.ID], result)
+      guard.acceptChanges()
       onSaved(detailPath('gipfel', result), values.area !== baseline.area || values.group !== baseline.group)
     } catch (failure) { setError(failure) }
   }

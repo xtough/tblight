@@ -54,7 +54,7 @@
 - [x] 7.4 Add explicit country/region/area/group inline edit forms and parent selectors; verify full prefill, save/cancel, occupied-group move explanation, returned ancestors, and preserved unrelated filters in panel/view tests.
 - [x] 7.5 Add summit form with all editable metadata, recurring day/month closure controls, scoped select/clear group, and inline group creation; verify mismatch prevention, partial/wrap-around intervals, valid zero values, and summit cancellation preserving independently created groups.
 - [x] 7.6 Add route form with basic/advanced scalar sections and seven lookup-ID attribute selectors; verify guidebook/flag/zero-protection prefill, unresolved selected values, complete scalar/collection round-trip, and explicit empty collections in panel tests.
-- [ ] 7.7 Wire hierarchy deletion confirmations and post-move/delete selection recovery plus dirty-draft navigation blocking; verify no force without a second confirmation, failed deletes retain context, compatible Back/Forward behavior, and navigation cancellation preserves drafts.
+- [x] 7.7 Wire hierarchy deletion confirmations and post-move/delete selection recovery plus dirty-draft navigation blocking; verify no force without a second confirmation, failed deletes retain context, compatible Back/Forward behavior, and navigation cancellation preserves drafts.
 - [ ] 7.8 Document delivered inline CRUD and filtered selection behavior in runtime usage docs, changelog, and journal; verify DE/EN terminology and examples against observable panel behavior.
 
 ## 8. Shared ascent editor and quick logging
