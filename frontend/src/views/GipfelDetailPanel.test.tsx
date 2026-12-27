@@ -56,8 +56,8 @@ describe('summit metadata', () => {
     renderSummit({ ...fx.gipfelDetail, STATUS: 99, STATUS_TEXT: null, SPERRDATAB: start, SPERRDATBIS: end })
     const aside = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
     expect(aside).toHaveTextContent('Sperrhinweis')
-    if (expected) expect(aside).toHaveTextContent(expected)
-    else expect(aside).not.toHaveTextContent('Wiederkehrender Sperrzeitraum')
+    expect(aside).toHaveTextContent(expected ?? 'Sperrhinweis')
+    expect(within(aside).queryByText('Wiederkehrender Sperrzeitraum') === null).toBe(expected === null)
   })
 
   it('hides empty fields, zero status and absent owner progress while preserving zero quality', async () => {
