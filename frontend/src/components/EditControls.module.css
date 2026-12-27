@@ -1,0 +1,21 @@
+.form { display: flex; flex-direction: column; gap: 0.7rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.7rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; }
+.field input, .field select, .field textarea {
+  color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 0.4rem; font: inherit; min-width: 0;
+}
+.field textarea { min-height: 4.5rem; resize: vertical; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.button { color: var(--text); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.35rem 0.7rem; font: inherit; cursor: pointer; }
+.button:hover:not(:disabled) { border-color: var(--accent); }
+.button:disabled { opacity: 0.55; cursor: not-allowed; }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { color: white; background: var(--accent); border-color: var(--accent); }
+.danger { color: var(--accent); border-color: var(--accent); }
+.error { color: var(--accent); white-space: pre-wrap; margin: 0; }
+.overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / 55%); }
+.dialog { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.2rem; width: min(28rem, 90vw); max-height: 85vh; overflow: auto; }
+.dependencies { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; }
+.dependencies dt, .dependencies dd { margin: 0; }
+.dependencies > div { display: contents; }

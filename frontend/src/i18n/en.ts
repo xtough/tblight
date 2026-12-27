@@ -2,6 +2,18 @@ import type { MessageKey } from './de.ts'
 
 /** English UI messages. Typed against the German catalog, so missing or extra keys fail the typecheck. */
 export const en: Record<MessageKey, string> = {
+  'edit.save': 'Save',
+  'edit.saving': 'Saving…',
+  'edit.cancel': 'Cancel',
+  'edit.delete': 'Delete',
+  'edit.deleting': 'Deleting…',
+  'edit.deleteTitle': 'Delete record?',
+  'edit.confirmDelete': 'Really delete “{name}”?',
+  'edit.confirmDeleteAction': 'Confirm deletion',
+  'edit.confirmCascade': 'Delete dependent records too',
+  'edit.dependencyWarning': 'These dependent records will also be deleted. Please confirm separately.',
+  'edit.deleteBlocked': 'Unsupported dependencies prevent safe deletion. It cannot be forced.',
+  'edit.invalidNumber': 'Please enter a valid number.',
   'app.subtitle': 'Climbing logbook',
   'lang.label': 'Language',
   'nav.label': 'Main navigation',

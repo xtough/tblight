@@ -1,5 +1,17 @@
 /** German UI messages: the source catalog. Every other language must provide the same keys. */
 export const de = {
+  'edit.save': 'Speichern',
+  'edit.saving': 'Speichere…',
+  'edit.cancel': 'Abbrechen',
+  'edit.delete': 'Löschen',
+  'edit.deleting': 'Lösche…',
+  'edit.deleteTitle': 'Datensatz löschen?',
+  'edit.confirmDelete': '„{name}“ wirklich löschen?',
+  'edit.confirmDeleteAction': 'Löschen bestätigen',
+  'edit.confirmCascade': 'Abhängige Daten mitlöschen',
+  'edit.dependencyWarning': 'Diese abhängigen Datensätze werden ebenfalls gelöscht. Bitte separat bestätigen.',
+  'edit.deleteBlocked': 'Nicht unterstützte Abhängigkeiten verhindern das sichere Löschen. Erzwingen ist nicht möglich.',
+  'edit.invalidNumber': 'Bitte eine gültige Zahl eingeben.',
   'app.subtitle': 'Klettertagebuch',
   'lang.label': 'Sprache',
   'nav.label': 'Hauptnavigation',
