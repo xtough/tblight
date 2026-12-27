@@ -41,7 +41,9 @@ const treeRequests = (spy: ReturnType<typeof api>) =>
     .filter((u) => u.pathname === '/api/wege/tree')
 
 async function choose(user: ReturnType<typeof userEvent.setup>, field: RegExp, option: string) {
-  await user.click(screen.getByRole('button', { name: field }))
+  const control = screen.getAllByRole('button', { name: field }).find((button) => button.getAttribute('aria-haspopup') === 'listbox')
+  expect(control).toBeDefined()
+  await user.click(control!)
   await user.click(await screen.findByRole('option', { name: option }))
 }
 
@@ -51,6 +53,71 @@ async function expandTreeRow(user: ReturnType<typeof userEvent.setup>, tree: HTM
 }
 
 describe('Wege view', () => {
+  it.each([
+    { selection: 'land:34', action: '+ Region', parent: 34 },
+    { selection: 'region:1', action: '+ Gebiet', parent: 1 },
+    { selection: 'gebiet:12', action: '+ Gipfelgruppe', parent: 12 },
+    { selection: 'gebiet:12', action: '+ Gipfel', parent: 12 },
+    { selection: 'gruppe:40', action: '+ Gipfel', parent: 12 },
+    { selection: 'gipfel:88', action: '+ Weg', parent: 88 },
+  ])('prefills parent context for $action from $selection', async ({ selection, action, parent }) => {
+    const spy = api()
+    const user = userEvent.setup()
+    renderApp(`/wege?sel=${encodeURIComponent(selection)}`)
+    await user.click(await screen.findByRole('button', { name: action }))
+    expect(screen.getByRole('textbox', { name: /^Übergeordnet/ })).toHaveValue(String(parent))
+    expect(screen.queryByRole('textbox', { name: 'Gipfelgruppe' })?.getAttribute('value')).toBe(selection === 'gruppe:40' ? '40' : undefined)
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(spy.mock.calls.filter(([input]) => input instanceof Request && input.method === 'POST')).toHaveLength(0)
+  })
+
+  it('creates a country from root and selects its empty detail and tree node', async () => {
+    let created = false
+    const country = { ...fx.landDetail, ID: 501, LAND: 'New country', NKZ: 'NL', N_REGIONEN: 0, N_WEGE: 0, regionen: [] }
+    const spy = api({
+      '/laender/501': country,
+      '/wege/tree': (url: URL) => {
+        const branch = fx.wegTree(url)
+        return created && branch.level === 'land' ? { ...branch, items: [...branch.items, { ID: 501, LAND: 'New country', N_WEGE: 0 }] } : branch
+      },
+    })
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.method === 'POST' && requestUrl(input).pathname === '/api/laender') {
+        created = true
+        return new Response(JSON.stringify(country), { status: 201 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege')
+    await user.click(await screen.findByRole('button', { name: '+ Land' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'New country')
+    await user.type(screen.getByRole('textbox', { name: 'Länderkennzeichen' }), 'NL')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('complementary', { name: 'New country' })
+    expect(currentUrl(history)).toBe('/wege?sel=land%3A501')
+    const tree = screen.getByRole('treegrid', { name: 'Wege nach Hierarchie' })
+    expect(await within(tree).findByText('New country')).toBeInTheDocument()
+  })
+
+  it('selects a created route excluded by owner filtering without changing filters', async () => {
+    const route = { ...fx.wegDetail, ID: 501, WEG: 'New route', GRDX: null, GRAD_TEXT: null, begehungen: [] }
+    const spy = api({ '/wege/501': route })
+    const original = spy.getMockImplementation()!
+    spy.mockImplementation(async (input, init) => input instanceof Request && input.method === 'POST' && requestUrl(input).pathname === '/api/wege'
+      ? new Response(JSON.stringify(route), { status: 201 }) : original(input, init))
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege?mine=1&sel=gipfel%3A88')
+    await user.click(await screen.findByRole('button', { name: '+ Weg' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'New route')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByRole('complementary', { name: 'New route' })
+    expect(currentUrl(history)).toBe('/wege?mine=1&sel=weg%3A501')
+    expect(await screen.findByText(/durch die aktiven Filter ausgeblendet/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Nur meine Begehungen' })).toBeChecked()
+  })
+
   it('lazily expands via chevrons and selects any level into the inline master-detail pane', async () => {
     const spy = api()
     const user = userEvent.setup()
@@ -408,7 +475,7 @@ describe('Wege view', () => {
     for (const tag of ['Kamin', 'Riss', 'Ring']) expect(within(row).getByText(tag)).toHaveClass('tag')
     expect(screen.getByText('160 entries')).toBeInTheDocument()
     for (const label of [/Country$/, /Region$/, /Area$/, /Grade from$/, /Grade to$/]) {
-      expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: label }).some((button) => button.getAttribute('aria-haspopup') === 'listbox')).toBe(true)
     }
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Route or summit name…')
     expect(screen.getByRole('checkbox', { name: 'Only my ascents' })).toBeInTheDocument()

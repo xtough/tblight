@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { Button } from 'react-aria-components'
 import {
   queries,
   useGebietDetail,
@@ -12,6 +13,7 @@ import type {
   LandRegionItem,
   RegionGebietItem,
   WegeTreeGruppeItem,
+  HierarchyEntity,
 } from '../api/types.ts'
 import { Rating, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
@@ -23,6 +25,8 @@ import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { GipfelDetailPanel } from './GipfelDetailPanel.tsx'
 import { WegDetailPanel } from './WegDetailPanel.tsx'
+import { entityLabel } from './HierarchyCreatePanel.tsx'
+import editStyles from '../components/EditControls.module.css'
 
 type SelectNode = (level: HierarchyLevel, id: number) => void
 
@@ -31,11 +35,13 @@ function LandDetailPane({
   mode,
   onClose,
   onSelect,
+  actions,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
+  actions?: ReactNode
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -46,6 +52,7 @@ function LandDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={d?.LAND ?? (query.isPending ? t('state.loading') : t('land.title'))}
       subtitle={d?.ID && d.NKZ ? d.NKZ : undefined}
@@ -97,11 +104,13 @@ function RegionDetailPane({
   mode,
   onClose,
   onSelect,
+  actions,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
+  actions?: ReactNode
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -112,6 +121,7 @@ function RegionDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={d?.REGION ?? (query.isPending ? t('state.loading') : t('region.title'))}
       subtitle={d?.ID && d.LAND ? d.LAND : undefined}
@@ -207,11 +217,13 @@ function GebietDetailPane({
   mode,
   onClose,
   onSelect,
+  actions,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
+  actions?: ReactNode
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -223,6 +235,7 @@ function GebietDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={d?.GEBIET ?? (query.isPending ? t('state.loading') : t('gebiet.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -296,11 +309,13 @@ function GruppeDetailPane({
   mode,
   onClose,
   onSelect,
+  actions,
 }: {
   id: number
   mode: DetailPanelMode
   onClose: () => void
   onSelect: SelectNode
+  actions?: ReactNode
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -312,6 +327,7 @@ function GruppeDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={d?.GRUPPE ?? (query.isPending ? t('state.loading') : t('gruppe.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -359,24 +375,32 @@ export function HierarchyDetailPane({
   onClose,
   onSelect,
   mode = 'responsive',
+  onCreateChild,
 }: {
   selected: ParsedNodeKey
   onClose: () => void
   onSelect: SelectNode
   mode?: DetailPanelMode
+  onCreateChild?: (entity: HierarchyEntity) => void
 }) {
+  const { t } = useI18n()
+  const children: Record<HierarchyLevel, HierarchyEntity[]> = { land: ['region'], region: ['gebiet'], gebiet: ['gruppe', 'gipfel'], gruppe: ['gipfel'], gipfel: ['weg'], weg: [] }
+  const actions = onCreateChild ? <fieldset className={editStyles.actions} aria-label={t('edit.childActions')}>
+    {children[selected.level].map((entity) => <Button key={entity} type="button" className={editStyles.button} onPress={() => onCreateChild(entity)}>{t('edit.addEntity', { entity: entityLabel(t, entity) })}</Button>)}
+  </fieldset> : undefined
   switch (selected.level) {
     case 'land':
-      return <LandDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+      return <LandDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
     case 'region':
-      return <RegionDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+      return <RegionDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
     case 'gebiet':
-      return <GebietDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+      return <GebietDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
     case 'gruppe':
-      return <GruppeDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} />
+      return <GruppeDetailPane id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} />
     case 'gipfel':
       return (
         <GipfelDetailPanel
+          actions={actions}
           id={selected.id}
           mode={mode}
           onClose={onClose}
@@ -386,6 +410,7 @@ export function HierarchyDetailPane({
     case 'weg':
       return (
         <WegDetailPanel
+          actions={actions}
           id={selected.id}
           mode={mode}
           onClose={onClose}

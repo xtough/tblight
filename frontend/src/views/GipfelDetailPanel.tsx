@@ -14,6 +14,7 @@ interface Props {
   onClose: () => void
   onOpenWeg: (wegId: number) => void
   mode?: DetailPanelMode
+  actions?: ReactNode
 }
 
 function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, ReactNode][] {
@@ -32,7 +33,7 @@ function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, 
   return items
 }
 
-export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Props) {
+export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', actions }: Props) {
   const { t, tn, locale } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
@@ -43,6 +44,7 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal' }: Pr
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={g?.GIPFEL ?? (query.isPending ? t('state.loading') : t('gipfel.title'))}
       subtitle={

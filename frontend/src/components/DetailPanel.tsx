@@ -70,10 +70,11 @@ interface DetailPanelProps {
   title: ReactNode
   subtitle?: ReactNode
   mode?: DetailPanelMode
+  actions?: ReactNode
   children: ReactNode
 }
 
-export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', children }: DetailPanelProps) {
+export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', actions, children }: DetailPanelProps) {
   const { t } = useI18n()
   const isWide = useIsWideViewport()
   const renderInline = mode === 'inline' || (mode === 'responsive' && isWide)
@@ -89,6 +90,7 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
           </Button>
           <h2 className={styles.title}>{title}</h2>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
+          {actions}
           {children}
         </div>
       </aside>
@@ -113,6 +115,7 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
             {title}
           </Heading>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
+          {actions}
           {children}
         </Dialog>
       </Modal>

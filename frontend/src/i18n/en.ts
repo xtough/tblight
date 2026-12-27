@@ -3,6 +3,13 @@ import type { MessageKey } from './de.ts'
 /** English UI messages. Typed against the German catalog, so missing or extra keys fail the typecheck. */
 export const en: Record<MessageKey, string> = {
   'edit.save': 'Save',
+  'edit.name': 'Name',
+  'edit.requiredName': 'Please enter a name.',
+  'edit.createTitle': 'Create {entity}',
+  'edit.addEntity': '+ {entity}',
+  'edit.parent': 'Parent: {name}',
+  'edit.childActions': 'Create child records',
+  'edit.savedExcluded': 'Saved. Active filters hide the new record; its details remain open.',
   'edit.saving': 'Saving…',
   'edit.cancel': 'Cancel',
   'edit.delete': 'Delete',

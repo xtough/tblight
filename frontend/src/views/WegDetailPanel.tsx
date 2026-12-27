@@ -93,11 +93,13 @@ export function WegDetailPanel({
   onClose,
   onSelectWeg,
   mode = 'modal',
+  actions,
 }: {
   id: number
   onClose: () => void
   onSelectWeg?: (wegId: number) => void
   mode?: DetailPanelMode
+  actions?: ReactNode
 }) {
   const { t } = useI18n()
   const query = useWegDetail(id)
@@ -122,6 +124,7 @@ export function WegDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
+      actions={actions}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
       subtitle={

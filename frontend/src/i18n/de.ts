@@ -1,6 +1,13 @@
 /** German UI messages: the source catalog. Every other language must provide the same keys. */
 export const de = {
   'edit.save': 'Speichern',
+  'edit.name': 'Name',
+  'edit.requiredName': 'Bitte einen Namen eingeben.',
+  'edit.createTitle': '{entity} anlegen',
+  'edit.addEntity': '+ {entity}',
+  'edit.parent': 'Übergeordnet: {name}',
+  'edit.childActions': 'Untergeordnete Datensätze anlegen',
+  'edit.savedExcluded': 'Gespeichert. Der neue Datensatz ist durch die aktiven Filter ausgeblendet; seine Details bleiben geöffnet.',
   'edit.saving': 'Speichere…',
   'edit.cancel': 'Abbrechen',
   'edit.delete': 'Löschen',
