@@ -130,7 +130,7 @@ The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<
 
 Names and country codes cannot be blank. Flags use `T`/`F`; optional ratings and parent/lookup choices use their stored IDs, including valid zero ratings. Omitted optional fields on update retain their current values; explicit `null` clears nullable fields. Region country is nullable. Unknown update targets return 404, invalid values/references return 422, and databases missing required write columns or PK/FK constraints return 503 without modifying data.
 
-Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic and ascent CRUD are available; drag-and-drop wiring remains pending.
+Changing a region's country or an area's region preserves its descendants. Moving a summit group to a different area atomically moves its member summits to that area, preserving membership, route/ascent IDs, and other metadata. Inline geographic/ascent CRUD and drag-and-drop reordering are available.
 
 In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in the selected parent's detail pane. An area can add a group or ungrouped summit; a group adds a summit with its area/group already selected; a summit adds a route. Creation asks for the name (and country code for countries), then selects the saved record without removing active filters. If filters exclude it, a status message explains why it is absent from the master view. Failed saves retain the draft; cancellation makes no write. A failed view refresh after a successful write never retries creation automatically.
 
@@ -144,7 +144,7 @@ Use **Bearbeiten** / **Edit** in country, region, area, and group detail to upda
 | Cancel or navigate away | **Abbrechen / Cancel**, close, replacement, or browser navigation | Dirty drafts require discard confirmation; pending writes cannot be discarded; failures retain drafts |
 | Delete | **Löschen / Delete** in any geographic detail pane | Initial confirmation, separate dependency confirmation, protected-dependency refusal, surviving-parent selection |
 
-Countries, regions, areas, summit groups, summits, and routes all use this workflow. Database names, notes, and lookup labels remain as stored in both UI languages. Reordering is currently available through the API; drag-and-drop UI remains pending.
+Countries, regions, areas, summit groups, summits, and routes all use this workflow. Database names, notes, and lookup labels remain as stored in both UI languages. Positioned siblings can also be reordered using drag handles.
 
 Unfiltered geographic browsing includes empty countries, regions, areas, groups, and summits, with zero route counts. Geographic scope alone retains an empty branch, allowing a fresh database to be populated. Route search, grade filters, and owner-only filtering (when an owner exists) still hide branches without matching routes. `GET /api/laender` includes empty countries for parent selection.
 
@@ -223,7 +223,9 @@ New positioned records and parent/group/date moves append last among **all** des
 
 For example, move route 12 before route 10 in summit 3: `POST /api/wege/reorder` with `{"id":12,"anchor_id":10,"placement":"before","parent_id":3}`. Both records must belong to that scope. The response contains `entity`, committed `ordered_ids`, and scope fields. The server updates the complete scope atomically, preserving hidden siblings, metadata, and IDs. Missing targets return 404, self/cross-scope/invalid-date requests 422, and unavailable write schema 503. Reordering is not re-parenting. Failed updates roll back; refreshed live ascent/lead counters and summit discovery ordinals follow the new day order without changing totals or historical numbering.
 
-Drag-and-drop UI wiring remains pending; the APIs and default stored read ordering are implemented.
+Use the **⠿** handle in the geographic tree, parent-child or route tables, climbing-day ascents, and rope-team collections. Drag by mouse or touch to a before/after drop indicator. For keyboard use, focus the handle, press Enter, use arrow keys to choose a valid position (Tab switches drop targets), and press Enter to drop; Escape cancels. React Aria supplies screen-reader instructions and localized drop feedback in the selected UI language. Handles do not open rows; row actions, expansion, filters, and selection remain separate.
+
+Drops never re-parent or cross a summit group, route parent, climbing day, or ascent team. Countries and summit groups have no handles. Self and unsupported targets are rejected without writing. The server uses complete scopes, even when siblings are hidden on another page or by filters. Persisted moves wait for successful storage and refresh; failures keep the committed order with a retryable error. Participant **draft** moves only change form order until Save; persisted team moves preserve existing participant IDs and metadata. All interactions use the already installed React Aria library, without an additional drag-and-drop dependency or internet service.
 
 ### Migration Promotion
 
