@@ -206,7 +206,11 @@ When a route unexpectedly has multiple `MSL` rows (`msl.status = "conflict"`), n
 - Selected-row deletion is irreversible and has no `force` flag; back up valuable logbook data via the Database tab or `backup_db.py` first.
 - Route and hierarchy subtree deletion counts and cascades all supported `MSL` rows (including duplicates) regardless of `WEGE.TYP`, while refusing or rolling back with **409** (even with `force=true`) when nonempty unsupported legacy `SL` / `SLBEGEHUNGEN` dependents exist.
 
-Inline summaries and UI controls are pending implementation.
+Inline route and ascent responses (`GET /api/wege`, `/api/wege/tree?level=wege`, `/api/gipfel/<id>` routes, `/api/begehungen`, `/api/begehungen/zeit/<y>/<m>/<d>` items, and `/api/begehungen/<id>`) include `TYP`, `TYP_TEXT`, `MSL_COUNT`, `MSL_NSL`, and `MSL_L` from a grouped 1:1 `MSL` summary:
+
+- `MSL_COUNT` is `null` when `MSL` schema is unavailable, `0` when absent, `1` for a single row (exposing `MSL_NSL`/`MSL_L` when populated), or `> 1` on duplicate conflicts (leaving `MSL_NSL`/`MSL_L` as `null` rather than picking a row, and never duplicating displayed routes, ascents, counts, or page boundaries).
+
+UI controls for viewing, editing, and resolving `MSL` metadata are pending implementation.
 
 ### Ascent Write API
 
