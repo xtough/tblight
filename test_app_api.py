@@ -3921,3 +3921,124 @@ def test_gradeuiaa_lookup_ordering_mappings_and_missing_table(canonical_client):
         con.execute('DROP TABLE GRADEUIAA')
     missing = canonical_client.get('/api/gradeuiaa')
     assert missing.status_code == 200 and missing.json() == []
+
+
+def test_weg_atomic_msl_create_update_clear_remove_and_rollback(canonical_client, monkeypatch):
+    seed = _seed_canonical_route(canonical_client, typ=0, name='Seed')
+    summit_id = seed['GIPFEL_ID']
+
+    # Create route + MSL atomically with TYP=0 preserved independently
+    created = canonical_client.post('/api/wege', json={
+        'WEG': 'Sport Multipitch',
+        'GIPFEL_ID': summit_id,
+        'TYP': 0,
+        'charakter': [1],
+        'msl': {
+            'NSL': 11,
+            'L': 400,
+            'TZ': '0,5',
+            'TK': '9',
+            'TA': '2,5',
+            'EINSTUFUNG': '6, 6+, 7-',
+            'GRDXUIAA': 15,
+            'GRDXAUIAA': 13,
+            'GRDAUIAA': 0,
+            'ZUSTIEG': 'Trail up',
+            'EINSTIEG': 'Left corner',
+            'ABSTIEG': 'Walk off\nwest ridge',
+            'SICHERUNG': 'Bolted',
+        },
+    })
+    assert created.status_code == 201
+    body = created.json()
+    assert body['TYP'] == 0 and body['TYP_TEXT'] == 'Kletterweg'
+    assert body['msl']['status'] == 'single'
+    rec = body['msl']['records'][0]
+    msl_id = rec['ID']
+    assert msl_id is not None
+    assert rec['NSL'] == 11 and rec['L'] == 400
+    assert rec['TZ'] == '0.5' and rec['TK'] == '9' and rec['TA'] == '2.5'
+    assert rec['GRDAUIAA'] == 0
+    assert rec['GRAD_UIAA_TEXT'] == 'VII-' and rec['GRAD_OBL_UIAA_TEXT'] == 'VI'
+    assert rec['ABSTIEG'] == 'Walk off\nwest ridge'
+
+    # Set APUNKT in DB directly and verify partial MSL update preserves ID, APUNKT, and omitted subfields
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('UPDATE MSL SET APUNKT = 7 WHERE ID = ?', (msl_id,))
+    partial = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Sport Multipitch',
+        'GIPFEL_ID': summit_id,
+        'msl': {'NSL': 12, 'EINSTUFUNG': None, 'SICHERUNG': '   '},
+    })
+    assert partial.status_code == 200
+    rec2 = partial.json()['msl']['records'][0]
+    assert rec2['ID'] == msl_id and rec2['APUNKT'] == 7
+    assert rec2['NSL'] == 12 and rec2['L'] == 400 and rec2['TZ'] == '0.5'
+    assert rec2['EINSTUFUNG'] is None and rec2['SICHERUNG'] is None
+    assert rec2['GRDAUIAA'] == 0 and rec2['ABSTIEG'] == 'Walk off\nwest ridge'
+
+    # Explicit removal (msl: null) deletes sole row without changing route type (set TYP=10 first)
+    canonical_client.put(f"/api/wege/{body['ID']}", json={'WEG': 'Sport Multipitch', 'GIPFEL_ID': summit_id, 'TYP': 10})
+    removed = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Sport Multipitch', 'GIPFEL_ID': summit_id, 'msl': None,
+    })
+    assert removed.status_code == 200
+    assert removed.json()['TYP'] == 10 and removed.json()['msl'] == {'status': 'absent', 'records': []}
+
+    # Explicit removal when absent is a safe no-op
+    noop = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Sport Multipitch', 'GIPFEL_ID': summit_id, 'msl': None,
+    })
+    assert noop.status_code == 200 and noop.json()['msl'] == {'status': 'absent', 'records': []}
+
+    # Empty object {} creates a sparse MSL row without changing TYP
+    empty_obj = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Sport Multipitch', 'GIPFEL_ID': summit_id, 'msl': {},
+    })
+    assert empty_obj.status_code == 200
+    assert empty_obj.json()['TYP'] == 10
+    assert empty_obj.json()['msl']['status'] == 'single'
+    assert empty_obj.json()['msl']['records'][0]['NSL'] is None
+
+    # Injected MSL persistence failure rolls back route scalar AND attribute changes atomically
+    orig_persist = backend._persist_record
+    def failing_msl_persist(con, table, data, record_id=None):
+        if table == 'MSL':
+            raise sqlite3.IntegrityError('injected msl failure')
+        return orig_persist(con, table, data, record_id)
+    monkeypatch.setattr(backend, '_persist_record', failing_msl_persist)
+    failed = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Should Rollback',
+        'GIPFEL_ID': summit_id,
+        'charakter': [2],
+        'msl': {'NSL': 9},
+    })
+    monkeypatch.setattr(backend, '_persist_record', orig_persist)
+    assert failed.status_code == 422
+    after_fail = canonical_client.get(f"/api/wege/{body['ID']}").json()
+    assert after_fail['WEG'] == 'Sport Multipitch'
+    assert [c['ID'] for c in after_fail['charakter']] == [1]
+    assert after_fail['msl']['records'][0]['NSL'] is None
+
+    # Duplicate MSL conflict returns 409 and rolls back route/attribute edits; omitting msl still succeeds
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO MSL (WEG_ID, NSL) VALUES (?, 5)', (body['ID'],))
+    for bad_msl in ({'NSL': 8}, None):
+        conflict = canonical_client.put(f"/api/wege/{body['ID']}", json={
+            'WEG': 'Blocked By Conflict',
+            'GIPFEL_ID': summit_id,
+            'charakter': [2],
+            'msl': bad_msl,
+        })
+        assert conflict.status_code == 409
+    still_intact = canonical_client.get(f"/api/wege/{body['ID']}").json()
+    assert still_intact['WEG'] == 'Sport Multipitch'
+    assert [c['ID'] for c in still_intact['charakter']] == [1]
+    assert still_intact['msl']['status'] == 'conflict' and len(still_intact['msl']['records']) == 2
+
+    omitted = canonical_client.put(f"/api/wege/{body['ID']}", json={
+        'WEG': 'Renamed Despite Conflict', 'GIPFEL_ID': summit_id,
+    })
+    assert omitted.status_code == 200
+    assert omitted.json()['WEG'] == 'Renamed Despite Conflict'
+    assert len(omitted.json()['msl']['records']) == 2

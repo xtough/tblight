@@ -5,6 +5,7 @@ FastAPI + SQLite (read & write)
 
 import argparse
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import uuid
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
 from typing import Literal, Optional
@@ -19,7 +21,7 @@ from typing import Literal, Optional
 import anyio
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, StrictStr, field_validator, model_validator
 from starlette.background import BackgroundTask
 
 from api_models import (
@@ -776,6 +778,22 @@ class GipfelPayload(BaseModel):
         return _validate_flag(v)
 
 
+class WegMslPayload(BaseModel):
+    NSL: Optional[StrictInt] = None
+    L: Optional[StrictInt] = None
+    TZ: Optional[StrictStr] = None
+    TK: Optional[StrictStr] = None
+    TA: Optional[StrictStr] = None
+    EINSTUFUNG: Optional[StrictStr] = None
+    GRDXUIAA: Optional[StrictInt] = None
+    GRDXAUIAA: Optional[StrictInt] = None
+    GRDAUIAA: Optional[StrictInt] = None
+    SICHERUNG: Optional[StrictStr] = None
+    ABSTIEG: Optional[StrictStr] = None
+    ZUSTIEG: Optional[StrictStr] = None
+    EINSTIEG: Optional[StrictStr] = None
+
+
 class WegPayload(BaseModel):
     WEG: str
     GIPFEL_ID: int
@@ -820,6 +838,7 @@ class WegPayload(BaseModel):
     lage: Optional[list[int]] = None
     neigung: Optional[list[int]] = None
     sicherung: Optional[list[int]] = None
+    msl: Optional[WegMslPayload] = None
 
     @field_validator("WEG")
     @classmethod
@@ -2977,7 +2996,7 @@ def get_weg_detail(weg_id: int):
 def create_weg(payload: WegPayload):
     try:
         with write_db() as con:
-            data = payload.model_dump(exclude_unset=True)
+            data = payload.model_dump(exclude_unset=True, exclude={"msl"})
             collections = _extract_route_attributes(con, data)
             for field in ("B", "X", "A_HEINI", "A_KKF"):
                 data.setdefault(field, "F")
@@ -2986,6 +3005,7 @@ def create_weg(payload: WegPayload):
             _place_record(con, "WEGE", data)
             new_id = _persist_record(con, "WEGE", data)
             _replace_route_attributes(con, new_id, collections)
+            _apply_weg_msl(con, new_id, payload)
             return _fetch_weg_detail(con, new_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
@@ -3000,7 +3020,7 @@ def update_weg(weg_id: int, payload: WegPayload):
             existing = one(con, "SELECT * FROM WEGE WHERE ID = ?", (weg_id,))
             if not existing:
                 raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
-            data = payload.model_dump(exclude_unset=True)
+            data = payload.model_dump(exclude_unset=True, exclude={"msl"})
             collections = _extract_route_attributes(con, data)
             if data.get("PRIVAT", "F") is None:
                 data.pop("PRIVAT")
@@ -3009,9 +3029,104 @@ def update_weg(weg_id: int, payload: WegPayload):
             _place_record(con, "WEGE", data, existing)
             _persist_record(con, "WEGE", data, weg_id)
             _replace_route_attributes(con, weg_id, collections)
+            _apply_weg_msl(con, weg_id, payload)
             return _fetch_weg_detail(con, weg_id)
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
+
+
+SQLITE_MIN_INT = -(2**63)
+SQLITE_MAX_INT = 2**63 - 1
+MSL_TIME_FIELDS = frozenset({"TZ", "TK", "TA"})
+MSL_TEXT_FIELDS = frozenset({"EINSTUFUNG", "SICHERUNG", "ABSTIEG", "ZUSTIEG", "EINSTIEG"})
+MSL_UIAA_FIELDS = frozenset({"GRDXUIAA", "GRDXAUIAA"})
+MSL_POSITIVE_INT_FIELDS = frozenset({"NSL", "L"})
+_MSL_TIME_RE = re.compile(r"^(?:\d+(?:[.,]\d+)?|[.,]\d+)$")
+
+
+def _parse_msl_time(field: str, raw: str) -> Optional[str]:
+    trimmed = raw.strip()
+    if not trimmed:
+        return None
+    if not _MSL_TIME_RE.match(trimmed):
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: must be nonnegative decimal hours")
+    try:
+        value = Decimal(trimmed.replace(",", "."))
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: must be nonnegative decimal hours") from exc
+    if not value.is_finite() or value < 0:
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: must be nonnegative decimal hours")
+    if value == 0:
+        return "0"
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _check_uiaa_reference(con: sqlite3.Connection, value: int, field: str) -> None:
+    if value < SQLITE_MIN_INT or value > SQLITE_MAX_INT:
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: integer out of supported storage range")
+    if not _has_column(con, "GRADEUIAA", "GRDXUIAA"):
+        raise HTTPException(status_code=503, detail="Required lookup table GRADEUIAA is unavailable")
+    if not con.execute("SELECT 1 FROM GRADEUIAA WHERE GRDXUIAA = ?", (value,)).fetchone():
+        raise HTTPException(status_code=422, detail=f"Invalid {field}: {value} does not exist in GRADEUIAA")
+
+
+def _prepare_msl_write(con: sqlite3.Connection, msl_fields: dict, existing_msl: Optional[dict]) -> dict:
+    prepared: dict = {}
+    for field, value in msl_fields.items():
+        if existing_msl is not None and field in existing_msl and value == existing_msl[field]:
+            continue
+        if value is None:
+            prepared[field] = None
+            continue
+        if field in MSL_POSITIVE_INT_FIELDS:
+            if value <= 0 or value > SQLITE_MAX_INT:
+                raise HTTPException(status_code=422, detail=f"Invalid {field}: must be a positive integer")
+            prepared[field] = value
+        elif field == "GRDAUIAA":
+            if value < 0 or value > 5:
+                raise HTTPException(status_code=422, detail="Invalid GRDAUIAA: must be an integer between 0 and 5")
+            prepared[field] = value
+        elif field in MSL_UIAA_FIELDS:
+            _check_uiaa_reference(con, value, field)
+            prepared[field] = value
+        elif field in MSL_TIME_FIELDS:
+            prepared[field] = _parse_msl_time(field, value)
+        elif field in MSL_TEXT_FIELDS:
+            prepared[field] = value if value.strip() else None
+    return prepared
+
+
+def _apply_weg_msl(con: sqlite3.Connection, weg_id: int, payload: WegPayload) -> None:
+    if "msl" not in payload.model_fields_set:
+        return
+    if payload.msl is None:
+        _ensure_table_writable(con, "MSL", ("WEG_ID",), (("WEG_ID", "WEGE", "ID"),))
+        existing_rows = rows(con, "SELECT * FROM MSL WHERE WEG_ID = ? ORDER BY ID ASC", (weg_id,))
+        if len(existing_rows) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail="Route has multiple MSL records; resolve duplicates before removing MSL.",
+            )
+        if len(existing_rows) == 1:
+            con.execute("DELETE FROM MSL WHERE ID = ?", (existing_rows[0]["ID"],))
+        return
+    msl_fields = payload.msl.model_dump(exclude_unset=True)
+    _ensure_table_writable(con, "MSL", ("WEG_ID", *msl_fields), (("WEG_ID", "WEGE", "ID"),))
+    existing_rows = rows(con, "SELECT * FROM MSL WHERE WEG_ID = ? ORDER BY ID ASC", (weg_id,))
+    if len(existing_rows) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Route has multiple MSL records; resolve duplicates before editing MSL.",
+        )
+    existing_msl = existing_rows[0] if existing_rows else None
+    prepared = _prepare_msl_write(con, msl_fields, existing_msl)
+    if existing_msl is None:
+        _persist_record(con, "MSL", {"WEG_ID": weg_id, **prepared})
+    else:
+        _persist_record(con, "MSL", prepared, existing_msl["ID"])
 
 
 def _validate_weg_data(con, data: dict):
