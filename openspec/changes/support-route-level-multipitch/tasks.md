@@ -44,10 +44,10 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 
 ## 7. Integrated verification
 
-- [ ] 7.1 Run the complete isolated Python suite and offline OpenAPI export; verify existing route/ascent/deletion/minimal-schema tests remain green and no real SQLite or migration/schema files changed.
-- [ ] 7.2 Run frontend offline codegen/typecheck, lint, bounded-worker Vitest suite, and production build; verify contract drift tests cover new states/fields/lookup/payload/deletion paths and all generated artifacts remain ignored.
-- [ ] 7.3 Perform browser smoke on isolated canonical and legacy fixtures in DE/EN: route creation, independent selections, comma-time save, A0, explicit removal, duplicate cancellation/confirmation, refreshed indicators, dirty Back/close, and narrow/wide views. Verify offline use by blocking external requests and record any hardware/accessibility verification limitations accurately.
-- [ ] 7.4 Review implementation against all four delta specs; run strict OpenSpec validation and `git diff --check`, confirm scoped documentation/changelog/journal reflect delivered behavior, and rebase the working branch onto latest main without discarding unrelated work.
+- [x] 7.1 Run the complete isolated Python suite and offline OpenAPI export; verify existing route/ascent/deletion/minimal-schema tests remain green and no real SQLite or migration/schema files changed.
+- [x] 7.2 Run frontend offline codegen/typecheck, lint, bounded-worker Vitest suite, and production build; verify contract drift tests cover new states/fields/lookup/payload/deletion paths and all generated artifacts remain ignored.
+- [x] 7.3 Perform browser smoke on isolated canonical and legacy fixtures in DE/EN: route creation, independent selections, comma-time save, A0, explicit removal, duplicate cancellation/confirmation, refreshed indicators, dirty Back/close, and narrow/wide views. Verify offline use by blocking external requests and record any hardware/accessibility verification limitations accurately.
+- [x] 7.4 Review implementation against all four delta specs; run strict OpenSpec validation and `git diff --check`, confirm scoped documentation/changelog/journal reflect delivered behavior, and rebase the working branch onto latest main without discarding unrelated work.
 
 ## Workflow follow-up
 
