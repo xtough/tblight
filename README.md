@@ -1,10 +1,16 @@
 # Tourenbuch light
 
+[![CI](https://github.com/xtough/tblight/actions/workflows/ci.yml/badge.svg)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/xtough/tblight/badges/coverage.json)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](LICENSE)
+
 **Tourenbuch light** is a lightweight, SQLite-backed web application and unofficial reverse-engineering / data-migration reimplementation of the 2012-era *Tourenbuch VI* climbing logbook application.
 
 Reference source page:
 
 - <http://www.gipfelbuch.de/tourenbuch/>
+
+![Tourenbuch light — Statistics view](screenshots/tblight-statistics.png)
 
 ## Project Scope
 
@@ -314,3 +320,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 
 This project is an independent reconstruction effort for compatibility, preservation, and interoperability purposes.
 It is not affiliated with but endorsed by the original Tourenbuch author, Iven Eissner, the owner of gipfelbuch.de.
+
+## License
+
+Licensed under the [BSD 3-Clause License](LICENSE).
