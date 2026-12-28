@@ -4042,3 +4042,106 @@ def test_weg_atomic_msl_create_update_clear_remove_and_rollback(canonical_client
     assert omitted.status_code == 200
     assert omitted.json()['WEG'] == 'Renamed Despite Conflict'
     assert len(omitted.json()['msl']['records']) == 2
+
+
+def test_weg_msl_validation_times_uiaa_aid_and_legacy_preservation(canonical_client):
+    route = _seed_canonical_route(canonical_client, typ=0, name='Validation Route')
+    summit_id = route['GIPFEL_ID']
+
+    # Valid extreme positive integers (no arbitrary domain cap), decimal times, A0..A5, UIAA grades
+    valid = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Validation Route',
+        'GIPFEL_ID': summit_id,
+        'GRDO': '6b+',
+        'msl': {
+            'NSL': 2**63 - 1,
+            'L': 10000,
+            'TZ': '00,250',
+            'TK': '100.00',
+            'TA': '0,00',
+            'GRDXUIAA': 14,
+            'GRDXAUIAA': 10,
+            'GRDAUIAA': 0,
+        },
+    })
+    assert valid.status_code == 200
+    rec = valid.json()['msl']['records'][0]
+    assert rec['NSL'] == 2**63 - 1 and rec['L'] == 10000
+    assert rec['TZ'] == '0.25' and rec['TK'] == '100' and rec['TA'] == '0'
+    assert rec['GRAD_UIAA_TEXT'] == 'VI+' and rec['GRAD_OBL_UIAA_TEXT'] == 'V'
+    assert rec['GRDAUIAA'] == 0
+
+    # Blank time clears to None; A5 valid
+    cleared = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Validation Route',
+        'GIPFEL_ID': summit_id,
+        'msl': {'TZ': '   ', 'TK': '', 'TA': ',5', 'GRDAUIAA': 5},
+    })
+    assert cleared.status_code == 200
+    rec = cleared.json()['msl']['records'][0]
+    assert rec['TZ'] is None and rec['TK'] is None and rec['TA'] == '0.5' and rec['GRDAUIAA'] == 5
+
+    # Invalid NSL / L / GRDAUIAA / UIAA / time values all return 422 and roll back route name changes
+    invalid_msl_payloads = [
+        {'NSL': 0}, {'NSL': -2}, {'NSL': 1.5}, {'NSL': True}, {'NSL': False}, {'NSL': 2**63},
+        {'L': 0}, {'L': -10}, {'L': 12.3}, {'L': True}, {'L': 2**63},
+        {'GRDAUIAA': -1}, {'GRDAUIAA': 6}, {'GRDAUIAA': True}, {'GRDAUIAA': 1.5},
+        {'GRDXUIAA': 999}, {'GRDXAUIAA': 50}, {'GRDXUIAA': 2**63}, {'GRDXUIAA': False},
+        {'TZ': '-0.5'}, {'TZ': '+1'}, {'TZ': '1e2'}, {'TZ': '1:30'}, {'TZ': 'NaN'},
+        {'TK': 'Infinity'}, {'TK': '1.2.3'}, {'TA': '1,2.3'}, {'TA': 'abc'}, {'TA': '1.'}, {'TZ': '.'},
+    ]
+    for bad_msl in invalid_msl_payloads:
+        res = canonical_client.put(f"/api/wege/{route['ID']}", json={
+            'WEG': 'Must Not Persist',
+            'GIPFEL_ID': summit_id,
+            'msl': bad_msl,
+        })
+        assert res.status_code == 422, f'Expected 422 for {bad_msl}, got {res.status_code}'
+    after = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert after['WEG'] == 'Validation Route' and after['msl']['records'][0]['GRDAUIAA'] == 5
+
+    # Preserve untouched legacy comma times and unknown UIAA references on unrelated and echoed edits
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute(
+            "UPDATE MSL SET TZ = '0,25', TK = '8,5', GRDXUIAA = 999, GRDXAUIAA = 888, NSL = 0 WHERE WEG_ID = ?",
+            (route['ID'],),
+        )
+    # 1) Unrelated route edit (omitting msl)
+    r1 = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Validation Route Renamed', 'GIPFEL_ID': summit_id, 'NOTIZ': 'Unrelated note',
+    })
+    assert r1.status_code == 200
+    assert r1.json()['msl']['records'][0]['TZ'] == '0,25'
+    assert r1.json()['msl']['records'][0]['TK'] == '8,5'
+    assert r1.json()['msl']['records'][0]['GRDXUIAA'] == 999
+    assert r1.json()['msl']['records'][0]['NSL'] == 0
+
+    # 2) Partial MSL edit echoing unchanged legacy values while changing another subfield
+    r2 = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Validation Route Renamed',
+        'GIPFEL_ID': summit_id,
+        'msl': {'TZ': '0,25', 'GRDXUIAA': 999, 'NSL': 0, 'L': 250},
+    })
+    assert r2.status_code == 200
+    rec = r2.json()['msl']['records'][0]
+    assert rec['TZ'] == '0,25' and rec['TK'] == '8,5' and rec['GRDXUIAA'] == 999 and rec['NSL'] == 0 and rec['L'] == 250
+
+    # 3) Changing an unknown grade to a different unknown grade is rejected
+    r3 = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Validation Route Renamed',
+        'GIPFEL_ID': summit_id,
+        'msl': {'GRDXUIAA': 777},
+    })
+    assert r3.status_code == 422
+
+    # 4) Route with GRDO/GRDX does not infer UIAA grades when creating empty MSL
+    other = canonical_client.post('/api/wege', json={
+        'WEG': 'Norwegian Route',
+        'GIPFEL_ID': summit_id,
+        'GRDX': 12,
+        'GRDO': '6',
+        'msl': {'NSL': 5},
+    })
+    assert other.status_code == 201
+    assert other.json()['msl']['records'][0]['GRDXUIAA'] is None
+    assert other.json()['msl']['records'][0]['GRAD_UIAA_TEXT'] is None
