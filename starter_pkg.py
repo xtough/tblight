@@ -16,11 +16,13 @@ migration) that:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import time
@@ -30,6 +32,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+import catalog_pkg
+import init_db
 
 ROOT = Path(__file__).parent
 DEFAULT_CACHE_DIR = ROOT / "starter_build" / "cache" / "bdb"
@@ -1078,6 +1083,424 @@ def render_coverage_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------------------
+# Starter Package Build, Coordinate Overlay & Fresh-DB Verification Gate
+# ---------------------------------------------------------------------------
+
+
+class StarterGateError(RuntimeError):
+    """Raised when build finishes with unresolved ambiguous or rejected summits."""
+
+
+class StarterVerificationError(RuntimeError):
+    """Raised when a built starter package fails release-readiness verification."""
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _parse_sha256_sidecar(path: Path) -> str:
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        raise StarterVerificationError(f"Checksum file is empty: {path}")
+    first_token = text.splitlines()[0].strip().split()[0].lower()
+    if len(first_token) != 64 or not all(c in "0123456789abcdef" for c in first_token):
+        raise StarterVerificationError(
+            f"Invalid SHA-256 digest in checksum file {path}: {first_token!r}"
+        )
+    return first_token
+
+
+def build_coordinate_overlay(
+    enriched_package: dict[str, Any],
+    *,
+    source: str,
+    attribution: str,
+) -> dict[str, Any]:
+    """Extract a minimal summit-only public .tblight.json overlay with verified GPS pairs."""
+    countries_out: list[dict[str, Any]] = []
+    region_names: list[str] = []
+    area_names: list[str] = []
+
+    for country in enriched_package.get("countries", []):
+        regions_out: list[dict[str, Any]] = []
+        for region in country.get("regions", []):
+            areas_out: list[dict[str, Any]] = []
+            for area in region.get("areas", []):
+                summits_out: list[dict[str, Any]] = []
+                for summit in area.get("summits", []):
+                    lat = summit.get("gps_lat")
+                    lon = summit.get("gps_lon")
+                    if lat is None or lon is None:
+                        continue
+                    summits_out.append(
+                        {
+                            "name": summit["name"],
+                            "gps_lat": lat,
+                            "gps_lon": lon,
+                            "routes": [],
+                        }
+                    )
+                if summits_out:
+                    area_names.append(area["name"])
+                    areas_out.append(
+                        {
+                            "name": area["name"],
+                            "summit_groups": [],
+                            "summits": summits_out,
+                        }
+                    )
+            if areas_out:
+                region_names.append(region["name"])
+                regions_out.append(
+                    {
+                        "name": region["name"],
+                        "areas": areas_out,
+                    }
+                )
+        if regions_out:
+            countries_out.append(
+                {
+                    "nkz": country["nkz"],
+                    "name": country["name"],
+                    "regions": regions_out,
+                }
+            )
+
+    overlay: dict[str, Any] = {
+        "format_version": catalog_pkg.CATALOG_FORMAT_VERSION,
+        "app": catalog_pkg.APP_IDENTIFIER,
+        "profile": "public",
+        "created_at": None,
+        "source": f"{source} (coordinates overlay)",
+        "attribution": attribution,
+        "scope": {
+            "regions": region_names,
+            "areas": area_names,
+            "summits": [],
+            "counts": None,
+        },
+        "countries": countries_out,
+    }
+    meta = catalog_pkg.validate_package_data(overlay, expected_profile="public")
+    overlay["scope"]["counts"] = meta["counts"]
+    return overlay
+
+
+def build_starter_package(
+    db_path: Path | str,
+    cfg: RegionConfig,
+    *,
+    cache_dir: Path | str = DEFAULT_CACHE_DIR,
+    out_dir: Path | str = DEFAULT_OUT_DIR,
+    output_path: Optional[Path | str] = None,
+    overrides_path: Optional[Path | str] = None,
+    coords_overlay_path: Optional[Path | str] = None,
+    source: Optional[str] = None,
+    attribution: Optional[str] = None,
+    overwrite_existing: bool = False,
+    allow_unresolved: bool = False,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Export public slice, enrich from local BDB cache, write reports + .tblight.zip + .sha256."""
+    src_db = Path(db_path)
+    out_root = Path(out_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    zip_path = Path(output_path) if output_path is not None else out_root / f"{cfg.slug}.tblight.zip"
+    sha_path = Path(f"{zip_path}.sha256")
+    report_json_path = out_root / f"{cfg.slug}.coverage.json"
+    report_md_path = out_root / f"{cfg.slug}.coverage.md"
+
+    if zip_path.exists() and not force:
+        raise FileExistsError(
+            f"Starter package output already exists: {zip_path}. Pass --force to overwrite."
+        )
+
+    eff_source = source or cfg.default_source
+    eff_attribution = attribution or cfg.default_attribution
+
+    sectors, summits_by_sector, filtered_non_climbing = load_region_cache(cfg, cache_dir)
+    overrides = load_overrides(overrides_path)
+
+    # 1. Export strict public-profile slice via catalog_pkg.export_catalog
+    with tempfile.TemporaryDirectory(prefix="tblight_starter_export_") as tmp_dir:
+        raw_export_path = Path(tmp_dir) / f"{cfg.slug}.raw.tblight.json"
+        export_res = catalog_pkg.export_catalog(
+            src_db,
+            raw_export_path,
+            regions=[cfg.region_name],
+            profile="public",
+            fmt="json",
+            force=True,
+            source=eff_source,
+            attribution=eff_attribution,
+            include_timestamp=False,
+        )
+        package_data, _ = catalog_pkg.load_package(raw_export_path)
+
+    # 2. Enrich summit coordinates & emit coverage reports before any gate failure
+    report = enrich_package_coordinates(
+        package_data,
+        cfg,
+        sectors,
+        summits_by_sector,
+        overrides=overrides,
+        overrides_label=str(overrides_path) if overrides_path else None,
+        overwrite_existing=overwrite_existing,
+        filtered_non_climbing=filtered_non_climbing,
+        attribution=eff_attribution,
+    )
+    _atomic_write_bytes(
+        report_json_path,
+        (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"),
+    )
+    _atomic_write_bytes(
+        report_md_path,
+        render_coverage_markdown(report).encode("utf-8"),
+    )
+
+    # 3. Validate strict public allowlist & write deterministic .tblight.zip + .sha256
+    package_data["source"] = eff_source
+    package_data["attribution"] = eff_attribution
+    meta = catalog_pkg.validate_package_data(package_data, expected_profile="public")
+    package_data["scope"]["counts"] = meta["counts"]
+
+    write_res = catalog_pkg.write_package(package_data, zip_path, fmt="zip", force=force)
+    archive_sha256 = _sha256_file(zip_path)
+    _atomic_write_bytes(sha_path, f"{archive_sha256}  {zip_path.name}\n".encode("utf-8"))
+
+    # 4. Optional summit-only coordinate overlay for local TB6.sqlite backfill
+    overlay_written: Optional[str] = None
+    if coords_overlay_path is not None:
+        overlay_doc = build_coordinate_overlay(
+            package_data,
+            source=eff_source,
+            attribution=eff_attribution,
+        )
+        overlay_dst = Path(coords_overlay_path)
+        catalog_pkg.write_package(overlay_doc, overlay_dst, fmt="json", force=force)
+        overlay_written = str(overlay_dst)
+
+    summary = report["summary"]
+    result = {
+        "region": cfg.region_name,
+        "output_zip": str(zip_path),
+        "sha256_file": str(sha_path),
+        "archive_sha256": archive_sha256,
+        "payload_sha256": write_res["sha256"],
+        "size_bytes": write_res["size_bytes"],
+        "coverage_json": str(report_json_path),
+        "coverage_md": str(report_md_path),
+        "coords_overlay": overlay_written,
+        "export_warnings": export_res.get("warnings", []),
+        "counts": meta["counts"],
+        "coverage": summary,
+    }
+
+    if summary["unresolved_count"] > 0 and not allow_unresolved:
+        raise StarterGateError(
+            f"Build completed with {summary['unresolved_count']} unresolved summit(s) "
+            f"(ambiguous={summary['ambiguous']}, rejected={summary['rejected']}). "
+            f"Review {report_md_path} and resolve via --overrides (or pass --allow-unresolved)."
+        )
+
+    return result
+
+
+def verify_starter_package(
+    package_path: Path | str,
+    cfg: RegionConfig,
+    *,
+    sha256_file: Optional[Path | str] = None,
+    min_coverage: Optional[float] = None,
+) -> dict[str, Any]:
+    """Run release-blocking verification checks on a starter .tblight.zip archive."""
+    pkg = Path(package_path)
+    if not pkg.is_file():
+        raise StarterVerificationError(f"Starter package not found: {pkg}")
+
+    # 1. Verify archive SHA-256 sidecar if provided or present alongside the archive
+    actual_archive_sha = _sha256_file(pkg)
+    sidecar = Path(sha256_file) if sha256_file is not None else Path(f"{pkg}.sha256")
+    sha_checked = False
+    if sha256_file is not None and not sidecar.is_file():
+        raise StarterVerificationError(f"Specified SHA-256 file not found: {sidecar}")
+    if sidecar.is_file():
+        expected_sha = _parse_sha256_sidecar(sidecar)
+        if expected_sha != actual_archive_sha:
+            raise StarterVerificationError(
+                f"Archive SHA-256 mismatch for {pkg.name}: "
+                f"expected {expected_sha}, got {actual_archive_sha}."
+            )
+        sha_checked = True
+
+    # 2. Load archive & enforce strict public-profile allowlist + attribution
+    try:
+        data, load_meta = catalog_pkg.load_package(pkg)
+        val_meta = catalog_pkg.validate_package_data(data, expected_profile="public")
+    except catalog_pkg.CatalogValidationError as exc:
+        raise StarterVerificationError(f"Catalog validation failed: {exc}") from exc
+
+    manifest = load_meta.get("manifest")
+    if manifest is not None and manifest.get("profile") != "public":
+        raise StarterVerificationError(
+            f"Manifest profile must be 'public', got {manifest.get('profile')!r}."
+        )
+    attribution = (data.get("attribution") or "").strip()
+    if "sandsteinklettern.de" not in attribution.casefold():
+        raise StarterVerificationError(
+            f"Package attribution must credit 'sandsteinklettern.de'; got {attribution!r}."
+        )
+
+    # 3. Validate every summit's coordinates against WGS84 + regional bounding box
+    total_summits = 0
+    with_coords = 0
+    bad_coords: list[str] = []
+    for country in data.get("countries", []):
+        for region in country.get("regions", []):
+            for area in region.get("areas", []):
+                for summit in area.get("summits", []):
+                    total_summits += 1
+                    lat = summit.get("gps_lat")
+                    lon = summit.get("gps_lon")
+                    ok, reason = validate_coordinate_pair(lat, lon, cfg.bbox)
+                    if not ok:
+                        bad_coords.append(
+                            f"{area['name']} / {summit['name']}: {reason} ({lat!r}, {lon!r})"
+                        )
+                    elif lat is not None and lon is not None:
+                        with_coords += 1
+
+    if bad_coords:
+        sample = "; ".join(bad_coords[:10])
+        raise StarterVerificationError(
+            f"Found {len(bad_coords)} invalid/implausible summit coordinate(s): {sample}"
+        )
+
+    coverage_pct = round((with_coords * 100.0) / total_summits, 2) if total_summits else 0.0
+    if min_coverage is not None and coverage_pct < min_coverage:
+        raise StarterVerificationError(
+            f"Coordinate coverage {coverage_pct:.2f}% is below required minimum {min_coverage:.2f}%."
+        )
+
+    # 4. End-to-end import into a fresh init_db.py canonical SQLite database
+    with tempfile.TemporaryDirectory(prefix="tblight_starter_verify_") as tmp_dir:
+        fresh_db = Path(tmp_dir) / "fresh.sqlite"
+        init_db.init_database(fresh_db, force=True)
+
+        try:
+            imp_res = catalog_pkg.import_catalog(
+                pkg, fresh_db, mode="fill-missing", create_backup=False
+            )
+            reimp_res = catalog_pkg.import_catalog(
+                pkg, fresh_db, mode="fill-missing", create_backup=False
+            )
+        except Exception as exc:
+            raise StarterVerificationError(
+                f"Import into fresh init_db.py database failed: {exc}"
+            ) from exc
+
+        # Confirm idempotency on second import
+        for bucket, counts in reimp_res["entities"].items():
+            if counts["added"] != 0 or counts["updated"] != 0:
+                raise StarterVerificationError(
+                    f"Re-import was not idempotent for {bucket}: {counts}"
+                )
+
+        con = sqlite3.connect(f"file:{fresh_db}?mode=ro", uri=True)
+        try:
+            fk_violations = con.execute("PRAGMA foreign_key_check").fetchall()
+            if fk_violations:
+                raise StarterVerificationError(
+                    f"Foreign key violations in fresh imported DB: {fk_violations[:5]}"
+                )
+
+            # Assert zero personal/private/guidebook data leaked
+            for table in PERSONAL_TABLES:
+                cnt = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                if cnt != 0:
+                    raise StarterVerificationError(
+                        f"Personal table {table!r} is non-empty ({cnt} rows) after starter import."
+                    )
+
+            priv_gipfel = con.execute(
+                "SELECT COUNT(*) FROM GIPFEL WHERE PRIVAT != 'F' OR NOTIZ IS NOT NULL OR GIP_GUID IS NOT NULL"
+            ).fetchone()[0]
+            if priv_gipfel != 0:
+                raise StarterVerificationError(
+                    f"Detected {priv_gipfel} GIPFEL row(s) with PRIVAT/NOTIZ/GIP_GUID set."
+                )
+
+            priv_wege = con.execute(
+                """
+                SELECT COUNT(*) FROM WEGE
+                WHERE PRIVAT != 'F'
+                   OR NOTIZ IS NOT NULL
+                   OR WEG_GUID IS NOT NULL
+                   OR BESCHREIBUNG IS NOT NULL
+                   OR CRUX IS NOT NULL
+                   OR TIPP IS NOT NULL
+                   OR EB_TEXT IS NOT NULL
+                   OR GRDX_HEINI IS NOT NULL
+                   OR GRDX_KKF IS NOT NULL
+                """
+            ).fetchone()[0]
+            if priv_wege != 0:
+                raise StarterVerificationError(
+                    f"Detected {priv_wege} WEGE row(s) with private, prose, GUID, or guidebook fields."
+                )
+
+            # Assert imported counts & GPS coverage match package metadata
+            db_counts = {
+                "regions": con.execute("SELECT COUNT(*) FROM REGIONEN").fetchone()[0],
+                "areas": con.execute("SELECT COUNT(*) FROM GEBIETE").fetchone()[0],
+                "summits": con.execute("SELECT COUNT(*) FROM GIPFEL").fetchone()[0],
+                "routes": con.execute("SELECT COUNT(*) FROM WEGE").fetchone()[0],
+            }
+            expected_counts = val_meta["counts"]
+            for key, db_val in db_counts.items():
+                if db_val != expected_counts[key]:
+                    raise StarterVerificationError(
+                        f"Imported {key} count ({db_val}) != package count ({expected_counts[key]})."
+                    )
+
+            db_gps = con.execute(
+                "SELECT COUNT(*) FROM GIPFEL WHERE GPS_B IS NOT NULL AND GPS_L IS NOT NULL"
+            ).fetchone()[0]
+            db_half_gps = con.execute(
+                "SELECT COUNT(*) FROM GIPFEL WHERE (GPS_B IS NULL) != (GPS_L IS NULL)"
+            ).fetchone()[0]
+            db_zero_gps = con.execute(
+                "SELECT COUNT(*) FROM GIPFEL WHERE GPS_B = 0 OR GPS_L = 0"
+            ).fetchone()[0]
+            if db_gps != with_coords or db_half_gps != 0 or db_zero_gps != 0:
+                raise StarterVerificationError(
+                    f"Imported GPS mismatch: db_gps={db_gps} (expected {with_coords}), "
+                    f"half_null={db_half_gps}, zero={db_zero_gps}."
+                )
+        finally:
+            con.close()
+
+    return {
+        "status": "ok",
+        "package": str(pkg),
+        "archive_sha256": actual_archive_sha,
+        "sha256_sidecar_verified": sha_checked,
+        "profile": val_meta["profile"],
+        "attribution": attribution,
+        "counts": val_meta["counts"],
+        "summits_with_coordinates": with_coords,
+        "coverage_pct": coverage_pct,
+        "import_warnings": imp_res.get("warnings", []),
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="starter_pkg.py",
@@ -1265,8 +1688,42 @@ def main(argv: Optional[list[str]] = None) -> int:
             )
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
-        raise NotImplementedError(f"Subcommand {args.command!r} is not yet implemented.")
-    except (ValueError, BdbFetchError, FileNotFoundError, FileExistsError) as exc:
+        if args.command == "build":
+            result = build_starter_package(
+                args.db,
+                cfg,
+                cache_dir=args.cache_dir,
+                out_dir=args.out_dir,
+                output_path=args.output,
+                overrides_path=args.overrides,
+                coords_overlay_path=args.coords_overlay,
+                source=args.source,
+                attribution=args.attribution,
+                overwrite_existing=args.overwrite_existing,
+                allow_unresolved=args.allow_unresolved,
+                force=args.force,
+            )
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        if args.command == "verify":
+            result = verify_starter_package(
+                args.package,
+                cfg,
+                sha256_file=args.sha256_file,
+                min_coverage=args.min_coverage,
+            )
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        raise ValueError(f"Unknown subcommand: {args.command!r}")
+    except (
+        ValueError,
+        BdbFetchError,
+        StarterGateError,
+        StarterVerificationError,
+        catalog_pkg.CatalogValidationError,
+        FileNotFoundError,
+        FileExistsError,
+    ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

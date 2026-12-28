@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 
+import catalog_pkg
+import init_db
 import starter_pkg as sp
 
 
@@ -446,4 +449,311 @@ def test_enrich_package_matching_aliases_overrides_ambiguity_and_reporting(
     assert "Rejected Coordinates" in md
     assert "swapped_lat_lon" in md
     assert "Discrepancies" in md
+
+
+# ---------------------------------------------------------------------------
+# Tasks 4.1 & 4.2: End-to-end build, coordinate overlay & verification gate
+# ---------------------------------------------------------------------------
+
+
+def _seed_personal_elbsandstein_db(db_path: Path) -> None:
+    init_db.init_database(
+        db_path,
+        force=True,
+        owner=("Max", "Mustermann", "Maxi"),
+    )
+    con = sqlite3.connect(db_path)
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        land_id = con.execute("SELECT ID FROM LAND WHERE NKZ = 'D'").fetchone()[0]
+        skala_id = con.execute("SELECT ID FROM SKALEN LIMIT 1").fetchone()[0]
+        gestein_id = con.execute("SELECT ID FROM GESTEINE LIMIT 1").fetchone()[0]
+
+        con.execute(
+            "INSERT INTO REGIONEN (ID, REGION, LAND_ID, NOTIZ, POSNR, B) VALUES (1, 'Sächsische Schweiz', ?, 'Private region note', 1, 'F')",
+            (land_id,),
+        )
+        con.execute(
+            "INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, SKALA, GESTEIN, NOTIZ, POSNR, B) VALUES (10, 1, 'Rathen', ?, ?, 'Area note', 1, 'F')",
+            (skala_id, gestein_id),
+        )
+        con.execute(
+            "INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, SKALA, GESTEIN, NOTIZ, POSNR, B) VALUES (11, 1, 'Steine', ?, ?, NULL, 2, 'F')",
+            (skala_id, gestein_id),
+        )
+        # Summits: Talwächter (null GPS), Querkopf (existing verified GPS), Secret Rock (PRIVAT='T'), Pfaffenstein (Steine)
+        con.execute(
+            "INSERT INTO GIPFEL (ID, GIP_GUID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, PRIVAT, GPS_B, GPS_L) "
+            "VALUES (100, 'guid-100', 10, 'Talwächter', 'My summit note', 1, 1, 'F', NULL, NULL)"
+        )
+        con.execute(
+            "INSERT INTO GIPFEL (ID, GIP_GUID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, PRIVAT, GPS_B, GPS_L) "
+            "VALUES (101, 'guid-101', 10, 'Querkopf', NULL, 2, 1, 'F', 50.96188, 14.06443)"
+        )
+        con.execute(
+            "INSERT INTO GIPFEL (ID, GIP_GUID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, PRIVAT, GPS_B, GPS_L) "
+            "VALUES (102, 'guid-102', 10, 'Geheimer Fels', 'Do not leak', 3, 1, 'T', 50.9600, 14.0700)"
+        )
+        con.execute(
+            "INSERT INTO GIPFEL (ID, GIP_GUID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, PRIVAT, GPS_B, GPS_L) "
+            "VALUES (200, 'guid-200', 11, 'Pfaffenstein', NULL, 1, 1, 'F', NULL, NULL)"
+        )
+        # Routes (with guidebook/prose fields that public export must strip)
+        con.execute(
+            "INSERT INTO WEGE (ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, GRDX_HEINI, BESCHREIBUNG, NOTIZ, TIPP, POSNR, PRIVAT) "
+            "VALUES (1000, 'wguid-1000', 100, 'Alter Weg', 2, 2, 'Guidebook text', 'My route note', 'Bring friends', 1, 'F')"
+        )
+        con.execute(
+            "INSERT INTO WEGE (ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, PRIVAT) "
+            "VALUES (1001, 'wguid-1001', 102, 'Geheimer Weg', 2, 1, 'F')"
+        )
+        con.execute(
+            "INSERT INTO WEGE (ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, PRIVAT) "
+            "VALUES (2000, 'wguid-2000', 200, 'Südriss', 5, 1, 'F')"
+        )
+        # Personal ascent that must never appear in public starter package and must survive overlay import
+        con.execute(
+            "INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, NOTIZ, POSNR) VALUES (500, 1000, '2026-06-01', 'Great climb', 1)"
+        )
+        begart_id = con.execute("SELECT ID FROM BEGART LIMIT 1").fetchone()[0]
+        con.execute(
+            "INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, VERSUCH, V, POSNR) VALUES (600, 500, 1, ?, 'F', 'T', 1)",
+            (begart_id,),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def _write_fake_elbsandstein_cache(cache_dir: Path, *, include_ambiguity: bool = False) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "teilgebiete_19.json").write_bytes(
+        _json_bytes(
+            [
+                {"sektor_ID": "101", "sektornr": "1", "sektorname_d": "Rathen", "sektorname_cz": ""},
+                {"sektor_ID": "102", "sektornr": "2", "sektorname_d": "Gebiet_der_Steine", "sektorname_cz": ""},
+            ]
+        )
+    )
+    rathen_rows = [
+        {
+            "gipfel_ID": "5001",
+            "gipfelnr": "1",
+            "gipfelname_d": "Talwächter",
+            "gipfelname_cz": "",
+            "typ": "G",
+            "status": "",
+            "ngrd": "50.96120",
+            "vgrd": "14.07210",
+        },
+        {
+            "gipfel_ID": "5002",
+            "gipfelnr": "2",
+            "gipfelname_d": "Querkopf",
+            "gipfelname_cz": "",
+            "typ": "G",
+            "status": "",
+            "ngrd": "50.96190",
+            "vgrd": "14.06445",
+        },
+        # Non-climbing POI sharing Talwächter's name — must be ignored!
+        {
+            "gipfel_ID": "5099",
+            "gipfelnr": "99",
+            "gipfelname_d": "Talwächter",
+            "gipfelname_cz": "",
+            "typ": "P",
+            "status": "",
+            "ngrd": "50.95000",
+            "vgrd": "14.07000",
+        },
+    ]
+    if include_ambiguity:
+        rathen_rows.append(
+            {
+                "gipfel_ID": "5003",
+                "gipfelnr": "3",
+                "gipfelname_d": "Talwächter",
+                "gipfelname_cz": "",
+                "typ": "M",
+                "status": "",
+                "ngrd": "50.96150",
+                "vgrd": "14.07250",
+            }
+        )
+    (cache_dir / "gipfel_101.json").write_bytes(_json_bytes(rathen_rows))
+    (cache_dir / "gipfel_102.json").write_bytes(
+        _json_bytes(
+            [
+                {
+                    "gipfel_ID": "6001",
+                    "gipfelnr": "1",
+                    "gipfelname_d": "Pfaffenstein",
+                    "gipfelname_cz": "",
+                    "typ": "G",
+                    "status": "",
+                    "ngrd": "50.90010",
+                    "vgrd": "14.08250",
+                }
+            ]
+        )
+    )
+
+
+def test_build_verify_and_overlay_backfill_end_to_end(tmp_path: Path) -> None:
+    src_db = tmp_path / "personal.sqlite"
+    cache_dir = tmp_path / "cache"
+    out_dir = tmp_path / "out"
+    overlay_path = out_dir / "saechsische-schweiz.coords-only.tblight.json"
+
+    _seed_personal_elbsandstein_db(src_db)
+    _write_fake_elbsandstein_cache(cache_dir)
+
+    build_res = sp.build_starter_package(
+        src_db,
+        sp.ELBSANDSTEIN_CONFIG,
+        cache_dir=cache_dir,
+        out_dir=out_dir,
+        coords_overlay_path=overlay_path,
+        force=True,
+    )
+
+    zip_path = Path(build_res["output_zip"])
+    sha_path = Path(build_res["sha256_file"])
+    assert zip_path.is_file()
+    assert sha_path.is_file()
+    assert Path(build_res["coverage_json"]).is_file()
+    assert Path(build_res["coverage_md"]).is_file()
+    assert overlay_path.is_file()
+
+    # Private summit + its route were excluded; 3 public summits all have GPS (2 matched + 1 preserved)
+    assert build_res["counts"]["summits"] == 3
+    assert build_res["counts"]["routes"] == 2
+    assert build_res["coverage"]["with_coordinates"] == 3
+    assert build_res["coverage"]["coverage_pct"] == 100.0
+    assert build_res["coverage"]["unresolved_count"] == 0
+
+    # Verification gate passes against a fresh init_db.py canonical database
+    verify_res = sp.verify_starter_package(
+        zip_path, sp.ELBSANDSTEIN_CONFIG, min_coverage=95.0
+    )
+    assert verify_res["status"] == "ok"
+    assert verify_res["sha256_sidecar_verified"] is True
+    assert verify_res["summits_with_coordinates"] == 3
+    assert "sandsteinklettern.de" in verify_res["attribution"]
+
+    # Summit-only coordinate overlay backfills personal DB via fill-missing without touching notes/ascents
+    imp = catalog_pkg.import_catalog(
+        overlay_path, src_db, mode="fill-missing", create_backup=False
+    )
+    assert imp["entities"]["summits"]["updated"] == 2  # Talwächter + Pfaffenstein
+    assert imp["entities"]["summits"]["skipped"] == 1  # Querkopf already had GPS
+    assert imp["entities"]["routes"]["added"] == 0
+
+    con = sqlite3.connect(src_db)
+    try:
+        rows = dict(
+            con.execute(
+                "SELECT GIPFEL, GPS_B FROM GIPFEL WHERE ID IN (100, 101, 200)"
+            ).fetchall()
+        )
+        assert rows["Talwächter"] == pytest.approx(50.96120)
+        assert rows["Querkopf"] == pytest.approx(50.96188)
+        assert rows["Pfaffenstein"] == pytest.approx(50.90010)
+        # Personal notes and ascents remain completely intact
+        assert con.execute("SELECT NOTIZ FROM GIPFEL WHERE ID = 100").fetchone()[0] == "My summit note"
+        assert con.execute("SELECT COUNT(*) FROM BEGEHUNGEN").fetchone()[0] == 1
+    finally:
+        con.close()
+
+
+def test_build_blocks_on_unresolved_ambiguity_unless_allowed(tmp_path: Path) -> None:
+    src_db = tmp_path / "personal.sqlite"
+    cache_dir = tmp_path / "cache"
+    out_dir = tmp_path / "out"
+
+    _seed_personal_elbsandstein_db(src_db)
+    _write_fake_elbsandstein_cache(cache_dir, include_ambiguity=True)
+
+    with pytest.raises(sp.StarterGateError, match="unresolved"):
+        sp.build_starter_package(
+            src_db,
+            sp.ELBSANDSTEIN_CONFIG,
+            cache_dir=cache_dir,
+            out_dir=out_dir,
+            force=True,
+        )
+    # Coverage report is still written so the maintainer can review the ambiguity
+    assert (out_dir / "saechsische-schweiz.coverage.md").is_file()
+
+    # Passing allow_unresolved=True succeeds
+    res = sp.build_starter_package(
+        src_db,
+        sp.ELBSANDSTEIN_CONFIG,
+        cache_dir=cache_dir,
+        out_dir=out_dir,
+        allow_unresolved=True,
+        force=True,
+    )
+    assert res["coverage"]["ambiguous"] == 1
+
+
+def test_verify_blocks_tampered_checksum_bad_coords_and_share_profile(
+    tmp_path: Path,
+) -> None:
+    src_db = tmp_path / "personal.sqlite"
+    cache_dir = tmp_path / "cache"
+    out_dir = tmp_path / "out"
+
+    _seed_personal_elbsandstein_db(src_db)
+    _write_fake_elbsandstein_cache(cache_dir)
+
+    build_res = sp.build_starter_package(
+        src_db,
+        sp.ELBSANDSTEIN_CONFIG,
+        cache_dir=cache_dir,
+        out_dir=out_dir,
+        force=True,
+    )
+    zip_path = Path(build_res["output_zip"])
+    sha_path = Path(build_res["sha256_file"])
+
+    # 1. Tampered SHA-256 sidecar must fail
+    sha_path.write_text("0" * 64 + f"  {zip_path.name}\n", encoding="utf-8")
+    with pytest.raises(sp.StarterVerificationError, match="SHA-256 mismatch"):
+        sp.verify_starter_package(zip_path, sp.ELBSANDSTEIN_CONFIG)
+    sha_path.unlink()
+
+    # 2. Package containing (0, 0) coordinates must fail
+    bad_zero_pkg = _sample_package({"Rathen": [_summit_dict("BadZero", gps_lat=0.0, gps_lon=0.0)]})
+    bad_zero_pkg["attribution"] = "sandsteinklettern.de"
+    bad_zero_zip = tmp_path / "bad_zero.tblight.zip"
+    catalog_pkg.write_package(bad_zero_pkg, bad_zero_zip, fmt="zip", force=True)
+    with pytest.raises(sp.StarterVerificationError, match="zero_coordinate"):
+        sp.verify_starter_package(bad_zero_zip, sp.ELBSANDSTEIN_CONFIG)
+
+    # 3. Package with swapped/out-of-bbox coordinates must fail
+    bad_bbox_pkg = _sample_package({"Rathen": [_summit_dict("Swapped", gps_lat=14.07, gps_lon=50.96)]})
+    bad_bbox_pkg["attribution"] = "sandsteinklettern.de"
+    bad_bbox_zip = tmp_path / "bad_bbox.tblight.zip"
+    catalog_pkg.write_package(bad_bbox_pkg, bad_bbox_zip, fmt="zip", force=True)
+    with pytest.raises(sp.StarterVerificationError, match="swapped_lat_lon"):
+        sp.verify_starter_package(bad_bbox_zip, sp.ELBSANDSTEIN_CONFIG)
+
+    # 4. Share-profile package leaking notes must fail strict public check
+    share_pkg = _sample_package({"Rathen": [{**_summit_dict("WithNote", gps_lat=50.96, gps_lon=14.07), "notes": "Personal"}]})
+    share_pkg["profile"] = "share"
+    share_pkg["attribution"] = "sandsteinklettern.de"
+    share_zip = tmp_path / "share.tblight.zip"
+    catalog_pkg.write_package(share_pkg, share_zip, fmt="zip", force=True)
+    with pytest.raises(sp.StarterVerificationError, match="validation failed"):
+        sp.verify_starter_package(share_zip, sp.ELBSANDSTEIN_CONFIG)
+
+    # 5. Missing attribution must fail
+    no_attr_pkg = _sample_package({"Rathen": [_summit_dict("NoAttr", gps_lat=50.96, gps_lon=14.07)]})
+    no_attr_zip = tmp_path / "no_attr.tblight.zip"
+    catalog_pkg.write_package(no_attr_pkg, no_attr_zip, fmt="zip", force=True)
+    with pytest.raises(sp.StarterVerificationError, match="sandsteinklettern.de"):
+        sp.verify_starter_package(no_attr_zip, sp.ELBSANDSTEIN_CONFIG)
+
 
