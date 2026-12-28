@@ -47,6 +47,7 @@ from api_models import (
     GipfelListItem,
     GipfeltypLookup,
     Grade,
+    GradeUiaaLookup,
     GrdsprungLookup,
     GruppeDetail,
     GruppeLookup,
@@ -1614,6 +1615,15 @@ def get_gipfelgruppe_detail(gruppe_id: int):
 def get_grade_lookup():
     with db() as con:
         return rows(con, "SELECT GRDX, GRD, GRDR FROM GRADE ORDER BY GRDX")
+
+
+@app.get("/api/gradeuiaa", response_model=list[GradeUiaaLookup])
+def get_gradeuiaa():
+    with db() as con:
+        if not _has_column(con, "GRADEUIAA", "GRDXUIAA"):
+            return []
+        projection = _optional_columns_sql(con, "GRADEUIAA", "g", ("GRDUIAA",))
+        return rows(con, f'SELECT g.GRDXUIAA, {projection} FROM "GRADEUIAA" g ORDER BY g.GRDXUIAA')
 
 
 def _edit_lookup(table: str, columns: tuple[str, ...]):

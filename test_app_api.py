@@ -3903,3 +3903,21 @@ def test_weg_detail_msl_unavailable_and_partial_schema_resilience(canonical_clie
     assert partial['msl']['records'][0]['L'] is None
     assert partial['msl']['records'][0]['GRDXUIAA'] == 14
     assert partial['msl']['records'][0]['GRAD_UIAA_TEXT'] is None
+
+
+def test_gradeuiaa_lookup_ordering_mappings_and_missing_table(canonical_client):
+    response = canonical_client.get('/api/gradeuiaa')
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 30
+    assert [row['GRDXUIAA'] for row in data] == sorted(row['GRDXUIAA'] for row in data)
+    by_id = {row['GRDXUIAA']: row['GRDUIAA'] for row in data}
+    assert by_id[14] == 'VI+'
+    assert by_id[15] == 'VII-'
+    assert by_id[16] == 'VII'
+    schema = backend.app.openapi()['paths']['/api/gradeuiaa']['get']['responses']['200']
+    assert '$ref' in schema['content']['application/json']['schema']['items']
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE GRADEUIAA')
+    missing = canonical_client.get('/api/gradeuiaa')
+    assert missing.status_code == 200 and missing.json() == []
