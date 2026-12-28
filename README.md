@@ -192,7 +192,14 @@ Omitting a collection preserves its rows; `[]` clears it; explicit `null`, dupli
 - `records`: raw `ID`, `WEG_ID`, `NSL`, `L`, stored time strings `TZ`/`TK`/`TA`, `EINSTUFUNG`, `GRDXUIAA`/`GRDXAUIAA`/`GRDAUIAA` (preserving `0` = `A0`), plain-text notes `ZUSTIEG`/`EINSTIEG`/`ABSTIEG`/`SICHERUNG`, read-only `APUNKT`, and resolved `GRAD_UIAA_TEXT` / `GRAD_OBL_UIAA_TEXT` from `GRADEUIAA` (unknown references retain raw IDs with `null` labels).
 - `GET /api/gradeuiaa` returns ordered `GRDXUIAA`/`GRDUIAA` reference rows (for example `14 = VI+`, `15 = VII-`, `16 = VII`), or `[]` when `GRADEUIAA` is absent.
 
-Route-level MSL write payloads, inline summaries, duplicate deletion, and UI controls are pending implementation.
+`POST /api/wege` and `PUT /api/wege/<id>` accept an optional nested `msl` payload in the same atomic transaction as route fields and attributes:
+
+- Omitting `msl` preserves all stored `MSL` rows (including on databases without `MSL` or routes with duplicate `MSL` rows).
+- Passing an object (for example `{"NSL": 11, "L": 400, "TZ": "0,5", "GRDXUIAA": 15, "GRDAUIAA": 0}`, or `{}` for a sparse row) creates one row when absent or updates only the supplied subfields on the sole existing row, preserving row `ID`, read-only `APUNKT`, and omitted subfields. Passing `null` for a subfield clears it.
+- Passing `"msl": null` removes the sole `MSL` row (or is a no-op when absent). Route type (`TYP`) and `MSL` remain independent: adding, editing, or removing `MSL` never changes `TYP`.
+- Newly supplied or changed values are validated: `NSL` and `L` must be positive 64-bit integers; `TZ`/`TK`/`TA` accept nonnegative decimal hours with comma or dot (`"1,5"` / `"1.5"` → `"1.5"`, blank clears to `null`, untouched legacy strings stay unchanged); `GRDXUIAA`/`GRDXAUIAA` must exist in `GRADEUIAA`; `GRDAUIAA` is `null` or `0..5` (`0 = A0`). Invalid values return **422**, duplicate `MSL` conflicts return **409**, and missing/incompatible `MSL` or `GRADEUIAA` schema returns **503**—rolling back the entire route save.
+
+Inline summaries, selected-duplicate deletion, and UI controls are pending implementation.
 
 ### Ascent Write API
 

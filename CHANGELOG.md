@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Route detail (`GET /api/wege/{id}`) now exposes resolved route type (`TYP_TEXT`) and lossless route-level multi-pitch metadata (`msl` states `unavailable`, `absent`, `single`, and `conflict`), paired with a typed `GET /api/gradeuiaa` lookup and atomic nested `msl` create/update/clear/remove support on `POST`/`PUT /api/wege` (#31). Route type stays independent of multi-pitch data, aid grade `0` (`A0`) and untouched legacy decimal-comma times are preserved, edited decimal-hour times normalize to dot notation, duplicate records return HTTP 409 on MSL edits without blocking ordinary route edits, and missing optional schema only affects MSL writes.
 - Climbing-day ascents and saved rope-team members now support persisted drag-and-drop. Participant drafts can be reordered without writing until Save; saved-team reordering preserves participant IDs and metadata (#23).
 - Geographic parent-child tables and flat route results now support handle-based sibling reordering without altering unrelated tables or submitting filtered/page-only permutations (#23).
 - Geographic tree siblings now expose accessible drag handles and drop indicators. Reordering persists relative to same-scope anchors; countries/groups remain alphabetical, and failures preserve committed order and selection (#23).
