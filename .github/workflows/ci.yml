@@ -118,7 +118,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      code-quality: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -149,22 +148,6 @@ jobs:
           name: coverage-badge
           path: coverage-artifacts/badge.json
           retention-days: 1
-
-      - name: Upload backend coverage to GitHub Code Quality
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
-        uses: actions/upload-code-coverage@v1
-        with:
-          file: coverage-artifacts/backend/coverage.xml
-          language: Python
-          label: code-coverage/pytest
-
-      - name: Upload frontend coverage to GitHub Code Quality
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
-        uses: actions/upload-code-coverage@v1
-        with:
-          file: coverage-artifacts/frontend/cobertura-coverage.xml
-          language: TypeScript
-          label: code-coverage/vitest
 
   update-badges:
     needs: coverage

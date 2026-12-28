@@ -13,11 +13,15 @@
 | UI components | React Aria Components (unstyled, accessible), CSS Modules + design tokens |
 | Charts | Chart.js (bundled, tree-shaken, lazy-loaded with the Statistik view) |
 | i18n | Own typed message catalogs (`frontend/src/i18n/`), React Aria `I18nProvider`, browser `Intl` |
-| Tests | `pytest` (backend), Vitest + Testing Library + jsdom (frontend) |
+| Tests | `pytest` + `pytest-cov` (backend), Vitest + `@vitest/coverage-v8` + Testing Library + jsdom (frontend) |
 | Lint | oxlint (TypeScript, React, react-hooks, jsx-a11y, vitest rules) |
-| CI | GitHub Actions: `test` (pytest + single OpenAPI export artifact) → `frontend` (`needs: test`; codegen, typecheck, lint, test, build) |
+| CI | GitHub Actions: `test` (pytest + coverage + single OpenAPI export artifact) → `frontend` (`needs: test`; codegen, typecheck, lint, test:coverage, build) → `coverage` (combined summary + badge JSON) → `update-badges` (main/schedule/dispatch only, orphan `badges` branch) |
 
 ## Key Decisions
+
+- **CI coverage, badges, and community health (`ci.yml`, `pyproject.toml`, `scripts/coverage_badge.py`, #77, 2026-12-28)**:
+  - *Self-contained badge pipeline on orphan `badges` branch*: `test` (`pytest-cov`, configured in `pyproject.toml`) and `frontend` (`@vitest/coverage-v8`) upload JSON/Cobertura artifacts; `coverage` writes a combined Backend + Frontend line-coverage table to `$GITHUB_STEP_SUMMARY` via stdlib-only `scripts/coverage_badge.py`, and `update-badges` (`permissions: contents: write`, non-PR runs on `main` only) publishes Shields.io endpoint JSON (`coverage.json`) to an orphan `badges` branch with zero third-party services or secrets.
+  - *No `actions/upload-code-coverage@v1`*: GitHub Code Quality requires an organization-owned repository and returns HTTP 404 on personal repositories (`xtough/tblight`), so Cobertura upload to GitHub Code Quality is intentionally omitted.
 
 - **Elbsandstein starter package & Brutscher DB coordinate enrichment (`starter_pkg.py`, `starter_overrides/saechsische-schweiz.json`, #45, #65, 2026-12-28)**:
   - *Standalone stdlib-only maintainer pipeline (`fetch` -> `build` -> `verify`)*: Kept completely decoupled from `app.py`, `catalog_pkg.py`, and Firebird migration; reuses `catalog_pkg` (`export_catalog`, `validate_package_data`, `write_package`, `import_catalog`) and `init_db` (`init_database`) directly with zero new runtime dependencies.
