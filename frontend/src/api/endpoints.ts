@@ -10,6 +10,7 @@ import type {
   GipfelParams,
   HierarchyDeleteRequest,
   HierarchySaveRequest,
+  MslDuplicateDeleteRequest,
   PersonInput,
   ReorderRequest,
   TagesnotizCreateInput,
@@ -115,6 +116,20 @@ export async function reorderEntity(request: ReorderRequest, signal?: Signal) {
 
 export const fetchGrades = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/grade_lookup', { signal }))
+
+export const fetchGradeUiaa = async (signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gradeuiaa', { signal }))
+
+export const deleteWegMslDuplicate = async (
+  { wegId, mslId }: MslDuplicateDeleteRequest,
+  signal?: Signal,
+) =>
+  unwrap(
+    await apiClient.DELETE('/api/wege/{weg_id}/msl/{msl_id}', {
+      params: { path: { weg_id: wegId, msl_id: mslId } },
+      signal,
+    }),
+  )
 
 export const fetchGipfeltypen = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/gipfeltypen', { signal }))

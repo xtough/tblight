@@ -35,6 +35,7 @@ export type GebietInput = Schemas['GebietPayload']
 export type GruppeInput = Schemas['GruppePayload']
 export type GipfelInput = Schemas['GipfelPayload']
 export type WegInput = Schemas['WegPayload']
+export type WegMslInput = Schemas['WegMslPayload']
 export type BegehungInput = Schemas['BegehungPayload']
 export type SeilschaftInput = Schemas['SeilschaftEntry']
 export type HierarchyEntity = 'land' | 'region' | 'gebiet' | 'gruppe' | 'gipfel' | 'weg'
@@ -47,6 +48,7 @@ export type HierarchySaveRequest = { id?: number } & (
   | { entity: 'weg'; payload: WegInput }
 )
 export interface HierarchyDeleteRequest { entity: HierarchyEntity; id: number; force?: boolean }
+export interface MslDuplicateDeleteRequest { wegId: number; mslId: number }
 export type ReorderResult = Schemas['ReorderResult']
 export type ReorderRequest =
   | { entity: 'regionen'; payload: Schemas['RegionReorderPayload'] }
@@ -64,6 +66,7 @@ export type EditLookup =
   | Schemas['InfoLookup'] | Schemas['LageLookup'] | Schemas['NeigungLookup'] | Schemas['SicherungLookup']
 
 export type Grade = Schemas['Grade']
+export type GradeUiaaLookup = Schemas['GradeUiaaLookup']
 export type Person = Schemas['Person']
 export type PersonTopArea = Schemas['PersonTopArea']
 export type PersonSummary = Schemas['PersonSummary']
@@ -98,6 +101,10 @@ export type WegLageTag = Schemas['WegLageTag']
 export type WegEignungTag = Schemas['WegEignungTag']
 export type WegInfoTag = Schemas['WegInfoTag']
 export type WegVariantRef = Schemas['WegVariantRef']
+export type WegMslRecord = Schemas['WegMslRecord']
+export type WegMslDetail = Schemas['WegMslDetail']
+export type MslStatus = WegMslDetail['status']
+export type MslSummarySource = Pick<WegListItem, 'TYP' | 'TYP_TEXT' | 'MSL_COUNT' | 'MSL_NSL' | 'MSL_L'>
 export type WegDetail = Schemas['WegDetail']
 
 export type OwnerRole = Schemas['BegehungListItem']['OWNER_ROLE']

@@ -343,6 +343,7 @@ export const wegDetail: WegDetail = {
   info: [],
   parent_weg: null,
   varianten: [],
+  msl: { status: 'absent', records: [] },
   begehungen: [
     { ID: 501, DATUM: '2024-05-17', NOTIZ: null, PARTNER: 'Erika Berg, Max Muster', STIL: 'af', ART: 'Vorstieg', EIGENE: true },
     { ID: 17, DATUM: '1906-04-01', NOTIZ: null, PARTNER: 'Oscar Schuster', STIL: null, ART: null, EIGENE: false },

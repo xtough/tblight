@@ -8,8 +8,10 @@ import {
   useDeleteBegehung,
   useDeleteHierarchy,
   useDeletePerson,
+  useDeleteWegMslDuplicate,
   useEditLookup,
   useGebietDetail,
+  useGradeUiaa,
   useGruppeDetail,
   useGruppen,
   useLandDetail,
@@ -227,5 +229,57 @@ describe('query hooks', () => {
     expect(invalidatedKeys).toContain(JSON.stringify(['owner']))
     expect(invalidatedKeys).toContain(JSON.stringify(['begehungen']))
     expect(invalidatedKeys).toContain(JSON.stringify(['stats']))
+  })
+
+  it('fetches typed UIAA grades and deletes selected MSL duplicate with invalidation and error semantics', async () => {
+    const { client, fetchSpy, wrapper } = setup()
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify([{ GRDXUIAA: 14, GRDUIAA: 'VI+' }, { GRDXUIAA: 15, GRDUIAA: 'VII-' }]), { status: 200 }),
+    )
+    const uiaa = renderHook(() => useGradeUiaa(), { wrapper })
+    await waitFor(() => expect(uiaa.result.current.isSuccess).toBe(true))
+    expect(new URL((fetchSpy.mock.calls[0]![0] as Request).url).pathname).toBe('/api/gradeuiaa')
+    expect(uiaa.result.current.data).toEqual([{ GRDXUIAA: 14, GRDUIAA: 'VI+' }, { GRDXUIAA: 15, GRDUIAA: 'VII-' }])
+
+    const invSpy = vi.spyOn(client, 'invalidateQueries')
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ deleted: { MSL: 1 } }), { status: 200 }))
+    const delHook = renderHook(() => useDeleteWegMslDuplicate(), { wrapper })
+    await delHook.result.current.mutateAsync({ wegId: 12, mslId: 302 })
+    const delReq = fetchSpy.mock.calls[1]![0] as Request
+    expect(delReq.method).toBe('DELETE')
+    expect(new URL(delReq.url).pathname).toBe('/api/wege/12/msl/302')
+    expect(new URL(delReq.url).search).toBe('')
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['wege'] })
+    expect(invSpy).toHaveBeenCalledWith({ queryKey: ['begehungen'] })
+
+    invSpy.mockClear()
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'No duplicate conflict remains' }), { status: 409 }),
+    )
+    await expect(delHook.result.current.mutateAsync({ wegId: 12, mslId: 301 })).rejects.toMatchObject({
+      status: 409,
+      detail: 'No duplicate conflict remains',
+    })
+    expect(invSpy).not.toHaveBeenCalled()
+
+    // Verify nested MSL route save payload typing (partial, nullable subfield, explicit null)
+    const saveHook = renderHook(() => useSaveHierarchy(), { wrapper })
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ ID: 12 }), { status: 200 }))
+    await saveHook.result.current.mutateAsync({
+      entity: 'weg',
+      id: 12,
+      payload: { WEG: 'Memory', GIPFEL_ID: 1, msl: { NSL: 4, GRDAUIAA: 0, TZ: null } },
+    })
+    await saveHook.result.current.mutateAsync({
+      entity: 'weg',
+      id: 12,
+      payload: { WEG: 'Memory', GIPFEL_ID: 1, msl: null },
+    })
+    expect(await (fetchSpy.mock.calls[3]![0] as Request).json()).toEqual({
+      WEG: 'Memory', GIPFEL_ID: 1, msl: { NSL: 4, GRDAUIAA: 0, TZ: null },
+    })
+    expect(await (fetchSpy.mock.calls[4]![0] as Request).json()).toEqual({
+      WEG: 'Memory', GIPFEL_ID: 1, msl: null,
+    })
   })
 })

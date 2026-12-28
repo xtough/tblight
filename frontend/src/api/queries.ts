@@ -8,6 +8,7 @@ import type {
   GipfelParams,
   HierarchyDeleteRequest,
   HierarchySaveRequest,
+  MslDuplicateDeleteRequest,
   PersonInput,
   ReorderRequest,
   TagesnotizCreateInput,
@@ -42,6 +43,8 @@ export const queries = {
     queryOptions({ queryKey: ['edit-lookups', name], queryFn: ({ signal }) => api.fetchEditLookup(name, signal), ...STATIC_LOOKUP }),
   grades: () =>
     queryOptions({ queryKey: ['grades'], queryFn: ({ signal }) => api.fetchGrades(signal), ...STATIC_LOOKUP }),
+  gradeUiaa: () =>
+    queryOptions({ queryKey: ['gradeuiaa'], queryFn: ({ signal }) => api.fetchGradeUiaa(signal), ...STATIC_LOOKUP }),
   gipfeltypen: () =>
     queryOptions({ queryKey: ['gipfeltypen'], queryFn: ({ signal }) => api.fetchGipfeltypen(signal), ...STATIC_LOOKUP }),
   wegetypen: () =>
@@ -119,6 +122,7 @@ export const useGruppeDetail = (id: number) => useQuery(queries.gruppeDetail(id)
 export const useGruppen = (gebietId?: number) => useQuery(queries.gruppen(gebietId))
 export const useEditLookup = (name: EditLookupName) => useQuery(queries.editLookup(name))
 export const useGrades = () => useQuery(queries.grades())
+export const useGradeUiaa = () => useQuery(queries.gradeUiaa())
 export const usePersonen = () => useQuery(queries.personen())
 export const usePersonDetail = (id: number) => useQuery(queries.personDetail(id))
 export const useGipfel = (params: GipfelParams) => useQuery(queries.gipfel(params))
@@ -150,6 +154,14 @@ export function useSaveHierarchy() {
 export function useDeleteHierarchy() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (request: HierarchyDeleteRequest) => api.deleteHierarchy(request), onSuccess: () => invalidateLogbook(qc) })
+}
+
+export function useDeleteWegMslDuplicate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (request: MslDuplicateDeleteRequest) => api.deleteWegMslDuplicate(request),
+    onSuccess: () => invalidateLogbook(qc),
+  })
 }
 
 export function useCreateBegehung() {
