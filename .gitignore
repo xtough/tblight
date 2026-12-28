@@ -24,3 +24,6 @@ frontend/src/api/openapi.generated.json
 frontend/src/api/schema.generated.ts
 .playwright-mcp/
 temp/
+starter_build/
+*.tblight.zip
+*.tblight.zip.sha256

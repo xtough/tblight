@@ -2,8 +2,8 @@
 
 ## 1. Repository Hygiene & CLI Scaffolding
 
-- [ ] 1.1 Update `.gitignore` to exclude `starter_build/`, `*.tblight.zip`, and `*.tblight.zip.sha256`, and verify via `git check-ignore -v starter_build/cache/bdb/gipfel_1.json starter_build/out/saechsische-schweiz.tblight.zip saechsische-schweiz.tblight.zip.sha256` that all local cache, report, and release artifacts are ignored
-- [ ] 1.2 Create `starter_pkg.py` CLI skeleton with `--help` for root and `fetch`, `build`, and `verify` subcommands plus Elbsandstein (`Sächsische Schweiz`) region configuration (`gebietid=19`, `Steine -> Gebiet der Steine` alias, bounding box `[50.75..51.10, 13.85..14.50]`), and verify `python starter_pkg.py --help` and subcommand `--help` exit with status 0
+- [x] 1.1 Update `.gitignore` to exclude `starter_build/`, `*.tblight.zip`, and `*.tblight.zip.sha256`, and verify via `git check-ignore -v starter_build/cache/bdb/gipfel_1.json starter_build/out/saechsische-schweiz.tblight.zip saechsische-schweiz.tblight.zip.sha256` that all local cache, report, and release artifacts are ignored
+- [x] 1.2 Create `starter_pkg.py` CLI skeleton with `--help` for root and `fetch`, `build`, and `verify` subcommands plus Elbsandstein (`Sächsische Schweiz`) region configuration (`gebietid=19`, `Steine -> Gebiet der Steine` alias, bounding box `[50.75..51.10, 13.85..14.50]`), and verify `python starter_pkg.py --help` and subcommand `--help` exit with status 0
 
 ## 2. Brutscher DB Fetcher, Local Cache & Payload Decoder
 
