@@ -18,7 +18,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 ## 3. Manual duplicate resolution and safe deletion
 
 - [x] 3.1 Implement typed route-scoped selected-duplicate DELETE with same-transaction ownership/cardinality checks and standard deleted counts. Verify exactly-one-row deletion, preserved surviving records/type/ascents, missing/mismatched IDs, stale conflict refusal, partial-schema rejection, and unsupported-FK rollback.
-- [ ] 3.2 Retain/extend existing route and hierarchy MSL deletion regressions for type-0 and type-10 routes, duplicate rows, warning counts, confirmation, and unrelated-data preservation. Verify unsupported nonempty SL/SLBEGEHUNGEN dependencies refuse/roll back even with force, without introducing legacy cascades.
+- [x] 3.2 Retain/extend existing route and hierarchy MSL deletion regressions for type-0 and type-10 routes, duplicate rows, warning counts, confirmation, and unrelated-data preservation. Verify unsupported nonempty SL/SLBEGEHUNGEN dependencies refuse/roll back even with force, without introducing legacy cascades.
 - [ ] 3.3 Document selected-row resolution, irreversible deletion/backup guidance, and the supported-versus-legacy cascade boundary; verify documented statuses against tests and update changelog/journal for delivered behavior.
 
 ## 4. Set-based inline metadata

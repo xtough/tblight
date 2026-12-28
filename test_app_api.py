@@ -4300,3 +4300,83 @@ def test_delete_selected_msl_duplicate_ownership_cardinality_schema_and_fk_safet
         con.execute('DROP TABLE MSL')
         con.execute('CREATE TABLE MSL (WEG_ID INTEGER NOT NULL, NSL INTEGER)')
     assert canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/301").status_code == 503
+
+
+def test_route_and_hierarchy_deletion_handles_duplicate_msl_and_refuses_nonempty_legacy_pitch_tables(canonical_client):
+    # Two areas: one target subtree, one unrelated survivor
+    country = canonical_client.post('/api/laender', json={'LAND': 'Norway', 'NKZ': 'NO'}).json()
+    region = canonical_client.post('/api/regionen', json={'REGION': 'Lofoten', 'LAND_ID': country['ID']}).json()
+    target_area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Target', 'REGION_ID': region['ID']}).json()
+    other_area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Survivor', 'REGION_ID': region['ID']}).json()
+    target_summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Presten', 'GEBIET_ID': target_area['ID'], 'TYP': 2}).json()
+    other_summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Vagakallen', 'GEBIET_ID': other_area['ID'], 'TYP': 2}).json()
+
+    r_typ0 = canonical_client.post('/api/wege', json={'WEG': 'Vestpillaren', 'GIPFEL_ID': target_summit['ID'], 'TYP': 0}).json()
+    r_typ10 = canonical_client.post('/api/wege', json={'WEG': 'Alpine Line', 'GIPFEL_ID': target_summit['ID'], 'TYP': 10}).json()
+    r_other = canonical_client.post('/api/wege', json={
+        'WEG': 'Survivor Route', 'GIPFEL_ID': other_summit['ID'], 'TYP': 0, 'msl': {'NSL': 9},
+    }).json()
+    person = canonical_client.post('/api/personen', json={'NAME': 'Leader'}).json()
+    ascent = canonical_client.post('/api/begehungen', json={
+        'WEG_ID': r_typ10['ID'],
+        'DATUM': '2026-07-10',
+        'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 0}],
+    }).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL) VALUES (401, ?, 11)', (r_typ0['ID'],))
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL) VALUES (402, ?, 12)', (r_typ0['ID'],))
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL) VALUES (403, ?, 6)', (r_typ10['ID'],))
+
+    # Direct route deletion warns with exact duplicate MSL count (independent of TYP=0) and cascades on force
+    warn_weg = canonical_client.delete(f"/api/wege/{r_typ0['ID']}")
+    assert warn_weg.status_code == 409
+    assert warn_weg.json()['detail']['dependents'] == {'MSL': 2}
+    del_weg = canonical_client.delete(f"/api/wege/{r_typ0['ID']}?force=true")
+    assert del_weg.status_code == 200
+    assert del_weg.json()['deleted'] == {'MSL': 2, 'WEGE': 1}
+    assert canonical_client.get(f"/api/wege/{r_other['ID']}").json()['msl']['records'][0]['NSL'] == 9
+
+    # Add legacy SL (referencing WEGE and MSL) and SLBEGEHUNGEN (referencing BEGEHUNGEN) with nonempty rows
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.executescript(f'''
+            CREATE TABLE SL (
+                ID INTEGER PRIMARY KEY,
+                WEG_ID INTEGER NOT NULL,
+                MSL_ID INTEGER,
+                FOREIGN KEY (WEG_ID) REFERENCES WEGE(ID) ON DELETE RESTRICT,
+                FOREIGN KEY (MSL_ID) REFERENCES MSL(ID) ON DELETE RESTRICT
+            );
+            CREATE TABLE SLBEGEHUNGEN (
+                ID INTEGER PRIMARY KEY,
+                BEGEHUNG_ID INTEGER NOT NULL,
+                SL_ID INTEGER NOT NULL,
+                FOREIGN KEY (BEGEHUNG_ID) REFERENCES BEGEHUNGEN(ID) ON DELETE RESTRICT,
+                FOREIGN KEY (SL_ID) REFERENCES SL(ID) ON DELETE RESTRICT
+            );
+            INSERT INTO SL (ID, WEG_ID, MSL_ID) VALUES (1, {r_typ10['ID']}, 403);
+            INSERT INTO SLBEGEHUNGEN (ID, BEGEHUNG_ID, SL_ID) VALUES (1, {ascent['ID']}, 1);
+        ''')
+
+    # Route, summit, and area deletion ALL refuse/roll back with 409 even when force=true
+    for url in (
+        f"/api/wege/{r_typ10['ID']}?force=true",
+        f"/api/gipfel/{target_summit['ID']}?force=true",
+        f"/api/gebiete/{target_area['ID']}?force=true",
+    ):
+        refused = canonical_client.delete(url)
+        assert refused.status_code == 409, f'Expected 409 for {url}, got {refused.status_code}'
+    assert canonical_client.get(f"/api/wege/{r_typ10['ID']}").json()['ID'] == r_typ10['ID']
+    assert canonical_client.get(f"/api/wege/{r_typ10['ID']}").json()['msl']['status'] == 'single'
+    assert canonical_client.get(f"/api/begehungen/{ascent['ID']}").json()['ID'] == ascent['ID']
+
+    # Once legacy pitch tables are empty (0 rows), canonical area deletion warns and succeeds on force
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DELETE FROM SLBEGEHUNGEN')
+        con.execute('DELETE FROM SL')
+    warn_area = canonical_client.delete(f"/api/gebiete/{target_area['ID']}")
+    assert warn_area.status_code == 409
+    assert warn_area.json()['detail']['dependents']['MSL'] == 1
+    del_area = canonical_client.delete(f"/api/gebiete/{target_area['ID']}?force=true")
+    assert del_area.status_code == 200
+    assert del_area.json()['deleted']['MSL'] == 1
+    assert canonical_client.get(f"/api/wege/{r_other['ID']}").json()['msl']['status'] == 'single'

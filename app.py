@@ -591,12 +591,16 @@ def _hierarchy_subtree(table: str, record_id: int) -> dict[str, tuple[str, list]
     return selections
 
 
-def _subtree_dependents(selections: dict[str, tuple[str, list]]) -> dict[str, tuple[str, list]]:
+def _subtree_dependents(
+    con: sqlite3.Connection, selections: dict[str, tuple[str, list]]
+) -> dict[str, tuple[str, list]]:
     result = dict(selections)
-    query, params = result["WEGE"]
-    result["BEGEHUNGEN"] = (f'SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({query})', params)
-    query, params = result["BEGEHUNGEN"]
-    result["SEILSCHAFT"] = (f'SELECT ID FROM SEILSCHAFT WHERE BEGEHUNG_ID IN ({query})', params)
+    weg_query, weg_params = result["WEGE"]
+    result["BEGEHUNGEN"] = (f'SELECT ID FROM BEGEHUNGEN WHERE WEG_ID IN ({weg_query})', weg_params)
+    beg_query, beg_params = result["BEGEHUNGEN"]
+    result["SEILSCHAFT"] = (f'SELECT ID FROM SEILSCHAFT WHERE BEGEHUNG_ID IN ({beg_query})', beg_params)
+    if {"ID", "WEG_ID"} <= _table_columns(con, "MSL"):
+        result["MSL"] = (f'SELECT ID FROM MSL WHERE WEG_ID IN ({weg_query})', weg_params)
     return result
 
 
@@ -674,7 +678,7 @@ def _delete_upper_hierarchy(table: str, record_id: int, force: bool):
                     _ensure_table_writable(con, child, ("WEG_ID", key), (("WEG_ID", "WEGE", "ID"), (key, lookup, "ID")))
             if counts.get("MSL"):
                 _ensure_table_writable(con, "MSL", ("WEG_ID",), (("WEG_ID", "WEGE", "ID"),))
-            dependent_selections = _subtree_dependents(selections)
+            dependent_selections = _subtree_dependents(con, selections)
             blocked = _unsupported_subtree_dependencies(con, dependent_selections)
             if blocked:
                 raise HTTPException(status_code=409, detail={
