@@ -23,7 +23,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 
 ## 4. Set-based inline metadata
 
-- [ ] 4.1 Add schema-aware grouped MSL summaries and typed fields to route list/tree/summit and ascent flat/day/detail responses. Verify all classification combinations, absent/partial schema, empty records, duplicate conflicts with null totals, stable route/ascent counts, filtering, ordering, and pagination.
+- [x] 4.1 Add schema-aware grouped MSL summaries and typed fields to route list/tree/summit and ascent flat/day/detail responses. Verify all classification combinations, absent/partial schema, empty records, duplicate conflicts with null totals, stable route/ascent counts, filtering, ordering, and pagination.
 - [ ] 4.2 Verify summary reads have bounded query count independent of displayed rows and use no detail query per row; test a multi-row fixture plus duplicate MSL data, documenting the shared summary decision in the journal.
 - [ ] 4.3 Document the delivered inline fields and duplicate-summary semantics; verify API examples agree across every affected response and run offline contract export tests.
 

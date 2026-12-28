@@ -424,6 +424,11 @@ class GipfelWeg(BaseModel):
     GRDO: Optional[str] = None
     STATUS: Optional[int] = None
     STATUS_TEXT: Optional[str] = None
+    TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
+    MSL_COUNT: Optional[int] = None
+    MSL_NSL: Optional[int] = None
+    MSL_L: Optional[int] = None
     QW: Optional[int]
     NOTIZ: Optional[str]
     CRUX: Optional[str]
@@ -486,6 +491,11 @@ class WegListItem(BaseModel):
     GRDO: Optional[str] = None
     STATUS: Optional[int] = None
     STATUS_TEXT: Optional[str] = None
+    TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
+    MSL_COUNT: Optional[int] = None
+    MSL_NSL: Optional[int] = None
+    MSL_L: Optional[int] = None
     QW: Optional[int]
     BESCHREIBUNG: Optional[str]
     CRUX: Optional[str]
@@ -545,6 +555,11 @@ class WegeTreeWegItem(BaseModel):
     GRDO: Optional[str] = None
     STATUS: Optional[int] = None
     STATUS_TEXT: Optional[str] = None
+    TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
+    MSL_COUNT: Optional[int] = None
+    MSL_NSL: Optional[int] = None
+    MSL_L: Optional[int] = None
     QW: Optional[int]
     N_BEGEHUNGEN: int
     CHARAKTER: Optional[str]
@@ -778,6 +793,11 @@ class RoleSplitCounts(BaseModel):
 class BegehungListItem(BaseModel):
     ID: int
     GRDO: Optional[str] = None
+    TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
+    MSL_COUNT: Optional[int] = None
+    MSL_NSL: Optional[int] = None
+    MSL_L: Optional[int] = None
     DATUM: Optional[str]
     NOTIZ: Optional[str]
     WEG: Optional[str]
@@ -938,6 +958,11 @@ class BegehungDetail(BaseModel):
     WEG: Optional[str]
     GRDX: Optional[int]
     GRAD_TEXT: Optional[str]
+    TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
+    MSL_COUNT: Optional[int] = None
+    MSL_NSL: Optional[int] = None
+    MSL_L: Optional[int] = None
     GIPFEL: Optional[str]
     GEBIET: Optional[str]
     REGION: Optional[str]

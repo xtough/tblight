@@ -4380,3 +4380,96 @@ def test_route_and_hierarchy_deletion_handles_duplicate_msl_and_refuses_nonempty
     assert del_area.status_code == 200
     assert del_area.json()['deleted']['MSL'] == 1
     assert canonical_client.get(f"/api/wege/{r_other['ID']}").json()['msl']['status'] == 'single'
+
+
+def test_inline_msl_summaries_across_routes_and_ascents_preserve_cardinality(canonical_client):
+    seed = _seed_canonical_route(canonical_client, typ=0, name='Ordinary')
+    summit_id = seed['GIPFEL_ID']
+    r_sport_mp = canonical_client.post('/api/wege', json={
+        'WEG': 'Sport MP', 'GIPFEL_ID': summit_id, 'TYP': 0, 'msl': {'NSL': 11, 'L': 400},
+    }).json()
+    r_alpine_only = canonical_client.post('/api/wege', json={
+        'WEG': 'Alpine Only', 'GIPFEL_ID': summit_id, 'TYP': 10,
+    }).json()
+    r_sparse = canonical_client.post('/api/wege', json={
+        'WEG': 'Sparse MSL', 'GIPFEL_ID': summit_id, 'TYP': 10, 'msl': {},
+    }).json()
+    r_dup = canonical_client.post('/api/wege', json={
+        'WEG': 'Duplicate MSL', 'GIPFEL_ID': summit_id, 'TYP': 0,
+    }).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (601, ?, 8, 250)', (r_dup['ID'],))
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (602, ?, 12, 500)', (r_dup['ID'],))
+
+    person = canonical_client.post('/api/personen', json={'VORNAME': 'Eva', 'NAME': 'Owner'}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (1, ?, ?)', (person['ID'], 'F'))
+
+    ascents = {}
+    for route in (seed, r_sport_mp, r_alpine_only, r_sparse, r_dup):
+        ascents[route['ID']] = canonical_client.post('/api/begehungen', json={
+            'WEG_ID': route['ID'],
+            'DATUM': '2026-08-15',
+            'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 0}],
+        }).json()
+
+    expected = {
+        seed['ID']: (0, 'Kletterweg', 0, None, None),
+        r_sport_mp['ID']: (0, 'Kletterweg', 1, 11, 400),
+        r_alpine_only['ID']: (10, 'Alpine Kletterroute', 0, None, None),
+        r_sparse['ID']: (10, 'Alpine Kletterroute', 1, None, None),
+        r_dup['ID']: (0, 'Kletterweg', 2, None, None),
+    }
+
+    def check_rows(items, id_key='ID'):
+        assert len(items) == 5
+        for item in items:
+            assert (item['TYP'], item['TYP_TEXT'], item['MSL_COUNT'], item['MSL_NSL'], item['MSL_L']) == expected[item[id_key]]
+
+    # 1) Flat route list + pagination stability
+    flat_routes = canonical_client.get('/api/wege', params={'gipfel_id': summit_id, 'page_size': 2, 'page': 1}).json()
+    assert flat_routes['total'] == 5 and len(flat_routes['items']) == 2
+    all_routes = canonical_client.get('/api/wege', params={'gipfel_id': summit_id}).json()
+    assert all_routes['total'] == 5
+    check_rows(all_routes['items'])
+
+    # 2) Geographic tree routes
+    tree_routes = canonical_client.get('/api/wege/tree', params={'level': 'wege', 'parent_id': summit_id}).json()
+    check_rows(tree_routes['items'])
+
+    # 3) Summit detail routes
+    summit_detail = canonical_client.get(f'/api/gipfel/{summit_id}').json()
+    check_rows(summit_detail['wege'])
+
+    # 4) Flat ascent list + pagination stability
+    flat_ascents = canonical_client.get('/api/begehungen', params={'page_size': 2, 'page': 1}).json()
+    assert flat_ascents['total'] == 5 and len(flat_ascents['items']) == 2
+    all_ascents = canonical_client.get('/api/begehungen').json()
+    assert all_ascents['total'] == 5
+    check_rows(all_ascents['items'], id_key='WEG_ID')
+
+    # 5) Temporal day detail
+    day_detail = canonical_client.get('/api/begehungen/zeit/2026/8/15').json()
+    assert day_detail['summary']['N_TOTAL'] == 5
+    check_rows(day_detail['items'], id_key='WEG_ID')
+
+    # 6) Ascent detail
+    for route_id, exp in expected.items():
+        beg_detail = canonical_client.get(f"/api/begehungen/{ascents[route_id]['ID']}").json()
+        assert (beg_detail['TYP'], beg_detail['TYP_TEXT'], beg_detail['MSL_COUNT'], beg_detail['MSL_NSL'], beg_detail['MSL_L']) == exp
+
+    # Partial MSL schema (no L column) and missing MSL table
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+        con.execute('CREATE TABLE MSL (WEG_ID INTEGER NOT NULL, NSL INTEGER)')
+        con.execute('INSERT INTO MSL (WEG_ID, NSL) VALUES (?, 7)', (r_sport_mp['ID'],))
+    partial_list = canonical_client.get('/api/wege', params={'gipfel_id': summit_id}).json()['items']
+    mp_row = next(r for r in partial_list if r['ID'] == r_sport_mp['ID'])
+    assert (mp_row['MSL_COUNT'], mp_row['MSL_NSL'], mp_row['MSL_L']) == (1, 7, None)
+
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+    no_msl_weg = canonical_client.get('/api/wege', params={'gipfel_id': summit_id}).json()['items'][0]
+    assert (no_msl_weg['MSL_COUNT'], no_msl_weg['MSL_NSL'], no_msl_weg['MSL_L']) == (None, None, None)
+    no_msl_beg = canonical_client.get(f"/api/begehungen/{ascents[r_sport_mp['ID']]['ID']}").json()
+    assert (no_msl_beg['MSL_COUNT'], no_msl_beg['MSL_NSL'], no_msl_beg['MSL_L']) == (None, None, None)

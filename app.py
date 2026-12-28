@@ -2182,7 +2182,46 @@ def _lookup_text(con, table: str, column: str, value: Optional[int]) -> Optional
     return row[0] if row else None
 
 
-def _weg_inline_metadata_sql(existing: set[str], weg_cols: set[str]) -> tuple[str, str]:
+def _weg_msl_summary_sql(
+    con: sqlite3.Connection, existing: set[str], weg_cols: set[str]
+) -> tuple[str, str]:
+    """Build schema-aware grouped MSL summary and route-type SQL fragments (1:1 per route)."""
+    selects: list[str] = []
+    joins: list[str] = []
+
+    if "TYP" in weg_cols:
+        selects.append("w.TYP")
+        if "WEGETYPEN" in existing and {"ID", "WEGTYP"} <= _table_columns(con, "WEGETYPEN"):
+            selects.append("wt.WEGTYP as TYP_TEXT")
+            joins.append("LEFT JOIN WEGETYPEN wt ON wt.ID = w.TYP")
+        else:
+            selects.append("NULL as TYP_TEXT")
+    else:
+        selects.append("NULL as TYP, NULL as TYP_TEXT")
+
+    msl_cols = _table_columns(con, "MSL") if "MSL" in existing else set()
+    if "WEG_ID" in msl_cols:
+        nsl_expr = "CASE WHEN COUNT(*) = 1 THEN MAX(NSL) ELSE NULL END" if "NSL" in msl_cols else "NULL"
+        l_expr = "CASE WHEN COUNT(*) = 1 THEN MAX(L) ELSE NULL END" if "L" in msl_cols else "NULL"
+        selects.append(
+            "COALESCE(msl_sum.MSL_COUNT, 0) as MSL_COUNT, "
+            "msl_sum.MSL_NSL as MSL_NSL, msl_sum.MSL_L as MSL_L"
+        )
+        joins.append(
+            "LEFT JOIN ("
+            f"SELECT WEG_ID, COUNT(*) as MSL_COUNT, {nsl_expr} as MSL_NSL, {l_expr} as MSL_L "
+            "FROM MSL GROUP BY WEG_ID"
+            ") msl_sum ON msl_sum.WEG_ID = w.ID"
+        )
+    else:
+        selects.append("NULL as MSL_COUNT, NULL as MSL_NSL, NULL as MSL_L")
+
+    return ", ".join(selects), "\n".join(joins)
+
+
+def _weg_inline_metadata_sql(
+    con: sqlite3.Connection, existing: set[str], weg_cols: set[str]
+) -> tuple[str, str]:
     """Build defensive SELECT and JOIN fragments for inline route row metadata."""
     selects: list[str] = []
     joins: list[str] = []
@@ -2208,6 +2247,11 @@ def _weg_inline_metadata_sql(existing: set[str], weg_cols: set[str]) -> tuple[st
             selects.append("NULL as STATUS_TEXT")
     else:
         selects.append("NULL as STATUS, NULL as STATUS_TEXT")
+
+    msl_select, msl_joins = _weg_msl_summary_sql(con, existing, weg_cols)
+    selects.append(msl_select)
+    if msl_joins:
+        joins.append(msl_joins)
 
     return ", ".join(selects), "\n".join(joins)
 
@@ -2238,7 +2282,7 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     if not {"ID", "STATUS"} <= _table_columns(con, "STATUS"):
         existing.discard("STATUS")
     weg_cols = _table_columns(con, "WEGE")
-    inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
+    inline_select, inline_joins = _weg_inline_metadata_sql(con, existing, weg_cols)
     wege = rows(con, f"""
         SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT, w.GRDXOU, w.GRDXRP,
                {inline_select},
@@ -2463,7 +2507,7 @@ def get_wege(
 
         existing = _existing_tables(con)
         weg_cols = _table_columns(con, "WEGE")
-        inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
+        inline_select, inline_joins = _weg_inline_metadata_sql(con, existing, weg_cols)
         sql = f"""
             SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT,
                    w.GRDXOU, gou.GRDR as GRAD_OU_TEXT,
@@ -2671,7 +2715,7 @@ def get_wege_tree(
         own, own_params = owner_ascent_filter(owner_id, successful_only=True)
         existing = _existing_tables(con)
         weg_cols = _table_columns(con, "WEGE")
-        inline_select, inline_joins = _weg_inline_metadata_sql(existing, weg_cols)
+        inline_select, inline_joins = _weg_inline_metadata_sql(con, existing, weg_cols)
         items = rows(con, f"""
             SELECT w.ID, w.WEG, w.NAME2, w.GRDX, g.GRDR as GRAD_TEXT,
                    w.GRDXOU, gou.GRDR as GRAD_OU_TEXT,
@@ -3317,12 +3361,16 @@ def get_begehungen(
         ).fetchone()[0]
 
         unscoped_flag = 1 if owner_id is None else 0
+        existing = _existing_tables(con)
+        weg_cols = _table_columns(con, "WEGE")
         grdo_select = _optional_columns_sql(con, "WEGE", "w", ("GRDO",))
+        msl_select, msl_joins = _weg_msl_summary_sql(con, existing, weg_cols)
         sql = f"""
             WITH {role_cte}
             SELECT b.ID, b.DATUM, b.NOTIZ,
                     w.WEG, w.ID as WEG_ID,
                     w.GRDX, g.GRDR as GRAD_TEXT, {grdo_select},
+                    {msl_select},
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
@@ -3336,6 +3384,7 @@ def get_begehungen(
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+            {msl_joins}
             LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
             LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
             LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
@@ -3728,7 +3777,10 @@ def get_begehungen_day(
             summary["N_NOTIZEN"] = len(tagesnotizen)
 
         has_posnr = _has_column(con, "BEGEHUNGEN", "POSNR")
+        existing = _existing_tables(con)
+        weg_cols = _table_columns(con, "WEGE")
         grdo_select = _optional_columns_sql(con, "WEGE", "w", ("GRDO",))
+        msl_select, msl_joins = _weg_msl_summary_sql(con, existing, weg_cols)
         posnr_select = "b.POSNR" if has_posnr else "NULL AS POSNR"
         posnr_order = (
             "CASE WHEN b.POSNR IS NULL THEN 1 ELSE 0 END, b.POSNR, b.ID"
@@ -3743,6 +3795,7 @@ def get_begehungen_day(
             SELECT b.ID, b.DATUM, {posnr_select}, b.NOTIZ,
                     w.WEG, w.ID as WEG_ID,
                     w.GRDX, g.GRDR as GRAD_TEXT, {grdo_select},
+                    {msl_select},
                    gp.GIPFEL, gp.ID as GIPFEL_ID,
                    ge.GEBIET, ge.ID as GEBIET_ID,
                    GROUP_CONCAT(DISTINCT p.VORNAME || ' ' || p.NAME) as PARTNER,
@@ -3757,6 +3810,7 @@ def get_begehungen_day(
             JOIN GIPFEL gp ON gp.ID = w.GIPFEL_ID
             LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
             LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+            {msl_joins}
             LEFT JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID
             LEFT JOIN PERSONEN p ON p.ID = s.PERSON_ID
             LEFT JOIN BEGSTIL bs ON bs.ID = s.STIL
@@ -3783,8 +3837,12 @@ def get_begehungen_day(
 
 
 def _fetch_begehung_detail(con, beg_id: int):
-    beg = one(con, """
+    existing = _existing_tables(con)
+    weg_cols = _table_columns(con, "WEGE")
+    msl_select, msl_joins = _weg_msl_summary_sql(con, existing, weg_cols)
+    beg = one(con, f"""
         SELECT b.*, w.WEG, w.GRDX, g.GRDR as GRAD_TEXT,
+               {msl_select},
                gp.GIPFEL, ge.GEBIET, r.REGION
         FROM BEGEHUNGEN b
         JOIN WEGE w ON w.ID = b.WEG_ID
@@ -3792,6 +3850,7 @@ def _fetch_begehung_detail(con, beg_id: int):
         LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
         LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
         LEFT JOIN GRADE g ON g.GRDX = w.GRDX
+        {msl_joins}
         WHERE b.ID = ?
     """, (beg_id,))
     if not beg:
