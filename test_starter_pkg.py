@@ -217,3 +217,233 @@ def test_parse_bdb_summits_filters_out_non_climbing_pois() -> None:
     assert filtered == 4
     assert [s.gipfel_id for s in summits] == [1, 2, 3, 4, 5, 6, 7]
     assert all(s.sektor_id == 42 for s in summits)
+
+
+# ---------------------------------------------------------------------------
+# Tasks 3.1, 3.2, 3.3: Matching, coordinate validation & coverage reporting
+# ---------------------------------------------------------------------------
+
+
+def _sample_package(summits_by_area: dict[str, list[dict[str, object]]]) -> dict[str, object]:
+    areas = []
+    for area_name, summits in summits_by_area.items():
+        areas.append(
+            {
+                "name": area_name,
+                "name2": None,
+                "scale": "Sächsische Skala",
+                "rock_type": "Sandstein",
+                "quality": None,
+                "summit_groups": [],
+                "summits": summits,
+            }
+        )
+    return {
+        "format_version": 1,
+        "app": "tourenbuch-light",
+        "profile": "public",
+        "created_at": None,
+        "source": None,
+        "attribution": None,
+        "scope": None,
+        "countries": [
+            {
+                "nkz": "D",
+                "name": "Deutschland",
+                "regions": [
+                    {
+                        "name": "Sächsische Schweiz",
+                        "name2": None,
+                        "areas": areas,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _summit_dict(
+    name: str,
+    *,
+    name2: str | None = None,
+    gps_lat: float | None = None,
+    gps_lon: float | None = None,
+) -> dict[str, object]:
+    return {
+        "name": name,
+        "name2": name2,
+        "group": None,
+        "type": "Gipfel",
+        "status": None,
+        "quality": None,
+        "child_friendly": None,
+        "height": None,
+        "closure_from": None,
+        "closure_to": None,
+        "gps_lat": gps_lat,
+        "gps_lon": gps_lon,
+        "routes": [],
+    }
+
+
+def test_parse_and_validate_bdb_coords_handles_zero_swapped_and_bbox() -> None:
+    bbox = sp.ELBSANDSTEIN_CONFIG.bbox
+
+    # Valid Elbsandstein coords
+    assert sp.parse_and_validate_bdb_coords("50.96188", "14.06443", bbox) == (
+        "valid",
+        50.96188,
+        14.06443,
+        None,
+    )
+
+    # Empty, unparseable, 0, and (0, 0) -> missing (never fabricated 0,0)
+    for ngrd, vgrd in [
+        ("", ""),
+        (None, None),
+        ("0", "0"),
+        ("0.0", "0.0"),
+        ("50.96", "0"),
+        ("0", "14.06"),
+        ("n/a", "14.06"),
+    ]:
+        stat, lat, lon, _ = sp.parse_and_validate_bdb_coords(ngrd, vgrd, bbox)
+        assert stat == "missing"
+        assert lat is None and lon is None
+
+    # Swapped lat/lon
+    stat, lat, lon, reason = sp.parse_and_validate_bdb_coords("14.06443", "50.96188", bbox)
+    assert stat == "rejected"
+    assert lat is None and lon is None
+    assert reason == "swapped_lat_lon"
+
+    # Out of region bounding box
+    stat, lat, lon, reason = sp.parse_and_validate_bdb_coords("49.15", "7.80", bbox)
+    assert stat == "rejected"
+    assert reason == "outside_region_bbox"
+
+    # Non-finite
+    stat, lat, lon, reason = sp.parse_and_validate_bdb_coords("nan", "14.06", bbox)
+    assert stat == "rejected"
+    assert reason == "non_finite"
+
+    # validate_coordinate_pair catches half-null and (0, 0)
+    assert sp.validate_coordinate_pair(50.96, None, bbox) == (False, "half_populated_pair")
+    assert sp.validate_coordinate_pair(0.0, 0.0, bbox) == (False, "zero_coordinate")
+
+
+def test_enrich_package_matching_aliases_overrides_ambiguity_and_reporting(
+    tmp_path: Path,
+) -> None:
+    sectors = [
+        sp.BdbSector(sektor_id=10, region_id=19, name_d="Gebiet der Steine", name_cz=""),
+        sp.BdbSector(sektor_id=11, region_id=19, name_d="Rathen", name_cz=""),
+    ]
+    summits_by_sector = {
+        10: [
+            # Exact match
+            sp.BdbSummit(1001, 10, "Pfaffenstein", "", "G", "", "50.9001", "14.0825"),
+            # Secondary normalized match (ß vs ss)
+            sp.BdbSummit(1002, 10, "Grosser Bärenstein", "", "G", "", "50.9462", "14.0410"),
+            # Zero coordinates -> missing
+            sp.BdbSummit(1003, 10, "Ohne GPS Turm", "", "G", "", "0", "0"),
+            # Swapped coordinates -> rejected
+            sp.BdbSummit(1004, 10, "Verdrehter Turm", "", "G", "", "14.08", "50.90"),
+        ],
+        11: [
+            # Preserved existing (with discrepancy > 200 m)
+            sp.BdbSummit(2001, 11, "Querkopf", "", "G", "", "50.96800", "14.06443"),
+            # Ambiguous duplicate climbing objects in same sector
+            sp.BdbSummit(2002, 11, "Doppelgänger", "", "G", "", "50.9610", "14.0720"),
+            sp.BdbSummit(2003, 11, "Doppelgänger", "", "M", "", "50.9615", "14.0725"),
+            # Target for explicit reviewed override (spelling variant)
+            sp.BdbSummit(2004, 11, "Alter Turm (neu)", "", "G", "", "50.9620", "14.0750"),
+        ],
+    }
+
+    overrides_path = tmp_path / "overrides.json"
+    overrides_path.write_text(
+        json.dumps(
+            {
+                "overrides": [
+                    {
+                        "area": "Rathen",
+                        "summit": "Alter Turm",
+                        "bdb_gipfel_id": 2004,
+                        "reason": "Reviewed rename in Brutscher DB",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    overrides = sp.load_overrides(overrides_path)
+
+    pkg = _sample_package(
+        {
+            "Steine": [
+                _summit_dict("Pfaffenstein"),
+                _summit_dict("Großer Bärenstein"),
+                _summit_dict("Ohne GPS Turm"),
+                _summit_dict("Verdrehter Turm"),
+                _summit_dict("Unbekannter Fels"),
+            ],
+            "Rathen": [
+                _summit_dict("Querkopf", gps_lat=50.96188, gps_lon=14.06443),
+                _summit_dict("Doppelgänger"),
+                _summit_dict("Alter Turm"),
+            ],
+        }
+    )
+
+    report = sp.enrich_package_coordinates(
+        pkg,
+        sp.ELBSANDSTEIN_CONFIG,
+        sectors,
+        summits_by_sector,
+        overrides=overrides,
+        overrides_label=overrides_path.name,
+        filtered_non_climbing=5,
+    )
+
+    s = report["summary"]
+    assert s["total_summits"] == 8
+    assert s["matched"] == 3  # Pfaffenstein, Großer Bärenstein, Alter Turm (override)
+    assert s["preserved_existing"] == 1  # Querkopf
+    assert s["with_coordinates"] == 4
+    assert s["missing"] == 2  # Ohne GPS Turm (0,0), Unbekannter Fels
+    assert s["ambiguous"] == 1  # Doppelgänger
+    assert s["rejected"] == 1  # Verdrehter Turm (swapped)
+    assert s["unresolved_count"] == 2
+    assert s["discrepancies"] == 1  # Querkopf delta > 200 m
+
+    # Verify actual coordinates written to package_data
+    areas = pkg["countries"][0]["regions"][0]["areas"]
+    steine = {sm["name"]: sm for sm in areas[0]["summits"]}
+    rathen = {sm["name"]: sm for sm in areas[1]["summits"]}
+
+    assert steine["Pfaffenstein"]["gps_lat"] == pytest.approx(50.9001)
+    assert steine["Pfaffenstein"]["gps_lon"] == pytest.approx(14.0825)
+    assert steine["Großer Bärenstein"]["gps_lat"] == pytest.approx(50.9462)
+    assert steine["Ohne GPS Turm"]["gps_lat"] is None
+    assert steine["Verdrehter Turm"]["gps_lat"] is None
+    assert steine["Unbekannter Fels"]["gps_lat"] is None
+
+    # Querkopf preserved existing verified coords
+    assert rathen["Querkopf"]["gps_lat"] == pytest.approx(50.96188)
+    assert rathen["Querkopf"]["gps_lon"] == pytest.approx(14.06443)
+    # Ambiguous left null
+    assert rathen["Doppelgänger"]["gps_lat"] is None
+    # Override applied
+    assert rathen["Alter Turm"]["gps_lat"] == pytest.approx(50.9620)
+    assert rathen["Alter Turm"]["gps_lon"] == pytest.approx(14.0750)
+
+    md = sp.render_coverage_markdown(report)
+    assert "Gebiet der Steine" in md
+    assert "Ambiguous Matches" in md
+    assert "Doppelgänger" in md
+    assert "Rejected Coordinates" in md
+    assert "swapped_lat_lon" in md
+    assert "Discrepancies" in md
+

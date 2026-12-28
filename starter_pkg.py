@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -26,6 +27,7 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -491,6 +493,589 @@ def load_region_cache(
         summits_by_sector[sector.sektor_id] = climbing
         total_non_climbing += non_climbing
     return sectors, summits_by_sector, total_non_climbing
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Matching, Coordinate Validation & Coverage Reporting
+# ---------------------------------------------------------------------------
+
+_DASH_RE = re.compile(r"[-–—]+")
+_APOSTROPHE_RE = re.compile(r"['’`]+")
+_PAREN_SPACE_RE = re.compile(r"\s*([()])\s*")
+
+
+def normalize_exact(value: Optional[str]) -> str:
+    if not value:
+        return ""
+    return " ".join(value.strip().split()).casefold()
+
+
+def normalize_secondary(value: Optional[str]) -> str:
+    text = normalize_exact(value)
+    if not text:
+        return ""
+    text = text.replace("ß", "ss")
+    text = _DASH_RE.sub(" ", text)
+    text = _APOSTROPHE_RE.sub("", text)
+    text = _PAREN_SPACE_RE.sub(r" \1 ", text)
+    return " ".join(text.split())
+
+
+def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute approximate great-circle distance in meters between two WGS84 points."""
+    r = 6_371_000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = (
+        math.sin(dphi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2.0) ** 2
+    )
+    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+
+
+def _try_parse_coord(raw: Any) -> tuple[str, Optional[float]]:
+    """Return ('empty', None), ('unparseable', None), or ('number', float)."""
+    if raw is None or isinstance(raw, bool):
+        return ("empty", None)
+    if isinstance(raw, (int, float)):
+        return ("number", float(raw))
+    text = str(raw).strip()
+    if not text:
+        return ("empty", None)
+    try:
+        return ("number", float(text))
+    except ValueError:
+        return ("unparseable", None)
+
+
+def validate_coordinate_pair(
+    lat: Any, lon: Any, bbox: BoundingBox
+) -> tuple[bool, Optional[str]]:
+    """Validate an already-parsed coordinate pair (or null/null) against WGS84 + bbox."""
+    if lat is None and lon is None:
+        return True, None
+    if (lat is None) != (lon is None):
+        return False, "half_populated_pair"
+    if isinstance(lat, bool) or isinstance(lon, bool):
+        return False, "non_numeric"
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return False, "non_numeric"
+    lat_f = float(lat)
+    lon_f = float(lon)
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)):
+        return False, "non_finite"
+    if lat_f == 0.0 and lon_f == 0.0:
+        return False, "zero_coordinate"
+    if lat_f < -90.0 or lat_f > 90.0 or lon_f < -180.0 or lon_f > 180.0:
+        return False, "out_of_wgs84_range"
+    if not bbox.contains(lat_f, lon_f):
+        if bbox.contains(lon_f, lat_f):
+            return False, "swapped_lat_lon"
+        return False, "outside_region_bbox"
+    return True, None
+
+
+def parse_and_validate_bdb_coords(
+    raw_ngrd: Any, raw_vgrd: Any, bbox: BoundingBox
+) -> tuple[str, Optional[float], Optional[float], Optional[str]]:
+    """Parse Brutscher DB ngrd (lat) / vgrd (lon) and validate against WGS84 + bbox.
+
+    Returns (status, lat, lon, reason) where status is 'valid', 'missing', or 'rejected'.
+    Missing, unparseable, 0, or (0, 0) source values map to ('missing', None, None, ...).
+    """
+    lat_kind, lat_val = _try_parse_coord(raw_ngrd)
+    lon_kind, lon_val = _try_parse_coord(raw_vgrd)
+
+    if lat_kind != "number" or lon_kind != "number":
+        return ("missing", None, None, "missing_or_unparseable_in_bdb")
+    assert lat_val is not None and lon_val is not None
+    if not (math.isfinite(lat_val) and math.isfinite(lon_val)):
+        return ("rejected", None, None, "non_finite")
+    if lat_val == 0.0 or lon_val == 0.0:
+        return ("missing", None, None, "zero_in_bdb")
+
+    ok, reason = validate_coordinate_pair(lat_val, lon_val, bbox)
+    if not ok:
+        return ("rejected", None, None, reason)
+    return ("valid", lat_val, lon_val, None)
+
+
+@dataclass(frozen=True)
+class SummitOverride:
+    area: str
+    summit: str
+    reason: str
+    bdb_gipfel_id: Optional[int] = None
+    gps_lat: Optional[float] = None
+    gps_lon: Optional[float] = None
+    skip: bool = False
+
+
+def load_overrides(path: Optional[Path | str]) -> dict[tuple[str, str], SummitOverride]:
+    """Load reviewed manual summit overrides from a JSON file."""
+    if path is None:
+        return {}
+    file_path = Path(path)
+    raw = json.loads(file_path.read_text(encoding="utf-8"))
+    entries = raw.get("overrides") if isinstance(raw, dict) else raw
+    if not isinstance(entries, list):
+        raise ValueError(
+            f"Overrides file {file_path} must contain a JSON list or {{\"overrides\": [...]}}."
+        )
+    result: dict[tuple[str, str], SummitOverride] = {}
+    for idx, item in enumerate(entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"Override entry [{idx}] in {file_path} must be an object.")
+        area = str(item.get("area") or "").strip()
+        summit = str(item.get("summit") or "").strip()
+        reason = str(item.get("reason") or "").strip()
+        if not area or not summit or not reason:
+            raise ValueError(
+                f"Override entry [{idx}] in {file_path} requires non-empty 'area', 'summit', and 'reason'."
+            )
+        has_id = item.get("bdb_gipfel_id") is not None
+        has_coords = item.get("gps_lat") is not None or item.get("gps_lon") is not None
+        is_skip = bool(item.get("skip", False))
+        modes = int(has_id) + int(has_coords) + int(is_skip)
+        if modes != 1:
+            raise ValueError(
+                f"Override entry [{idx}] ({area} / {summit}) must specify exactly one of "
+                "'bdb_gipfel_id', ('gps_lat' + 'gps_lon'), or 'skip: true'."
+            )
+        bdb_id = _safe_int(item.get("bdb_gipfel_id")) if has_id else None
+        if has_id and (bdb_id is None or bdb_id <= 0):
+            raise ValueError(
+                f"Override entry [{idx}] ({area} / {summit}) has invalid 'bdb_gipfel_id'."
+            )
+        gps_lat = item.get("gps_lat") if has_coords else None
+        gps_lon = item.get("gps_lon") if has_coords else None
+        if has_coords and (gps_lat is None or gps_lon is None):
+            raise ValueError(
+                f"Override entry [{idx}] ({area} / {summit}) must provide both 'gps_lat' and 'gps_lon'."
+            )
+        key = (normalize_exact(area), normalize_exact(summit))
+        if key in result:
+            raise ValueError(
+                f"Duplicate override entry for ({area!r}, {summit!r}) in {file_path}."
+            )
+        result[key] = SummitOverride(
+            area=area,
+            summit=summit,
+            reason=reason,
+            bdb_gipfel_id=bdb_id,
+            gps_lat=float(gps_lat) if gps_lat is not None else None,
+            gps_lon=float(gps_lon) if gps_lon is not None else None,
+            skip=is_skip,
+        )
+    return result
+
+
+def resolve_sector_for_area(
+    area_name: str, sectors: list[BdbSector], cfg: RegionConfig
+) -> BdbSector:
+    """Resolve a TB6 area name to a unique Brutscher DB sector using aliases + normalization."""
+    norm_area = normalize_exact(area_name)
+    aliased_name = cfg.area_aliases.get(norm_area, area_name)
+    target_exact = normalize_exact(aliased_name)
+
+    exact_hits = [
+        s
+        for s in sectors
+        if target_exact in {normalize_exact(s.name_d), normalize_exact(s.name_cz)} - {""}
+    ]
+    if len(exact_hits) == 1:
+        return exact_hits[0]
+    if len(exact_hits) > 1:
+        raise ValueError(
+            f"Ambiguous Brutscher DB sector mapping for area {area_name!r}: "
+            f"{[s.name_d for s in exact_hits]}."
+        )
+
+    target_sec = normalize_secondary(aliased_name)
+    sec_hits = [
+        s
+        for s in sectors
+        if target_sec in {normalize_secondary(s.name_d), normalize_secondary(s.name_cz)} - {""}
+    ]
+    if len(sec_hits) == 1:
+        return sec_hits[0]
+    if len(sec_hits) > 1:
+        raise ValueError(
+            f"Ambiguous normalized Brutscher DB sector mapping for area {area_name!r}: "
+            f"{[s.name_d for s in sec_hits]}."
+        )
+    raise ValueError(
+        f"No Brutscher DB sector found matching TB6 area {area_name!r} "
+        f"(aliased as {aliased_name!r}) in region {cfg.region_name!r}."
+    )
+
+
+def _match_candidates_in_sector(
+    summit_name: str,
+    summit_name2: Optional[str],
+    candidates: list[BdbSummit],
+) -> tuple[str, list[BdbSummit]]:
+    """Match a catalog summit against climbing candidates in one sector.
+
+    Returns (method, matched_candidates) where method is 'exact', 'normalized', or 'none'.
+    """
+    query_exact = {normalize_exact(summit_name), normalize_exact(summit_name2)} - {""}
+    exact_hits: list[BdbSummit] = []
+    seen_ids: set[int] = set()
+    for cand in candidates:
+        cand_keys = {normalize_exact(cand.name_d), normalize_exact(cand.name_cz)} - {""}
+        if query_exact & cand_keys and cand.gipfel_id not in seen_ids:
+            exact_hits.append(cand)
+            seen_ids.add(cand.gipfel_id)
+    if exact_hits:
+        return ("exact", exact_hits)
+
+    query_sec = {normalize_secondary(summit_name), normalize_secondary(summit_name2)} - {""}
+    sec_hits: list[BdbSummit] = []
+    seen_ids.clear()
+    for cand in candidates:
+        cand_keys = {normalize_secondary(cand.name_d), normalize_secondary(cand.name_cz)} - {""}
+        if query_sec & cand_keys and cand.gipfel_id not in seen_ids:
+            sec_hits.append(cand)
+            seen_ids.add(cand.gipfel_id)
+    if sec_hits:
+        return ("normalized", sec_hits)
+
+    return ("none", [])
+
+
+def enrich_package_coordinates(
+    package_data: dict[str, Any],
+    cfg: RegionConfig,
+    sectors: list[BdbSector],
+    summits_by_sector: dict[int, list[BdbSummit]],
+    *,
+    overrides: Optional[dict[tuple[str, str], SummitOverride]] = None,
+    overrides_label: Optional[str] = None,
+    overwrite_existing: bool = False,
+    filtered_non_climbing: int = 0,
+    attribution: Optional[str] = None,
+) -> dict[str, Any]:
+    """Enrich summit gps_lat/gps_lon on package_data in place and return a coverage report."""
+    override_map = overrides or {}
+    all_bdb_by_id: dict[int, BdbSummit] = {
+        s.gipfel_id: s
+        for slist in summits_by_sector.values()
+        for s in slist
+    }
+
+    items: dict[str, list[dict[str, Any]]] = {
+        "matched": [],
+        "preserved_existing": [],
+        "missing": [],
+        "ambiguous": [],
+        "rejected": [],
+        "discrepancies": [],
+    }
+    area_reports: list[dict[str, Any]] = []
+    total_summits = 0
+    total_with_coords = 0
+
+    for country in package_data.get("countries", []):
+        for region in country.get("regions", []):
+            if normalize_exact(region.get("name")) != normalize_exact(cfg.region_name):
+                continue
+            for area in region.get("areas", []):
+                area_name = area["name"]
+                sector = resolve_sector_for_area(area_name, sectors, cfg)
+                candidates = summits_by_sector.get(sector.sektor_id, [])
+
+                area_counts = {
+                    "total_summits": 0,
+                    "with_coordinates": 0,
+                    "matched": 0,
+                    "preserved_existing": 0,
+                    "missing": 0,
+                    "ambiguous": 0,
+                    "rejected": 0,
+                }
+
+                for summit in area.get("summits", []):
+                    area_counts["total_summits"] += 1
+                    total_summits += 1
+                    s_name = summit["name"]
+                    s_name2 = summit.get("name2")
+                    existing_lat = summit.get("gps_lat")
+                    existing_lon = summit.get("gps_lon")
+                    has_existing = existing_lat is not None or existing_lon is not None
+                    existing_ok, _existing_reason = (
+                        validate_coordinate_pair(existing_lat, existing_lon, cfg.bbox)
+                        if has_existing
+                        else (False, None)
+                    )
+
+                    # Resolve BDB / override candidate first (useful both for enrichment and discrepancy checks)
+                    ov_key = (normalize_exact(area_name), normalize_exact(s_name))
+                    ov = override_map.get(ov_key)
+
+                    status: str
+                    new_lat: Optional[float] = None
+                    new_lon: Optional[float] = None
+                    detail: dict[str, Any] = {
+                        "area": area_name,
+                        "summit": s_name,
+                    }
+                    if s_name2:
+                        detail["name2"] = s_name2
+
+                    if ov is not None:
+                        detail["override_reason"] = ov.reason
+                        if ov.skip:
+                            status = "missing"
+                            detail["reason"] = "override_skip"
+                        elif ov.bdb_gipfel_id is not None:
+                            cand = all_bdb_by_id.get(ov.bdb_gipfel_id)
+                            if cand is None:
+                                status = "rejected"
+                                detail["reason"] = f"override_bdb_id_not_found:{ov.bdb_gipfel_id}"
+                            else:
+                                detail["bdb_gipfel_id"] = cand.gipfel_id
+                                detail["bdb_name_d"] = cand.name_d
+                                detail["match_method"] = "override_bdb_id"
+                                c_stat, c_lat, c_lon, c_reason = parse_and_validate_bdb_coords(
+                                    cand.raw_ngrd, cand.raw_vgrd, cfg.bbox
+                                )
+                                if c_stat == "valid":
+                                    status = "matched"
+                                    new_lat, new_lon = c_lat, c_lon
+                                elif c_stat == "missing":
+                                    status = "missing"
+                                    detail["reason"] = c_reason
+                                else:
+                                    status = "rejected"
+                                    detail["reason"] = c_reason
+                                    detail["raw_ngrd"] = cand.raw_ngrd
+                                    detail["raw_vgrd"] = cand.raw_vgrd
+                        else:
+                            ok, reason = validate_coordinate_pair(ov.gps_lat, ov.gps_lon, cfg.bbox)
+                            detail["match_method"] = "override_coords"
+                            if ok:
+                                status = "matched"
+                                new_lat, new_lon = ov.gps_lat, ov.gps_lon
+                            else:
+                                status = "rejected"
+                                detail["reason"] = f"override_invalid_coords:{reason}"
+                    else:
+                        method, hits = _match_candidates_in_sector(s_name, s_name2, candidates)
+                        if len(hits) == 0:
+                            status = "missing"
+                            detail["reason"] = "no_bdb_name_match"
+                        elif len(hits) > 1:
+                            status = "ambiguous"
+                            detail["match_method"] = method
+                            detail["candidates"] = [
+                                {
+                                    "bdb_gipfel_id": c.gipfel_id,
+                                    "name_d": c.name_d,
+                                    "name_cz": c.name_cz,
+                                    "typ": c.typ,
+                                    "raw_ngrd": c.raw_ngrd,
+                                    "raw_vgrd": c.raw_vgrd,
+                                }
+                                for c in hits
+                            ]
+                        else:
+                            cand = hits[0]
+                            detail["bdb_gipfel_id"] = cand.gipfel_id
+                            detail["bdb_name_d"] = cand.name_d
+                            detail["match_method"] = method
+                            c_stat, c_lat, c_lon, c_reason = parse_and_validate_bdb_coords(
+                                cand.raw_ngrd, cand.raw_vgrd, cfg.bbox
+                            )
+                            if c_stat == "valid":
+                                status = "matched"
+                                new_lat, new_lon = c_lat, c_lon
+                            elif c_stat == "missing":
+                                status = "missing"
+                                detail["reason"] = c_reason
+                            else:
+                                status = "rejected"
+                                detail["reason"] = c_reason
+                                detail["raw_ngrd"] = cand.raw_ngrd
+                                detail["raw_vgrd"] = cand.raw_vgrd
+
+                    # Preserve valid existing coordinates unless --overwrite-existing
+                    if has_existing and existing_ok and not overwrite_existing:
+                        ex_lat_f = float(existing_lat)
+                        ex_lon_f = float(existing_lon)
+                        summit["gps_lat"] = ex_lat_f
+                        summit["gps_lon"] = ex_lon_f
+                        area_counts["preserved_existing"] += 1
+                        area_counts["with_coordinates"] += 1
+                        total_with_coords += 1
+                        pres_entry: dict[str, Any] = {
+                            "area": area_name,
+                            "summit": s_name,
+                            "gps_lat": ex_lat_f,
+                            "gps_lon": ex_lon_f,
+                        }
+                        if status == "matched" and new_lat is not None and new_lon is not None:
+                            dist_m = round(
+                                haversine_meters(ex_lat_f, ex_lon_f, new_lat, new_lon), 1
+                            )
+                            pres_entry["bdb_gipfel_id"] = detail.get("bdb_gipfel_id")
+                            pres_entry["bdb_distance_m"] = dist_m
+                            if dist_m > EXISTING_COORD_DISCREPANCY_METERS:
+                                items["discrepancies"].append(
+                                    {
+                                        "area": area_name,
+                                        "summit": s_name,
+                                        "existing_lat": ex_lat_f,
+                                        "existing_lon": ex_lon_f,
+                                        "bdb_lat": new_lat,
+                                        "bdb_lon": new_lon,
+                                        "bdb_gipfel_id": detail.get("bdb_gipfel_id"),
+                                        "distance_m": dist_m,
+                                    }
+                                )
+                        items["preserved_existing"].append(pres_entry)
+                        continue
+
+                    if status == "matched":
+                        summit["gps_lat"] = new_lat
+                        summit["gps_lon"] = new_lon
+                        detail["gps_lat"] = new_lat
+                        detail["gps_lon"] = new_lon
+                        area_counts["matched"] += 1
+                        area_counts["with_coordinates"] += 1
+                        total_with_coords += 1
+                        items["matched"].append(detail)
+                    else:
+                        # Never fabricate coordinates or leave invalid existing coords in public output
+                        summit["gps_lat"] = None
+                        summit["gps_lon"] = None
+                        area_counts[status] += 1
+                        items[status].append(detail)
+
+                pct = (
+                    round((area_counts["with_coordinates"] * 100.0) / area_counts["total_summits"], 2)
+                    if area_counts["total_summits"] > 0
+                    else 0.0
+                )
+                area_reports.append(
+                    {
+                        "area": area_name,
+                        "bdb_sector_id": sector.sektor_id,
+                        "bdb_sector_name": sector.name_d,
+                        **area_counts,
+                        "coverage_pct": pct,
+                    }
+                )
+
+    overall_pct = (
+        round((total_with_coords * 100.0) / total_summits, 2)
+        if total_summits > 0
+        else 0.0
+    )
+    unresolved = len(items["ambiguous"]) + len(items["rejected"])
+
+    return {
+        "region": cfg.region_name,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "provenance": {
+            "source_name": "Sandstein-Wegedatenbank (sandsteinklettern.de)",
+            "source_url": BDB_BASE_URL,
+            "bdb_country": cfg.bdb_country,
+            "bdb_region_id": cfg.bdb_region_id,
+            "attribution": attribution or cfg.default_attribution,
+            "bbox": {
+                "min_lat": cfg.bbox.min_lat,
+                "max_lat": cfg.bbox.max_lat,
+                "min_lon": cfg.bbox.min_lon,
+                "max_lon": cfg.bbox.max_lon,
+            },
+            "overrides_file": overrides_label,
+            "filtered_non_climbing_objects": filtered_non_climbing,
+        },
+        "summary": {
+            "total_summits": total_summits,
+            "with_coordinates": total_with_coords,
+            "coverage_pct": overall_pct,
+            "matched": len(items["matched"]),
+            "preserved_existing": len(items["preserved_existing"]),
+            "missing": len(items["missing"]),
+            "ambiguous": len(items["ambiguous"]),
+            "rejected": len(items["rejected"]),
+            "discrepancies": len(items["discrepancies"]),
+            "unresolved_count": unresolved,
+        },
+        "areas": area_reports,
+        "items": items,
+    }
+
+
+def render_coverage_markdown(report: dict[str, Any]) -> str:
+    """Render a human-readable Markdown coverage and review report."""
+    s = report["summary"]
+    prov = report["provenance"]
+    lines = [
+        f"# Coordinate Coverage Report: {report['region']}",
+        "",
+        f"- **Generated:** {report['generated_at']}",
+        f"- **Source:** {prov['source_name']} (`{prov['source_url']}`, `gebietid={prov['bdb_region_id']}`)",
+        f"- **Attribution:** {prov['attribution']}",
+        f"- **Coverage:** **{s['with_coordinates']} / {s['total_summits']} ({s['coverage_pct']:.2f}%)**",
+        (
+            f"- **Breakdown:** matched={s['matched']}, preserved_existing={s['preserved_existing']}, "
+            f"missing={s['missing']}, ambiguous={s['ambiguous']}, rejected={s['rejected']}, "
+            f"discrepancies={s['discrepancies']}"
+        ),
+        f"- **Non-climbing BDB POIs ignored:** {prov['filtered_non_climbing_objects']}",
+        "",
+        "## Per-Area Coverage",
+        "",
+        "| Area (TB6) | BDB Sector | Total | With GPS | Coverage | Matched | Preserved | Missing | Ambiguous | Rejected |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for a in report["areas"]:
+        lines.append(
+            f"| {a['area']} | {a['bdb_sector_name']} (`{a['bdb_sector_id']}`) "
+            f"| {a['total_summits']} | {a['with_coordinates']} | {a['coverage_pct']:.1f}% "
+            f"| {a['matched']} | {a['preserved_existing']} | {a['missing']} "
+            f"| {a['ambiguous']} | {a['rejected']} |"
+        )
+
+    items = report["items"]
+
+    if items["ambiguous"]:
+        lines.extend(["", "## Ambiguous Matches (Action Required)", ""])
+        for entry in items["ambiguous"]:
+            cands = ", ".join(
+                f"{c['name_d']} (ID={c['bdb_gipfel_id']}, typ={c['typ']}, {c['raw_ngrd']}/{c['raw_vgrd']})"
+                for c in entry["candidates"]
+            )
+            lines.append(f"- **{entry['area']} / {entry['summit']}** ({entry.get('match_method')}): {cands}")
+
+    if items["rejected"]:
+        lines.extend(["", "## Rejected Coordinates (Action Required)", ""])
+        for entry in items["rejected"]:
+            lines.append(
+                f"- **{entry['area']} / {entry['summit']}**: `{entry.get('reason')}` "
+                f"(BDB ID={entry.get('bdb_gipfel_id')}, raw={entry.get('raw_ngrd')}/{entry.get('raw_vgrd')})"
+            )
+
+    if items["discrepancies"]:
+        lines.extend(["", "## Existing vs. BDB Discrepancies (>200 m)", ""])
+        for entry in items["discrepancies"]:
+            lines.append(
+                f"- **{entry['area']} / {entry['summit']}**: existing=({entry['existing_lat']}, {entry['existing_lon']}) "
+                f"vs BDB ID={entry['bdb_gipfel_id']} ({entry['bdb_lat']}, {entry['bdb_lon']}) -> **{entry['distance_m']} m**"
+            )
+
+    if items["missing"]:
+        lines.extend(["", "## Missing Coordinates", ""])
+        for entry in items["missing"]:
+            extra = f", BDB ID={entry['bdb_gipfel_id']}" if entry.get("bdb_gipfel_id") else ""
+            lines.append(f"- **{entry['area']} / {entry['summit']}**: `{entry.get('reason')}`{extra}")
+
+    lines.append("")
+    return "\n".join(lines)
 
 
 def build_parser() -> argparse.ArgumentParser:

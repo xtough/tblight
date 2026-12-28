@@ -12,9 +12,9 @@
 
 ## 3. Deterministic Matcher, Coordinate Validation & Coverage Reporting
 
-- [ ] 3.1 Implement area-scoped summit matching (`GIPFEL`/`NAME2` vs `gipfelname_d`/`gipfelname_cz`, exact normalized pass + conservative secondary pass requiring unique hits, explicit `--overrides` JSON support, and ambiguity rejection without guessing) and verify unit tests in `test_starter_pkg.py` cover unique matches, area aliases, spelling overrides, and multi-candidate ambiguity rejection
-- [ ] 3.2 Implement WGS84 coordinate parsing/validation (`ngrd` -> `gps_lat`, `vgrd` -> `gps_lon`, `0`/`(0,0)`/blank -> `null`, finiteness, range, non-swapped, Elbsandstein bounding box, and preservation of valid existing coordinates with discrepancy logging) and verify unit tests in `test_starter_pkg.py` reject `(0,0)`, swapped `(14.1, 50.9)`, half-null, and out-of-region pairs
-- [ ] 3.3 Implement structured per-area coverage and provenance reporting (`.coverage.json` and `.coverage.md` listing `matched`, `preserved_existing`, `missing`, `ambiguous`, and `rejected` counts and summit items) and verify unit tests in `test_starter_pkg.py` validate report totals and fail-on-unresolved-ambiguity behavior
+- [x] 3.1 Implement area-scoped summit matching (`GIPFEL`/`NAME2` vs `gipfelname_d`/`gipfelname_cz`, exact normalized pass + conservative secondary pass requiring unique hits, explicit `--overrides` JSON support, and ambiguity rejection without guessing) and verify unit tests in `test_starter_pkg.py` cover unique matches, area aliases, spelling overrides, and multi-candidate ambiguity rejection
+- [x] 3.2 Implement WGS84 coordinate parsing/validation (`ngrd` -> `gps_lat`, `vgrd` -> `gps_lon`, `0`/`(0,0)`/blank -> `null`, finiteness, range, non-swapped, Elbsandstein bounding box, and preservation of valid existing coordinates with discrepancy logging) and verify unit tests in `test_starter_pkg.py` reject `(0,0)`, swapped `(14.1, 50.9)`, half-null, and out-of-region pairs
+- [x] 3.3 Implement structured per-area coverage and provenance reporting (`.coverage.json` and `.coverage.md` listing `matched`, `preserved_existing`, `missing`, `ambiguous`, and `rejected` counts and summit items) and verify unit tests in `test_starter_pkg.py` validate report totals and fail-on-unresolved-ambiguity behavior
 
 ## 4. Starter Package Build, Coordinate Overlay & Fresh-DB Verification Gate
 
