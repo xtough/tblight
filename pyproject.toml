@@ -1,0 +1,13 @@
+[tool.coverage.run]
+source = ["."]
+omit = [
+  "test_*.py",
+  "tb/*",
+  ".venv/*",
+  "frontend/*",
+  "scripts/export_openapi.py",
+  "validate_migration_fidelity.py",
+]
+
+[tool.coverage.report]
+show_missing = false

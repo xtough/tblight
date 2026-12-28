@@ -27,3 +27,8 @@ temp/
 starter_build/
 *.tblight.zip
 *.tblight.zip.sha256
+.coverage
+.coverage.*
+coverage.json
+coverage.xml
+frontend/coverage/
