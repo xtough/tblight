@@ -4473,3 +4473,56 @@ def test_inline_msl_summaries_across_routes_and_ascents_preserve_cardinality(can
     assert (no_msl_weg['MSL_COUNT'], no_msl_weg['MSL_NSL'], no_msl_weg['MSL_L']) == (None, None, None)
     no_msl_beg = canonical_client.get(f"/api/begehungen/{ascents[r_sport_mp['ID']]['ID']}").json()
     assert (no_msl_beg['MSL_COUNT'], no_msl_beg['MSL_NSL'], no_msl_beg['MSL_L']) == (None, None, None)
+
+
+def test_inline_msl_summary_queries_are_bounded_independent_of_row_count(canonical_client, monkeypatch):
+    seed = _seed_canonical_route(canonical_client, typ=0, name='R0')
+    summit_id = seed['GIPFEL_ID']
+    person = canonical_client.post('/api/personen', json={'NAME': 'Owner'}).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (1, ?, ?)', (person['ID'], 'F'))
+
+    def add_routes(count: int, start: int):
+        for i in range(start, start + count):
+            route = canonical_client.post('/api/wege', json={
+                'WEG': f'Route {i}', 'GIPFEL_ID': summit_id, 'TYP': 10 if i % 2 else 0,
+                'msl': {'NSL': i + 2, 'L': (i + 2) * 30},
+            }).json()
+            if i == start:
+                with sqlite3.connect(backend.get_db_path()) as con:
+                    con.execute('INSERT INTO MSL (WEG_ID, NSL, L) VALUES (?, 9, 300)', (route['ID'],))
+            canonical_client.post('/api/begehungen', json={
+                'WEG_ID': route['ID'], 'DATUM': '2026-09-01',
+                'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 0}],
+            })
+
+    endpoints = [
+        f'/api/wege?gipfel_id={summit_id}',
+        f'/api/wege/tree?level=wege&parent_id={summit_id}',
+        f'/api/gipfel/{summit_id}',
+        '/api/begehungen',
+        '/api/begehungen/zeit/2026/9/1',
+    ]
+
+    def measure():
+        counts = {}
+        orig_connect = sqlite3.connect
+        for url in endpoints:
+            executed = []
+            def tracing_connect(*args, **kwargs):
+                con = orig_connect(*args, **kwargs)
+                con.set_trace_callback(executed.append)
+                return con
+            monkeypatch.setattr(backend.sqlite3, 'connect', tracing_connect)
+            res = canonical_client.get(url)
+            monkeypatch.setattr(backend.sqlite3, 'connect', orig_connect)
+            assert res.status_code == 200
+            counts[url] = len(executed)
+        return counts
+
+    add_routes(2, 1)
+    small_counts = measure()
+    add_routes(12, 3)
+    large_counts = measure()
+    assert large_counts == small_counts
+    assert canonical_client.get(f'/api/wege?gipfel_id={summit_id}').json()['total'] == 15
