@@ -184,6 +184,16 @@ Route attribute collections accept ordered arrays of unique **lookup IDs**, not 
 
 Omitting a collection preserves its rows; `[]` clears it; explicit `null`, duplicate IDs, or nonexistent lookup IDs are rejected. Scalar changes and all supplied collections commit atomically. Ordinary updates preserve omitted scalar fields and source GUIDs/keys, while explicit null clears nullable metadata. New fields require corresponding write columns/constraints; otherwise the API returns 503 without modifying the database. Route and summit moves retain attached routes/ascents and their IDs.
 
+### Alpine / Multi-pitch Metadata (MSL)
+
+`GET /api/wege/<id>` exposes resolved `TYP_TEXT` alongside raw `TYP` and a typed `msl` object:
+
+- `status`: `unavailable` (missing `MSL` table or `WEG_ID` column), `absent` (no rows), `single` (one row, including sparse all-null rows), or `conflict` (multiple rows for the same route, all returned in ascending `ID` order without silently picking one).
+- `records`: raw `ID`, `WEG_ID`, `NSL`, `L`, stored time strings `TZ`/`TK`/`TA`, `EINSTUFUNG`, `GRDXUIAA`/`GRDXAUIAA`/`GRDAUIAA` (preserving `0` = `A0`), plain-text notes `ZUSTIEG`/`EINSTIEG`/`ABSTIEG`/`SICHERUNG`, read-only `APUNKT`, and resolved `GRAD_UIAA_TEXT` / `GRAD_OBL_UIAA_TEXT` from `GRADEUIAA` (unknown references retain raw IDs with `null` labels).
+- `GET /api/gradeuiaa` returns ordered `GRDXUIAA`/`GRDUIAA` reference rows (for example `14 = VI+`, `15 = VII-`, `16 = VII`), or `[]` when `GRADEUIAA` is absent.
+
+Route-level MSL write payloads, inline summaries, duplicate deletion, and UI controls are pending implementation.
+
 ### Ascent Write API
 
 `POST /api/begehungen` / `PUT /api/begehungen/<id>` require `WEG_ID` and a valid exact `YYYY-MM-DD` `DATUM`. Optional fields include `NOTIZ`, historical route ascent number `GEZ` (`null`/`0` unset, `1..99` numbered), and `POSNR` (unchanged positions only on ordinary updates; use reorder to move). Stored uncertain-date fields (`DU`/`DU_TEXT`), TB5 metadata, and source GUIDs are read-only and preserved by ordinary updates. Historical records without a valid exact date cannot be saved through this strict-date API; no fuzzy-date editor or conversion is provided.
