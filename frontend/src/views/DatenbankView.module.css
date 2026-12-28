@@ -209,3 +209,72 @@
   gap: 0.75rem;
   margin-top: 0.5rem;
 }
+
+.modeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 440px;
+}
+
+.modeSelect {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.previewBox {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.86rem;
+}
+
+.previewTitle {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.previewMeta {
+  color: var(--text-dim);
+  font-size: 0.83rem;
+}
+
+.previewTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.previewTable th,
+.previewTable td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.previewTable th:first-child,
+.previewTable td:first-child {
+  text-align: left;
+}
+
+.previewTable th {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.warningsList {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

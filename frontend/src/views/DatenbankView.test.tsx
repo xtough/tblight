@@ -1,7 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BackupRestoreResult, BackupStatus } from '../api/types.ts'
+import type {
+  BackupRestoreResult,
+  BackupStatus,
+  CatalogImportPreview,
+  CatalogImportResult,
+} from '../api/types.ts'
 import { currentUrl, mockApi, renderApp } from '../test/render.tsx'
 
 afterEach(() => {
@@ -33,6 +38,45 @@ const RESTORE_SUCCESS: BackupRestoreResult = {
   tables: 47,
   counts: { gebiete: 10, gipfel: 45, wege: 320, begehungen: 88 },
   manifest_verified: true,
+}
+
+const CATALOG_PREVIEW: CatalogImportPreview = {
+  mode: 'fill-missing',
+  package: {
+    format_version: 1,
+    profile: 'public',
+    input_format: 'zip',
+    created_at: '2026-12-28T10:00:00Z',
+    source: 'Elbsandstein starter',
+    attribution: 'CC0',
+    counts: {
+      countries: 1,
+      regions: 1,
+      areas: 13,
+      summit_groups: 5,
+      summits: 1132,
+      routes: 14093,
+      msl: 12,
+    },
+  },
+  entities: {
+    countries: { added: 0, updated: 0, skipped: 1 },
+    regions: { added: 1, updated: 0, skipped: 0 },
+    areas: { added: 13, updated: 0, skipped: 0 },
+    summit_groups: { added: 5, updated: 0, skipped: 0 },
+    summits: { added: 1132, updated: 0, skipped: 0 },
+    routes: { added: 14093, updated: 0, skipped: 0 },
+    msl: { added: 12, updated: 0, skipped: 0 },
+  },
+  new_lookups: { countries: 0, scales: 1, rock_types: 0 },
+  warnings: ['Ambiguous match for route "Alter Weg" (2 existing rows); selected ID=10.'],
+}
+
+const CATALOG_RESULT: CatalogImportResult = {
+  imported: true,
+  ...CATALOG_PREVIEW,
+  previous_backup_created: true,
+  previous_backup_filename: 'TB6.sqlite.previous',
 }
 
 describe('DatenbankView', () => {
@@ -158,5 +202,92 @@ describe('DatenbankView', () => {
     expect(alert).toHaveTextContent(backendDetail)
     // Workflow remains recoverable (replace button stays enabled for retry / new file)
     expect(screen.getByRole('button', { name: 'Datenbank ersetzen…' })).toBeEnabled()
+  })
+
+  it('enforces preview before applying catalog import, clears stale preview on mode/file change, and invalidates queries on apply', async () => {
+    const fetchSpy = mockApi({
+      '/backup/status': STATUS_PRESENT,
+      '/catalog/import/preview': CATALOG_PREVIEW,
+      '/catalog/import': CATALOG_RESULT,
+    })
+
+    const user = userEvent.setup()
+    const { queryClient } = renderApp('/datenbank', { lang: 'en' })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    await screen.findByText('TB6.sqlite')
+
+    const applyBtn = screen.getByRole('button', { name: 'Apply catalog import' })
+    const previewBtn = screen.getByRole('button', { name: 'Preview import' })
+    expect(previewBtn).toBeDisabled()
+    expect(applyBtn).toBeDisabled()
+
+    const pkgFile = new File(['{}'], 'elbsandstein.tblight.zip', { type: 'application/zip' })
+    await user.upload(
+      screen.getByLabelText('Choose catalog package (.tblight.json / .tblight.zip)'),
+      pkgFile,
+    )
+
+    // File selection enables Preview, NOT Apply
+    expect(previewBtn).toBeEnabled()
+    expect(applyBtn).toBeDisabled()
+
+    await user.click(previewBtn)
+    expect(await screen.findByText('Import preview (no changes applied yet)')).toBeInTheDocument()
+    expect(screen.getByText('14,093')).toBeInTheDocument()
+    expect(screen.getByText(/Elbsandstein starter/)).toBeInTheDocument()
+    expect(screen.getByText(/Ambiguous match for route/)).toBeInTheDocument()
+    expect(screen.getByText(/1 scales/)).toBeInTheDocument()
+    expect(applyBtn).toBeEnabled()
+
+    // Changing conflict mode clears stale preview and disables Apply until re-previewed
+    await user.selectOptions(screen.getByLabelText('Conflict mode'), 'add-only')
+    expect(screen.queryByText('Import preview (no changes applied yet)')).not.toBeInTheDocument()
+    expect(applyBtn).toBeDisabled()
+
+    // Re-preview under add-only and apply
+    await user.click(previewBtn)
+    await screen.findByText('Import preview (no changes applied yet)')
+    await user.click(applyBtn)
+
+    await waitFor(() =>
+      expect(screen.getByText(/Catalog imported successfully/)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/saved as TB6\.sqlite\.previous/)).toBeInTheDocument()
+    expect(
+      fetchSpy.mock.calls.some(([url]) => String(url) === '/api/catalog/import/preview?mode=add-only'),
+    ).toBe(true)
+    expect(
+      fetchSpy.mock.calls.some(([url]) => String(url) === '/api/catalog/import?mode=add-only'),
+    ).toBe(true)
+    expect(invalidateSpy).toHaveBeenCalled()
+  })
+
+  it('displays catalog import backend validation errors verbatim in German and stays recoverable', async () => {
+    const backendDetail = '$.BEGEHUNGEN: unexpected or disallowed field(s).'
+    mockApi({
+      '/backup/status': STATUS_PRESENT,
+      '/catalog/import/preview': () =>
+        new Response(JSON.stringify({ detail: backendDetail }), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    })
+
+    const user = userEvent.setup()
+    renderApp('/datenbank', { lang: 'de' })
+    await screen.findByText('TB6.sqlite')
+
+    const badFile = new File(['{}'], 'bad.tblight.json', { type: 'application/json' })
+    await user.upload(
+      screen.getByLabelText('Katalogpaket auswählen (.tblight.json / .tblight.zip)'),
+      badFile,
+    )
+    await user.click(screen.getByRole('button', { name: 'Vorschau prüfen' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Katalogimport fehlgeschlagen')
+    expect(alert).toHaveTextContent(backendDetail)
+    expect(screen.getByRole('button', { name: 'Katalog jetzt importieren' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Vorschau prüfen' })).toBeEnabled()
   })
 })
