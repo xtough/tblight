@@ -1,4 +1,7 @@
+import type { MslSummarySource } from '../api/types.ts'
 import { formatRouteGradeText, gradeLabel, originalGradeSuffix, qualitySymbol, splitTags } from '../domain/format.ts'
+import { describeMslIndicator } from '../domain/multipitch.ts'
+import { useI18n } from '../i18n/LocaleProvider.tsx'
 
 export function Rating({ value, hint }: { value: number | null | undefined; hint?: string | null }) {
   return value == null ? null : <span title={hint ?? undefined}>{qualitySymbol(value)}</span>
@@ -45,6 +48,28 @@ export function TagList({ list }: { list: string | null | undefined }) {
           {tag}
         </span>
       ))}
+    </>
+  )
+}
+
+export function MslIndicator({ source }: { source: MslSummarySource }) {
+  const { t } = useI18n()
+  const model = describeMslIndicator(source, {
+    pitchesShort: t('msl.pitchesShort'),
+    alpineShort: t('msl.alpineShort'),
+    presenceShort: t('msl.presenceShort'),
+    conflictShort: (count) => t('msl.conflictShort', { count }),
+  })
+  if (!model) return null
+  return (
+    <>
+      {model.alpine ? <span className="tag">{t('msl.alpineShort')}</span> : null}
+      {model.summary ? <span className="tag">{model.summary}</span> : null}
+      {model.conflict ? (
+        <span className="tag" data-msl-conflict="true">
+          {model.conflict}
+        </span>
+      ) : null}
     </>
   )
 }

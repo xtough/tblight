@@ -30,7 +30,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 ## 5. Shared frontend metadata and detail display
 
 - [x] 5.1 Extend generated-contract aliases/query adapters and add the UIAA lookup/duplicate deletion mutation through existing typed API paths and invalidation. Verify query/mutation tests, non-2xx error semantics, and `npm run typecheck` without tracking generated output.
-- [ ] 5.2 Add pure MSL grade/time/indicator formatting with DE/EN labels and a shared inline component. Verify unit tests for A0, unknown grades, sparse values, type-only routes, MSL sport routes, duplicates, and unchanged original/Saxon grade formatting.
+- [x] 5.2 Add pure MSL grade/time/indicator formatting with DE/EN labels and a shared inline component. Verify unit tests for A0, unknown grades, sparse values, type-only routes, MSL sport routes, duplicates, and unchanged original/Saxon grade formatting.
 - [ ] 5.3 Add one accessible collapsible MSL detail section and wire indicators into geographic tree/list/summit and ascent flat/day/detail surfaces. Verify component tests for populated/empty/type-only/conflict data, multiline notes, keyboard expand/collapse, DE/EN, and no per-row route-detail requests.
 - [ ] 5.4 Document delivered read UI and classification semantics in `README.md`; verify every documented surface in tests and update changelog/journal.
 
