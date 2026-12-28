@@ -199,7 +199,14 @@ Omitting a collection preserves its rows; `[]` clears it; explicit `null`, dupli
 - Passing `"msl": null` removes the sole `MSL` row (or is a no-op when absent). Route type (`TYP`) and `MSL` remain independent: adding, editing, or removing `MSL` never changes `TYP`.
 - Newly supplied or changed values are validated: `NSL` and `L` must be positive 64-bit integers; `TZ`/`TK`/`TA` accept nonnegative decimal hours with comma or dot (`"1,5"` / `"1.5"` → `"1.5"`, blank clears to `null`, untouched legacy strings stay unchanged); `GRDXUIAA`/`GRDXAUIAA` must exist in `GRADEUIAA`; `GRDAUIAA` is `null` or `0..5` (`0 = A0`). Invalid values return **422**, duplicate `MSL` conflicts return **409**, and missing/incompatible `MSL` or `GRADEUIAA` schema returns **503**—rolling back the entire route save.
 
-Inline summaries, selected-duplicate deletion, and UI controls are pending implementation.
+When a route unexpectedly has multiple `MSL` rows (`msl.status = "conflict"`), normal `MSL` edits and removal are refused with **409** while ordinary route edits omitting `msl` remain available. To resolve a conflict manually, delete one chosen duplicate via `DELETE /api/wege/<weg_id>/msl/<msl_id>`:
+
+- Returns **200** with `{"deleted": {"MSL": 1}}`, preserving the route, route type, surviving `MSL` rows, and ascents.
+- Returns **404** if the route or `MSL` row does not exist or belongs to another route, **409** if no duplicate conflict remains or unsupported foreign-key dependents block deletion, and **503** if `MSL` write schema/constraints are unavailable.
+- Selected-row deletion is irreversible and has no `force` flag; back up valuable logbook data via the Database tab or `backup_db.py` first.
+- Route and hierarchy subtree deletion counts and cascades all supported `MSL` rows (including duplicates) regardless of `WEGE.TYP`, while refusing or rolling back with **409** (even with `force=true`) when nonempty unsupported legacy `SL` / `SLBEGEHUNGEN` dependents exist.
+
+Inline summaries and UI controls are pending implementation.
 
 ### Ascent Write API
 
