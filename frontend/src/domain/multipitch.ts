@@ -1,4 +1,5 @@
-import type { MslSummarySource, WegDetail, WegMslRecord } from '../api/types.ts'
+import type { MslSummarySource, WegDetail, WegMslInput, WegMslRecord } from '../api/types.ts'
+import { optionalNumber, textInput } from './edit.ts'
 
 export const ALPINE_ROUTE_TYPE = 10
 export const ALPINE_SUMMIT_TYPE = 2
@@ -94,4 +95,102 @@ export function describeMslIndicator(
     return { alpine: true, summary: null, conflict: null }
   }
   return null
+}
+
+export const mslIntFields = ['NSL', 'L', 'GRDXUIAA', 'GRDXAUIAA', 'GRDAUIAA'] as const
+export const mslTimeFields = ['TZ', 'TK', 'TA'] as const
+export const mslTextFields = ['EINSTUFUNG', 'ZUSTIEG', 'EINSTIEG', 'ABSTIEG', 'SICHERUNG'] as const
+export type MslIntField = (typeof mslIntFields)[number]
+export type MslTimeField = (typeof mslTimeFields)[number]
+export type MslTextField = (typeof mslTextFields)[number]
+export type MslField = MslIntField | MslTimeField | MslTextField
+
+export type MslFieldValues = Record<MslField, string>
+
+export interface MslDraftState {
+  mode: 'none' | 'edit' | 'remove'
+  fields: MslFieldValues
+}
+
+export function emptyMslFields(): MslFieldValues {
+  return {
+    NSL: '',
+    L: '',
+    TZ: '',
+    TK: '',
+    TA: '',
+    EINSTUFUNG: '',
+    GRDXUIAA: '',
+    GRDXAUIAA: '',
+    GRDAUIAA: '',
+    ZUSTIEG: '',
+    EINSTIEG: '',
+    ABSTIEG: '',
+    SICHERUNG: '',
+  }
+}
+
+export function initialMslDraft(record?: WegMslRecord | null): MslDraftState {
+  if (!record) return { mode: 'none', fields: emptyMslFields() }
+  return {
+    mode: 'edit',
+    fields: {
+      NSL: textInput(record.NSL),
+      L: textInput(record.L),
+      TZ: record.TZ ?? '',
+      TK: record.TK ?? '',
+      TA: record.TA ?? '',
+      EINSTUFUNG: record.EINSTUFUNG ?? '',
+      GRDXUIAA: textInput(record.GRDXUIAA),
+      GRDXAUIAA: textInput(record.GRDXAUIAA),
+      GRDAUIAA: textInput(record.GRDAUIAA),
+      ZUSTIEG: record.ZUSTIEG ?? '',
+      EINSTIEG: record.EINSTIEG ?? '',
+      ABSTIEG: record.ABSTIEG ?? '',
+      SICHERUNG: record.SICHERUNG ?? '',
+    },
+  }
+}
+
+/**
+ * Convert MSL draft + baseline into the nested `WegPayload.msl` value:
+ * - `undefined`: omit `msl` (preserve stored data / no MSL write)
+ * - `null`: explicitly remove sole existing MSL row
+ * - `WegMslInput`: create new row (possibly `{}`) or update only changed subfields
+ */
+export function buildMslPayload(
+  draft: MslDraftState,
+  baseline: MslDraftState,
+): WegMslInput | null | undefined {
+  if (draft.mode === 'none') return undefined
+  if (draft.mode === 'remove') return baseline.mode === 'edit' ? null : undefined
+
+  const creating = baseline.mode !== 'edit'
+  const result: WegMslInput = {}
+  let changed = false
+
+  for (const field of mslIntFields) {
+    const current = draft.fields[field]
+    if (creating ? current.trim() !== '' : current !== baseline.fields[field]) {
+      result[field] = optionalNumber(current, true)
+      changed = true
+    }
+  }
+  for (const field of mslTimeFields) {
+    const current = draft.fields[field]
+    if (creating ? current.trim() !== '' : current !== baseline.fields[field]) {
+      result[field] = current.trim() === '' ? null : current.trim()
+      changed = true
+    }
+  }
+  for (const field of mslTextFields) {
+    const current = draft.fields[field]
+    if (creating ? current.trim() !== '' : current !== baseline.fields[field]) {
+      result[field] = current.trim() === '' ? null : current
+      changed = true
+    }
+  }
+
+  if (creating) return result
+  return changed ? result : undefined
 }

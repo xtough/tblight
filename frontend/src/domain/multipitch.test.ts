@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { formatRouteGradeText, originalGradeSuffix } from './format.ts'
 import {
+  buildMslPayload,
   describeMslIndicator,
   formatAidGrade,
   formatMslGrade,
   formatMslHours,
   hasPopulatedMslFields,
+  initialMslDraft,
   shouldShowMslSection,
 } from './multipitch.ts'
 
@@ -120,5 +122,50 @@ describe('multipitch formatting and indicators', () => {
     expect(formatRouteGradeText({ grdx: 5, gradText: 'IV', grdspText: '2' })).toBe('2 / IV')
     expect(originalGradeSuffix('4-', 'IV')).toBe('4-')
     expect(originalGradeSuffix('IV', 'IV')).toBeNull()
+  })
+
+  it('converts MSL drafts with omission, partial changes, A0, nullable clears, and explicit removal', () => {
+    const empty = initialMslDraft(null)
+    expect(buildMslPayload(empty, empty)).toBeUndefined()
+
+    // Opt-in on new route with A0 and comma time
+    const optedIn = {
+      ...empty,
+      mode: 'edit' as const,
+      fields: { ...empty.fields, NSL: '11', L: '400', TZ: '0,5', GRDAUIAA: '0', ABSTIEG: 'Walk\noff' },
+    }
+    expect(buildMslPayload(optedIn, empty)).toEqual({
+      NSL: 11,
+      L: 400,
+      TZ: '0,5',
+      GRDAUIAA: 0,
+      ABSTIEG: 'Walk\noff',
+    })
+
+    // Opt-in with no populated fields creates sparse {} row
+    expect(buildMslPayload({ ...empty, mode: 'edit' }, empty)).toEqual({})
+
+    // Existing row: untouched draft omits msl completely
+    const existing = initialMslDraft({
+      ID: 10,
+      WEG_ID: 7,
+      NSL: 4,
+      L: 100,
+      TZ: '0,25',
+      GRDXUIAA: 999,
+      GRDAUIAA: 0,
+      SICHERUNG: 'Bolts',
+    })
+    expect(buildMslPayload(existing, existing)).toBeUndefined()
+
+    // Partial update emits only changed fields and nullable clears (preserves untouched unknown grade & comma time)
+    const edited = {
+      ...existing,
+      fields: { ...existing.fields, NSL: '5', SICHERUNG: '   ', L: '' },
+    }
+    expect(buildMslPayload(edited, existing)).toEqual({ NSL: 5, L: null, SICHERUNG: null })
+
+    // Explicit removal emits null
+    expect(buildMslPayload({ ...existing, mode: 'remove' }, existing)).toBeNull()
   })
 })

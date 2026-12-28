@@ -9,7 +9,15 @@ import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import { detailPath } from '../domain/hierarchy-edit.ts'
+import {
+  ALPINE_ROUTE_TYPE,
+  ALPINE_SUMMIT_TYPE,
+  buildMslPayload,
+  initialMslDraft,
+  type MslDraftState,
+} from '../domain/multipitch.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
+import { MslEditorSection } from './MslEditorSection.tsx'
 
 const numericFields = ['GRDX', 'GRDXOU', 'GRDXRP', 'GRDSP', 'QW', 'SI', 'AUSRICHTUNG', 'TYP', 'STATUS', 'NR', 'EBEG', 'VAR_ZU',
   'W_HEINI', 'GRDX_HEINI', 'GRDXOU_HEINI', 'GRDXRP_HEINI', 'GRDSP_HEINI', 'W_KKF', 'GRDX_KKF', 'GRDXOU_KKF', 'GRDXRP_KKF', 'GRDSP_KKF'] as const
@@ -28,14 +36,26 @@ type NumericField = typeof numericFields[number]
 type TextField = typeof textFields[number]
 type FlagField = typeof flagFields[number]
 type Attribute = keyof typeof attributes
-interface Values { name: string; parent: string; numbers: Record<NumericField, string>; texts: Record<TextField, string>; flags: Record<FlagField, boolean>; attributes: Record<Attribute, number[]> }
+interface Values {
+  name: string
+  parent: string
+  numbers: Record<NumericField, string>
+  texts: Record<TextField, string>
+  flags: Record<FlagField, boolean>
+  attributes: Record<Attribute, number[]>
+  msl: MslDraftState
+}
 
 function initialValues(detail: WegDetail): Values {
-  return { name: detail.WEG ?? '', parent: String(detail.GIPFEL_ID),
+  return {
+    name: detail.WEG ?? '',
+    parent: String(detail.GIPFEL_ID),
     numbers: Object.fromEntries(numericFields.map((key) => [key, textInput(detail[key])])) as Values['numbers'],
     texts: Object.fromEntries(textFields.map((key) => [key, detail[key] ?? ''])) as Values['texts'],
     flags: Object.fromEntries(flagFields.map((key) => [key, flagInput(detail[key])])) as Values['flags'],
-    attributes: Object.fromEntries((Object.keys(attributes) as Attribute[]).map((key) => [key, [...new Set(detail[key].flatMap((item) => item.ID == null ? [] : [item.ID]))]])) as Values['attributes'] }
+    attributes: Object.fromEntries((Object.keys(attributes) as Attribute[]).map((key) => [key, [...new Set(detail[key].flatMap((item) => item.ID == null ? [] : [item.ID]))]])) as Values['attributes'],
+    msl: initialMslDraft(detail.msl.status === 'single' ? detail.msl.records[0] : null),
+  }
 }
 
 function routePayload(values: Values, initial: Values): WegInput {
@@ -44,6 +64,8 @@ function routePayload(values: Values, initial: Values): WegInput {
   for (const field of textFields) if (values.texts[field] !== initial.texts[field]) result[field] = optionalText(values.texts[field])
   for (const field of flagFields) if (values.flags[field] !== initial.flags[field]) result[field] = flagValue(values.flags[field])
   for (const field of Object.keys(attributes) as Attribute[]) if (JSON.stringify(values.attributes[field]) !== JSON.stringify(initial.attributes[field])) result[field] = values.attributes[field]
+  const msl = buildMslPayload(values.msl, initial.msl)
+  if (msl !== undefined) result.msl = msl
   return result
 }
 
@@ -83,6 +105,12 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
   const guard = useEditorGuard(JSON.stringify(values) !== JSON.stringify(baseline), save.isPending)
   const areas = useQuery(queries.gebiete())
   const summits = useQuery(queries.gipfel({ gebiet_id: area === '' ? undefined : Number(area), page, page_size: 50 }))
+  const selectedSummitId = values.parent === '' ? null : Number(values.parent)
+  const summitDetail = useQuery({
+    ...queries.gipfelDetail(selectedSummitId ?? 0),
+    enabled: selectedSummitId !== null && Number.isFinite(selectedSummitId) && selectedSummitId > 0,
+  })
+  const isAlpineSummit = summitDetail.data?.TYP === ALPINE_SUMMIT_TYPE
   const grades = useQuery(queries.grades())
   const types = useQuery(queries.wegetypen())
   const quality = useQuery(queries.editLookup('q'))
@@ -139,8 +167,21 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
       <EditorChoice label={t('col.quality')} value={values.numbers.QW} options={lookupOptions(quality.data, 'Q')} onChange={(value) => number('QW', value)} />
       <EditorChoice label={t('weg.protectionRating')} value={values.numbers.SI} options={lookupOptions(protection.data, 'AKZ')} onChange={(value) => number('SI', value)} />
       <label className={styles.field}>{t('weg.note')}<textarea value={values.texts.NOTIZ} onChange={(e) => text('NOTIZ', e.target.value)} /></label>
+      <EditorChoice label={t('col.typ')} value={values.numbers.TYP} options={(Array.isArray(types.data) ? types.data : []).map((row) => ({ id: row.ID, label: row.WEGTYP ?? `#${row.ID}` }))} onChange={(value) => number('TYP', value)} />
+      <MslEditorSection
+        status={detail.msl.status}
+        draft={values.msl}
+        baselineMode={baseline.msl.mode}
+        isAlpineSummit={isAlpineSummit}
+        defaultOpen={
+          detail.msl.status === 'single' ||
+          detail.msl.status === 'conflict' ||
+          values.numbers.TYP === String(ALPINE_ROUTE_TYPE) ||
+          isAlpineSummit
+        }
+        onChange={(msl) => setValues((old) => ({ ...old, msl }))}
+      />
       <details><summary>{t('edit.advanced')}</summary><div className={styles.form}>
-        <EditorChoice label={t('col.typ')} value={values.numbers.TYP} options={(types.data ?? []).map((row) => ({ id: row.ID, label: row.WEGTYP ?? `#${row.ID}` }))} onChange={(value) => number('TYP', value)} />
         <EditorChoice label={t('weg.aspect')} value={values.numbers.AUSRICHTUNG} options={lookupOptions(aspect.data, 'HR')} onChange={(value) => number('AUSRICHTUNG', value)} />
         <EditorChoice label={t('detail.closure')} value={values.numbers.STATUS} options={lookupOptions(status.data, 'STATUS')} onChange={(value) => number('STATUS', value)} />
         <label><input type="checkbox" checked={values.flags.B} onChange={(e) => flag('B', e.target.checked)} /> {t('weg.flagNotable')}</label>

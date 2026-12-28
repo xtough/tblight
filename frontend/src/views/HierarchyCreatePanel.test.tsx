@@ -78,4 +78,76 @@ describe('geographic creation form', () => {
     await waitFor(() => expect(created).toHaveBeenCalledWith(501, false))
     expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'POST')).toHaveLength(1)
   })
+
+  it('supports atomic route + MSL creation, alpine summit suggestion, and independent route type selection', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi.fn<typeof fetch>(async (input) => {
+      const request = input as Request
+      const url = new URL(request.url)
+      if (request.method === 'POST') return new Response(JSON.stringify({ ID: 700 }), { status: 201 })
+      if (url.pathname === '/api/gipfel/88') return new Response(JSON.stringify({ ID: 88, GIPFEL: 'Alpine Peak', TYP: 2 }), { status: 200 })
+      if (url.pathname === '/api/gipfel/89') return new Response(JSON.stringify({ ID: 89, GIPFEL: 'Quarry Crag', TYP: 5 }), { status: 200 })
+      if (url.pathname === '/api/wegetypen') return new Response(JSON.stringify([{ ID: 0, WEGTYP: 'Kletterweg' }, { ID: 10, WEGTYP: 'Alpine Kletterroute' }]), { status: 200 })
+      if (url.pathname === '/api/gradeuiaa') return new Response(JSON.stringify([{ GRDXUIAA: 14, GRDUIAA: 'VI+' }, { GRDXUIAA: 15, GRDUIAA: 'VII-' }]), { status: 200 })
+      return new Response(JSON.stringify({ level: 'wege', items: [{ ID: 700, WEG: 'Sport MP', N_WEGE: 0 }] }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const created = vi.fn<(id: number, excluded: boolean) => void>()
+
+    // 1) Alpine summit suggests MSL; user chooses TYP=0 (sport) + MSL atomically
+    const first = render(
+      <QueryClientProvider client={client}>
+        <HierarchyCreatePanel
+          context={{ entity: 'weg', parentId: 88, parentName: 'Alpine Peak' }}
+          filters={{}}
+          onCancel={() => {}}
+          onCreated={created}
+        />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText(/Alpiner Gipfel/)).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Sport MP')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Typ' }), '0')
+    await user.click(screen.getByRole('checkbox', { name: 'Mehrseillängen-Daten hinzufügen' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'Seillängen' }), '11')
+    await user.type(screen.getByRole('spinbutton', { name: 'Kletterlänge (m)' }), '400')
+    await user.type(screen.getByRole('textbox', { name: 'Zustiegszeit (Std.)' }), '0,5')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'UIAA-Grad' }), '15')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Technischer Grad (A0–A5)' }), '0')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(created).toHaveBeenCalledWith(700, false))
+    const post1 = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'POST')![0] as Request
+    expect(await post1.json()).toEqual({
+      WEG: 'Sport MP',
+      GIPFEL_ID: 88,
+      TYP: 0,
+      msl: { NSL: 11, L: 400, TZ: '0,5', GRDXUIAA: 15, GRDAUIAA: 0 },
+    })
+    first.unmount()
+
+    // 2) Quarry summit: no alpine suggestion; user creates TYP=10 (alpine route) without MSL
+    render(
+      <QueryClientProvider client={client}>
+        <HierarchyCreatePanel
+          context={{ entity: 'weg', parentId: 89, parentName: 'Quarry Crag' }}
+          filters={{}}
+          onCancel={() => {}}
+          onCreated={created}
+        />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('option', { name: 'Alpine Kletterroute' })
+    expect(screen.queryByText(/Alpiner Gipfel/)).not.toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Quarry Alpine')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Typ' }), '10')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(2))
+    const posts = fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'POST')
+    expect(await (posts[1]![0] as Request).json()).toEqual({
+      WEG: 'Quarry Alpine',
+      GIPFEL_ID: 89,
+      TYP: 10,
+    })
+  })
 })
