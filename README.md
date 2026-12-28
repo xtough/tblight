@@ -210,7 +210,9 @@ Inline route and ascent responses (`GET /api/wege`, `/api/wege/tree?level=wege`,
 
 - `MSL_COUNT` is `null` when `MSL` schema is unavailable, `0` when absent, `1` for a single row (exposing `MSL_NSL`/`MSL_L` when populated), or `> 1` on duplicate conflicts (leaving `MSL_NSL`/`MSL_L` as `null` rather than picking a row, and never duplicating displayed routes, ascents, counts, or page boundaries).
 
-UI controls for viewing, editing, and resolving `MSL` metadata are pending implementation.
+In the web UI, route detail displays one collapsible **Alpin / Mehrseillänge** (**Alpine / Multi-pitch**) section whenever `MSL` exists or `TYP = 10` (never from summit type alone): it shows route type, populated pitches, climbing meters, decimal-hour approach/climbing/descent times as stored, UIAA/obligatory/aid ratings (preserving `A0` and identifying unresolved IDs as `#<id>`), grade breakdown, multiline approach/start/descent/protection notes, and all conflicting rows on duplicate `MSL`. Compact indicators (`11 SL · 400 m` / `11 p · 400 m`, `Alpin` / `Alpine`, `MSL` / `Multi-pitch` for sparse rows, or `MSL-Konflikt (n)`) appear inline across the geographic tree, flat route list, summit route table, flat ascent list, climbing-day ascents, and ascent detail without per-row route-detail requests.
+
+UI controls for creating, editing, explicitly removing, and manually resolving duplicate `MSL` records are pending implementation.
 
 ### Ascent Write API
 
