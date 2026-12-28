@@ -1,0 +1,174 @@
+{
+  "region": "Sächsische Schweiz",
+  "description": "Reviewed deterministic Brutscher DB summit-ID mappings resolving spelling variants, parenthetical aliases, and the Bielatal 'Gnom' vs 'Waldkegel (Gnom)' ambiguity.",
+  "overrides": [
+    {
+      "area": "Erzgebirgsgrenzgebiet",
+      "summit": "Pascher",
+      "bdb_gipfel_id": 3795,
+      "reason": "BDB appends parenthetical alias: 'Pascher (Dreifreundeturm)' (nr=2.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Gnom",
+      "bdb_gipfel_id": 3556,
+      "reason": "Disambiguates Bielatal 'Gnom' (pos=3, BDB nr=3.0) from 'Waldkegel (Gnom)' (ID=3713, nr=168.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Pumpenwächter",
+      "bdb_gipfel_id": 3563,
+      "reason": "Legacy TB6 spelling variant of BDB 'Pumpenwärter' (pos=10, BDB nr=10.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Gralsburg, NO Zinne",
+      "bdb_gipfel_id": 3682,
+      "reason": "Abbreviated direction in TB6 vs BDB 'Gralsburg, Nordostzinne' (nr=136.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Gralsburg, SW Zinne",
+      "bdb_gipfel_id": 3683,
+      "reason": "Abbreviated direction in TB6 vs BDB 'Gralsburg, Südwestzinne' (nr=137.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Burgener Turm",
+      "bdb_gipfel_id": 3707,
+      "reason": "Compound spacing variant vs BDB 'Burgenerturm' (nr=162.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Waldkegel",
+      "bdb_gipfel_id": 3713,
+      "reason": "BDB appends parenthetical alias: 'Waldkegel (Gnom)' (nr=168.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Liebespaar Südturm",
+      "bdb_gipfel_id": 3714,
+      "reason": "Comma punctuation variant vs BDB 'Liebespaar, Südturm' (nr=169.0)."
+    },
+    {
+      "area": "Bielatal",
+      "summit": "Liebespaar Nordturm",
+      "bdb_gipfel_id": 3715,
+      "reason": "Comma punctuation variant vs BDB 'Liebespaar, Nordturm' (nr=170.0)."
+    },
+    {
+      "area": "Brand",
+      "summit": "Hexe",
+      "bdb_gipfel_id": 3964,
+      "reason": "BDB appends parenthetical alias: 'Hexe (Hänsel)' (nr=55.0)."
+    },
+    {
+      "area": "Schmilka",
+      "summit": "Wenzelwand",
+      "bdb_gipfel_id": 4244,
+      "reason": "Renamed to 'Neue Wenzelwand' in BDB (pos=58, BDB nr=58.0)."
+    },
+    {
+      "area": "Schmilka",
+      "summit": "Fünf Gipfel Südturm",
+      "bdb_gipfel_id": 4275,
+      "reason": "Comma punctuation variant vs BDB 'Fünf Gipfel, Südturm' (nr=89.0)."
+    },
+    {
+      "area": "Schmilka",
+      "summit": "Fünf Gipfel Nordwestturm",
+      "bdb_gipfel_id": 4276,
+      "reason": "Comma punctuation variant vs BDB 'Fünf Gipfel, Nordwestturm' (nr=90.0)."
+    },
+    {
+      "area": "Schmilka",
+      "summit": "Fünf Gipfel Nordostturm",
+      "bdb_gipfel_id": 4277,
+      "reason": "Comma punctuation variant vs BDB 'Fünf Gipfel, Nordostturm' (nr=91.0)."
+    },
+    {
+      "area": "Schmilka",
+      "summit": "Dornröschen",
+      "bdb_gipfel_id": 4316,
+      "reason": "BDB appends parenthetical alias: 'Dornröschen (Kapellenwand)' (nr=107.0)."
+    },
+    {
+      "area": "Kleiner Zschand",
+      "summit": "Pilzturm",
+      "bdb_gipfel_id": 4012,
+      "reason": "Renamed to 'Friedensturm (Pilzturm)' in BDB (nr=19.0)."
+    },
+    {
+      "area": "Großer Zschand",
+      "summit": "Meilerstein",
+      "bdb_gipfel_id": 3816,
+      "reason": "BDB appends parenthetical alias: 'Meilerstein (Stumpfes Horn)' (pos=8, BDB nr=8.0)."
+    },
+    {
+      "area": "Großer Zschand",
+      "summit": "Lößnitzturm",
+      "bdb_gipfel_id": 3838,
+      "reason": "BDB appends parenthetical alias: 'Lößnitzturm (Brandriff)' (pos=30, BDB nr=30.0)."
+    },
+    {
+      "area": "Großer Zschand",
+      "summit": "Tarzan",
+      "bdb_gipfel_id": 3882,
+      "reason": "BDB appends parenthetical alias: 'Tarzan (Rotweinspitze)' (nr=67.0)."
+    },
+    {
+      "area": "Wildensteiner Gebiet",
+      "summit": "Rätselturm",
+      "bdb_gipfel_id": 4553,
+      "reason": "BDB appends parenthetical alias: 'Rätselturm (Späte Zinne)' (pos=35, BDB nr=35.0)."
+    },
+    {
+      "area": "Hinterhermsdorf",
+      "summit": "Keule",
+      "bdb_gipfel_id": 3900,
+      "reason": "BDB appends parenthetical alias: 'Keule (Osterspitze)' (pos=4, BDB nr=4.0)."
+    },
+    {
+      "area": "Hinterhermsdorf",
+      "summit": "Gemeinschaftsturm",
+      "bdb_gipfel_id": 3902,
+      "reason": "BDB appends parenthetical alias: 'Gemeinschaftsturm (Einsamer Turm)' (pos=6, BDB nr=6.0)."
+    },
+    {
+      "area": "Hinterhermsdorf",
+      "summit": "Rabensteinturm",
+      "bdb_gipfel_id": 3904,
+      "reason": "BDB appends parenthetical alias: 'Rabensteinturm (Ameisenturm)' (pos=8, BDB nr=8.0)."
+    },
+    {
+      "area": "Steine",
+      "summit": "Rauhe Zinne",
+      "bdb_gipfel_id": 4445,
+      "reason": "Reformed spelling in BDB: 'Raue Zinne' (nr=52.0)."
+    },
+    {
+      "area": "Steine",
+      "summit": "Buchfinkenturm",
+      "bdb_gipfel_id": 4458,
+      "reason": "Renamed to 'Pfaffenkopf (Buchfinkenturm)' in BDB (nr=67.0)."
+    },
+    {
+      "area": "Steine",
+      "summit": "Königstein",
+      "bdb_gipfel_id": 4495,
+      "reason": "Listed as massif 'Festung Königstein' in BDB (nr=29.7)."
+    },
+    {
+      "area": "Steine",
+      "summit": "Lilienstein",
+      "bdb_gipfel_id": 4496,
+      "reason": "Listed as massif 'Lilienstein - Westecke' in BDB (nr=27.5)."
+    },
+    {
+      "area": "Steine",
+      "summit": "Babarine",
+      "bdb_gipfel_id": 4497,
+      "reason": "Legacy TB6 spelling typo of BDB 'Barbarine' (nr=81.5)."
+    }
+  ]
+}
