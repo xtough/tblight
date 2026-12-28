@@ -306,6 +306,10 @@ For environment variables, compatibility notes, and canonical commands on Window
 For developer workflows, non-destructive testing with `TB_DB_PATH`, and schema maintenance, see [DEVELOPMENT.md](DEVELOPMENT.md).
 For the fidelity gate, check classification, and validation report format, see [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md).
 
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on reporting issues, setting up your environment, running checks, and submitting pull requests.
+
 ## Important Notice
 
 This project is an independent reconstruction effort for compatibility, preservation, and interoperability purposes.
