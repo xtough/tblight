@@ -69,6 +69,29 @@ py backup_db.py restore --help
 
 The same online backup and confirmed full-database restore workflow is also available in the web UI under the **Datenbank** / **Database** tab (`/datenbank`) and via the REST API (`GET /api/backup/status`, `GET /api/backup?format=zip|sqlite`, `POST /api/backup/restore`).
 
+## Importing and Exporting Catalog Packages (`catalog_pkg.py` & `/datenbank`)
+
+`catalog_pkg.py` exports sanitized climbing catalog slices into PK-independent versioned JSON packages (`.tblight.json` or `.tblight.zip` with `manifest.json` + SHA-256 checksum) and merges them additively into an existing `TB6.sqlite` without replacing personal ascents or local notes:
+
+```bash
+# export a sanitized public region slice (strips personal tables, PRIVAT='T' subtrees, notes, and guidebook fields)
+py catalog_pkg.py export --region "Sächsische Schweiz" --output ./saechsische-schweiz.tblight.zip
+
+# validate a catalog package against the strict field allowlist and checksum
+py catalog_pkg.py validate --input ./saechsische-schweiz.tblight.zip --profile public
+
+# preview an additive import without modifying the database
+py catalog_pkg.py import --input ./saechsische-schweiz.tblight.zip --mode fill-missing --dry-run
+
+# apply an additive import (snapshots TB6.sqlite to TB6.sqlite.previous first; modes: add-only | fill-missing | update-metadata)
+py catalog_pkg.py import --input ./saechsische-schweiz.tblight.zip --mode fill-missing --yes
+
+# inspect all options
+py catalog_pkg.py --help
+```
+
+Additive catalog import with mandatory dry-run preview is also available in the web UI under the **Datenbank** / **Database** tab (`/datenbank`) and via the REST API (`POST /api/catalog/import/preview`, `POST /api/catalog/import`).
+
 ## Restoring a Firebird Backup
 
 `fdb_restore.py` restores a `TB*.fbk.zip` backup archive to `TB6DATENBANK.FDB`.
