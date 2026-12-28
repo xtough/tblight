@@ -2,7 +2,7 @@
 
 ## 1. Package Format, Allowlist Validation & Archive I/O (`catalog_pkg.py`)
 
-- [ ] 1.1 Create `catalog_pkg.py` with the v1 hierarchical JSON schema definitions, per-entity field allowlists for `public` and `share` profiles, GPS coordinate range validation, and `.tblight.json` / `.tblight.zip` reader/writer (reusing `backup_db.py` ZIP path-traversal and size-limit helpers and SHA-256 `manifest.json` verification); verify with unit tests in `test_catalog_pkg.py` covering valid packages, checksum mismatches, unsupported versions, unexpected/personal fields, invalid coordinates, and unsafe/oversized ZIP archives.
+- [x] 1.1 Create `catalog_pkg.py` with the v1 hierarchical JSON schema definitions, per-entity field allowlists for `public` and `share` profiles, GPS coordinate range validation, and `.tblight.json` / `.tblight.zip` reader/writer (reusing `backup_db.py` ZIP path-traversal and size-limit helpers and SHA-256 `manifest.json` verification); verify with unit tests in `test_catalog_pkg.py` covering valid packages, checksum mismatches, unsupported versions, unexpected/personal fields, invalid coordinates, and unsafe/oversized ZIP archives.
 
 ## 2. Sanitized Catalog Export CLI (`catalog_pkg.py export` & `validate`)
 
