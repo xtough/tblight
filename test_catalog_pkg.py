@@ -508,3 +508,338 @@ def test_export_share_profile_keeps_non_private_notes_still_excludes_private(tmp
     assert "WEG-GUID" not in raw_text
     assert "Great climb" not in raw_text
 
+
+def test_import_fresh_roundtrip_preserves_order_variants_msl_attributes(tmp_path: Path):
+    src_db = _create_populated_db(tmp_path / "src.sqlite")
+    pkg_zip = tmp_path / "pkg.tblight.zip"
+    catalog_pkg.export_catalog(src_db, pkg_zip, regions=["Sächsische Schweiz"])
+
+    dst_db = tmp_path / "fresh.sqlite"
+    init_db.init_database(dst_db)
+
+    # Dry-run preview must not mutate DB or create .previous
+    preview = catalog_pkg.preview_catalog_import(pkg_zip, dst_db, mode="fill-missing")
+    assert preview["entities"]["regions"]["added"] == 1
+    assert preview["entities"]["areas"]["added"] == 1
+    assert preview["entities"]["summit_groups"]["added"] == 1
+    assert preview["entities"]["summits"]["added"] == 1
+    assert preview["entities"]["routes"]["added"] == 3
+    assert preview["entities"]["msl"]["added"] == 1
+    assert not (tmp_path / "fresh.sqlite.previous").exists()
+
+    con = sqlite3.connect(dst_db)
+    assert con.execute("SELECT COUNT(*) FROM WEGE").fetchone()[0] == 0
+    con.close()
+
+    # Apply with create_backup=False (--no-backup scripted mode)
+    result = catalog_pkg.import_catalog(
+        pkg_zip, dst_db, mode="fill-missing", create_backup=False
+    )
+    assert result["imported"] is True
+    assert result["previous_backup_created"] is False
+    assert not (tmp_path / "fresh.sqlite.previous").exists()
+    assert result["entities"] == preview["entities"]
+
+    con = sqlite3.connect(dst_db)
+    con.row_factory = sqlite3.Row
+    try:
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+        routes = con.execute(
+            "SELECT ID, WEG, POSNR, VAR_ZU, KEY_BDB, KEY_TT FROM WEGE ORDER BY POSNR ASC"
+        ).fetchall()
+        assert [r["WEG"] for r in routes] == [
+            "Alter Weg",
+            "Direkte Variante",
+            "Dangling Variante",
+        ]
+        assert [r["POSNR"] for r in routes] == [1, 2, 3]
+        assert routes[1]["VAR_ZU"] == routes[0]["ID"]
+        assert routes[2]["VAR_ZU"] is None
+        assert routes[0]["KEY_BDB"] == 1001
+        assert routes[0]["KEY_TT"] == 2002
+
+        msl = con.execute(
+            "SELECT NSL, L, GRDXUIAA, GRDAUIAA FROM MSL WHERE WEG_ID = ?",
+            (routes[0]["ID"],),
+        ).fetchone()
+        assert (msl["NSL"], msl["L"], msl["GRDXUIAA"], msl["GRDAUIAA"]) == (2, 45, 7, 0)
+
+        vc_count = con.execute(
+            "SELECT COUNT(*) FROM VC WHERE WEG_ID = ?", (routes[0]["ID"],)
+        ).fetchone()[0]
+        assert vc_count == 2
+    finally:
+        con.close()
+
+    # Re-importing the exact same package is idempotent
+    second = catalog_pkg.import_catalog(
+        pkg_zip, dst_db, mode="fill-missing", create_backup=True
+    )
+    assert second["previous_backup_created"] is True
+    assert (tmp_path / "fresh.sqlite.previous").is_file()
+    for bucket in ("countries", "regions", "areas", "summit_groups", "summits", "routes", "msl"):
+        assert second["entities"][bucket]["added"] == 0
+        assert second["entities"][bucket]["updated"] == 0
+
+
+def test_import_conflict_modes_and_personal_data_preservation(tmp_path: Path):
+    dst_db = tmp_path / "local.sqlite"
+    init_db.init_database(dst_db, owner=("Ada", "Lovelace", "Ada"))
+    con = sqlite3.connect(dst_db)
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        con.execute("INSERT INTO REGIONEN (ID, REGION, LAND_ID, POSNR) VALUES (1, 'Sächsische Schweiz', 34, 1)")
+        con.execute("INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, SKALA, GESTEIN, POSNR) VALUES (1, 1, 'Rathen', 1, 1, 1)")
+        # Existing summit: has H=40 and local NOTIZ, missing GPS
+        con.execute(
+            """
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, H, PRIVAT, GPS_B, GPS_L)
+            VALUES (1, 1, 'Mönch', 'Keep my summit note', 1, 1, 40, 'F', NULL, NULL)
+            """
+        )
+        # Existing route with local NOTIZ, old grade=3, and a personal ascent
+        con.execute(
+            """
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX, NOTIZ, POSNR, TYP, PRIVAT, KEY_BDB)
+            VALUES (1, 1, 'Alter Weg', 3, 'Keep my route note', 1, 0, 'F', 1001)
+            """
+        )
+        con.execute("INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, NOTIZ) VALUES (1, 1, '2026-05-01', 'Solo climb')")
+        con.execute("INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART) VALUES (1, 1, 1, 1)")
+        con.commit()
+    finally:
+        con.close()
+
+    pkg = _sample_public_package()
+    # Add a second new route to the same summit so we test append-last POSNR too
+    pkg["countries"][0]["regions"][0]["areas"][0]["summits"][0]["routes"].append(
+        {
+            "name": "Neuer Weg",
+            "grade": 6,
+            "type": "Kletterweg",
+        }
+    )
+    pkg_path = tmp_path / "merge.tblight.json"
+    catalog_pkg.write_package(pkg, pkg_path)
+
+    # 1. add-only: inserts Neuer Weg (POSNR=2), leaves Mönch & Alter Weg untouched
+    res_add = catalog_pkg.import_catalog(pkg_path, dst_db, mode="add-only")
+    assert res_add["entities"]["routes"] == {"added": 1, "updated": 0, "skipped": 1}
+    assert res_add["entities"]["summits"] == {"added": 0, "updated": 0, "skipped": 1}
+
+    con = sqlite3.connect(dst_db)
+    con.row_factory = sqlite3.Row
+    assert con.execute("SELECT GPS_B, H, NOTIZ FROM GIPFEL WHERE ID = 1").fetchone()[:3] == (
+        None,
+        40,
+        "Keep my summit note",
+    )
+    assert con.execute("SELECT POSNR FROM WEGE WHERE WEG = 'Neuer Weg'").fetchone()[0] == 2
+    con.close()
+
+    # 2. fill-missing: fills NULL GPS_B/GPS_L & KEY_TT, preserves H=40, grade=3, NOTIZ
+    res_fill = catalog_pkg.import_catalog(pkg_path, dst_db, mode="fill-missing")
+    assert res_fill["entities"]["summits"]["updated"] == 1
+    assert res_fill["entities"]["routes"]["updated"] == 1
+    assert res_fill["entities"]["msl"]["added"] == 1
+
+    con = sqlite3.connect(dst_db)
+    con.row_factory = sqlite3.Row
+    g = con.execute("SELECT GPS_B, GPS_L, H, NOTIZ FROM GIPFEL WHERE ID = 1").fetchone()
+    assert (g["GPS_B"], g["GPS_L"], g["H"], g["NOTIZ"]) == (
+        50.9621,
+        14.0753,
+        40,
+        "Keep my summit note",
+    )
+    w = con.execute("SELECT GRDX, KEY_TT, NOTIZ FROM WEGE WHERE ID = 1").fetchone()
+    assert (w["GRDX"], w["KEY_TT"], w["NOTIZ"]) == (3, 2002, "Keep my route note")
+    con.close()
+
+    # 3. update-metadata: updates H -> 45 and GRDX -> 4, STILL preserves local NOTIZ and BEGEHUNGEN
+    res_upd = catalog_pkg.import_catalog(pkg_path, dst_db, mode="update-metadata")
+    assert res_upd["entities"]["summits"]["updated"] == 1
+    assert res_upd["entities"]["routes"]["updated"] == 1
+
+    con = sqlite3.connect(dst_db)
+    con.row_factory = sqlite3.Row
+    g = con.execute("SELECT H, NOTIZ FROM GIPFEL WHERE ID = 1").fetchone()
+    assert (g["H"], g["NOTIZ"]) == (45, "Keep my summit note")
+    w = con.execute("SELECT GRDX, NOTIZ FROM WEGE WHERE ID = 1").fetchone()
+    assert (w["GRDX"], w["NOTIZ"]) == (4, "Keep my route note")
+    assert con.execute("SELECT COUNT(*) FROM BEGEHUNGEN WHERE WEG_ID = 1").fetchone()[0] == 1
+    con.close()
+
+
+def test_import_auto_inserts_open_lookups_and_rejects_unknown_fixed_vocab(tmp_path: Path):
+    dst_db = tmp_path / "open.sqlite"
+    init_db.init_database(dst_db)
+
+    pkg = {
+        "format_version": 1,
+        "app": "tourenbuch-light",
+        "profile": "public",
+        "countries": [
+            {
+                "nkz": "MYCUSTOMCOUNTRY",
+                "name": "Fantasyland",
+                "regions": [
+                    {
+                        "name": "Crystal Peaks",
+                        "areas": [
+                            {
+                                "name": "North Valley",
+                                "scale": "Custom Galactic Scale",
+                                "rock_type": "Moonstone",
+                                "summits": [
+                                    {
+                                        "name": "Needle",
+                                        "routes": [{"name": "First Line", "grade": 7}],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    pkg_path = tmp_path / "custom_lookups.tblight.json"
+    catalog_pkg.write_package(pkg, pkg_path)
+
+    res = catalog_pkg.import_catalog(pkg_path, dst_db, create_backup=False)
+    assert res["new_lookups"] == {"countries": 1, "scales": 1, "rock_types": 1}
+
+    con = sqlite3.connect(dst_db)
+    assert con.execute("SELECT LAND FROM LAND WHERE NKZ = 'MYCUSTOMCOUNTRY'").fetchone()[0] == "Fantasyland"
+    assert con.execute("SELECT SKALA FROM SKALEN WHERE SKALA = 'Custom Galactic Scale'").fetchone()[0] == "Custom Galactic Scale"
+    assert con.execute("SELECT GESTEIN FROM GESTEINE WHERE GESTEIN = 'Moonstone'").fetchone()[0] == "Moonstone"
+    assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+    con.close()
+
+    # Unknown fixed vocabulary value (invalid WEGETYPEN) must fail validation before writes
+    bad_pkg = _sample_public_package()
+    bad_pkg["countries"][0]["regions"][0]["areas"][0]["summits"][0]["routes"][0]["type"] = "NonexistentType"
+    bad_path = tmp_path / "bad_vocab.tblight.json"
+    catalog_pkg.write_package(bad_pkg, bad_path)
+    with pytest.raises(catalog_pkg.CatalogValidationError, match="WEGETYPEN"):
+        catalog_pkg.import_catalog(bad_path, dst_db, create_backup=False)
+
+
+def test_import_handles_ambiguous_route_and_duplicate_msl_with_warnings(tmp_path: Path):
+    dst_db = tmp_path / "ambig.sqlite"
+    init_db.init_database(dst_db)
+    con = sqlite3.connect(dst_db)
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        con.execute("INSERT INTO REGIONEN (ID, REGION, LAND_ID, POSNR) VALUES (1, 'Sächsische Schweiz', 34, 1)")
+        con.execute("INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, POSNR) VALUES (1, 1, 'Rathen', 1)")
+        con.execute("INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, POSNR, PRIVAT) VALUES (1, 1, 'Mönch', 1, 'F')")
+        # Two routes with the exact same name on Mönch
+        con.execute("INSERT INTO WEGE (ID, GIPFEL_ID, WEG, POSNR, PRIVAT) VALUES (10, 1, 'Alter Weg', 1, 'F')")
+        con.execute("INSERT INTO WEGE (ID, GIPFEL_ID, WEG, POSNR, PRIVAT) VALUES (11, 1, 'Alter Weg', 2, 'F')")
+        # Duplicate MSL rows on route 10
+        con.execute("INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (1, 10, 2, 40)")
+        con.execute("INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (2, 10, 3, 60)")
+        con.commit()
+    finally:
+        con.close()
+
+    pkg = _sample_public_package()
+    route = pkg["countries"][0]["regions"][0]["areas"][0]["summits"][0]["routes"][0]
+    route["key_bdb"] = None
+    route["key_tt"] = None
+    pkg_path = tmp_path / "ambig.tblight.json"
+    catalog_pkg.write_package(pkg, pkg_path)
+
+    res = catalog_pkg.import_catalog(pkg_path, dst_db, mode="fill-missing", create_backup=False)
+    assert any("Ambiguous match" in w for w in res["warnings"])
+    assert any("existing MSL rows" in w for w in res["warnings"])
+
+    con = sqlite3.connect(dst_db)
+    assert con.execute("SELECT GRDX FROM WEGE WHERE ID = 10").fetchone()[0] == 4
+    assert con.execute("SELECT GRDX FROM WEGE WHERE ID = 11").fetchone()[0] is None
+    assert con.execute("SELECT COUNT(*) FROM MSL WHERE WEG_ID = 10").fetchone()[0] == 2
+    con.close()
+
+
+def test_import_rejects_missing_and_unconstrained_databases(tmp_path: Path):
+    pkg_path = tmp_path / "p.tblight.json"
+    catalog_pkg.write_package(_sample_public_package(), pkg_path)
+
+    missing_db = tmp_path / "does_not_exist.sqlite"
+    with pytest.raises(catalog_pkg.CatalogSchemaError, match="not found"):
+        catalog_pkg.import_catalog(pkg_path, missing_db)
+    assert not missing_db.exists()
+
+    unconstrained = tmp_path / "legacy.sqlite"
+    con = sqlite3.connect(unconstrained)
+    con.execute("CREATE TABLE WEGE (ID INTEGER, GIPFEL_ID INTEGER, WEG TEXT)")
+    con.commit()
+    con.close()
+    with pytest.raises(catalog_pkg.CatalogSchemaError, match="integrity constraints"):
+        catalog_pkg.import_catalog(pkg_path, unconstrained)
+
+
+def test_import_rolls_back_completely_on_mid_transaction_error(tmp_path: Path, monkeypatch):
+    dst_db = tmp_path / "rollback.sqlite"
+    init_db.init_database(dst_db)
+    pkg_path = tmp_path / "p.tblight.json"
+    catalog_pkg.write_package(_sample_public_package(), pkg_path)
+
+    orig_merge_routes = catalog_pkg._CatalogMerger._merge_summit_routes
+
+    def boom(self, summit_id, summit_name, routes):
+        raise RuntimeError("simulated crash mid-transaction")
+
+    monkeypatch.setattr(catalog_pkg._CatalogMerger, "_merge_summit_routes", boom)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        catalog_pkg.import_catalog(pkg_path, dst_db, create_backup=False)
+    monkeypatch.setattr(catalog_pkg._CatalogMerger, "_merge_summit_routes", orig_merge_routes)
+
+    con = sqlite3.connect(dst_db)
+    assert con.execute("SELECT COUNT(*) FROM REGIONEN").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM GEBIETE").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM GIPFEL").fetchone()[0] == 0
+    con.close()
+
+
+def test_cli_help_validate_export_and_import_flow(tmp_path: Path, capsys, monkeypatch):
+    # --help on root and every subcommand exits 0 without touching disk
+    for argv in (
+        ["--help"],
+        ["export", "--help"],
+        ["validate", "--help"],
+        ["import", "--help"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            catalog_pkg.main(argv)
+        assert exc.value.code == 0
+        out = capsys.readouterr().out
+        assert "usage:" in out.lower()
+
+    src_db = _create_populated_db(tmp_path / "src.sqlite")
+    dst_db = tmp_path / "dst.sqlite"
+    init_db.init_database(dst_db)
+    pkg_zip = tmp_path / "cli.tblight.zip"
+
+    assert catalog_pkg.main(
+        ["export", "--db", str(src_db), "--region", "Sächsische Schweiz", "--output", str(pkg_zip)]
+    ) == 0
+    assert catalog_pkg.main(["validate", "--input", str(pkg_zip), "--profile", "public"]) == 0
+
+    # Non-interactive import without --yes must refuse cleanly
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert catalog_pkg.main(["import", "--db", str(dst_db), "--input", str(pkg_zip)]) == 2
+
+    # Dry-run succeeds without --yes
+    assert catalog_pkg.main(
+        ["import", "--db", str(dst_db), "--input", str(pkg_zip), "--dry-run"]
+    ) == 0
+
+    # Real import with TB_DB_PATH and --yes
+    monkeypatch.setenv("TB_DB_PATH", str(dst_db))
+    assert catalog_pkg.main(["import", "--input", str(pkg_zip), "--yes"]) == 0
+    assert (tmp_path / "dst.sqlite.previous").is_file()
+
+
