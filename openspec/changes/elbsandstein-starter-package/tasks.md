@@ -7,8 +7,8 @@
 
 ## 2. Brutscher DB Fetcher, Local Cache & Payload Decoder
 
-- [ ] 2.1 Implement sector-batched Brutscher DB HTTP client (`jsongebiet.php`, `jsonteilgebiet.php`, `jsongipfel.php` only) with ISO-8859-1 `land=` encoding, configurable `--app-id`, polite `--delay`, custom `User-Agent`, and cache-first disk persistence (`--refresh` to re-fetch), and verify via mocked unit tests in `test_starter_pkg.py` that initial fetch respects throttling/URLs and cached runs perform zero HTTP calls
-- [ ] 2.2 Implement Brutscher DB payload decoding (`"null"` empty responses, `_` -> space, HTML numeric entities `&#NNN;`, legacy Czech escapes `\u008a`/`\u008e`/`\u009a`/`\u009e`) and climbing-object filtering (`G`, `M`, `B`, `S`, `A`, `H`, `N`), and verify unit tests in `test_starter_pkg.py` confirm non-climbing POIs are excluded and encoded names decode cleanly
+- [x] 2.1 Implement sector-batched Brutscher DB HTTP client (`jsongebiet.php`, `jsonteilgebiet.php`, `jsongipfel.php` only) with ISO-8859-1 `land=` encoding, configurable `--app-id`, polite `--delay`, custom `User-Agent`, and cache-first disk persistence (`--refresh` to re-fetch), and verify via mocked unit tests in `test_starter_pkg.py` that initial fetch respects throttling/URLs and cached runs perform zero HTTP calls
+- [x] 2.2 Implement Brutscher DB payload decoding (`"null"` empty responses, `_` -> space, HTML numeric entities `&#NNN;`, legacy Czech escapes `\u008a`/`\u008e`/`\u009a`/`\u009e`) and climbing-object filtering (`G`, `M`, `B`, `S`, `A`, `H`, `N`), and verify unit tests in `test_starter_pkg.py` confirm non-climbing POIs are excluded and encoded names decode cleanly
 
 ## 3. Deterministic Matcher, Coordinate Validation & Coverage Reporting
 

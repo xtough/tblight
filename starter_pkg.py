@@ -16,11 +16,18 @@ migration) that:
 from __future__ import annotations
 
 import argparse
+import html
+import json
 import os
+import re
 import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Callable, Optional
 
 ROOT = Path(__file__).parent
 DEFAULT_CACHE_DIR = ROOT / "starter_build" / "cache" / "bdb"
@@ -106,6 +113,384 @@ def _default_db_path() -> Path:
     if env_path:
         return Path(env_path)
     return ROOT / "TB6.sqlite"
+
+
+# ---------------------------------------------------------------------------
+# Brutscher DB Decoding, Filtering & Sector-Batched Cached Fetcher
+# ---------------------------------------------------------------------------
+
+_CZECH_LEGACY_CHAR_MAP = str.maketrans(
+    {
+        "\u008a": "\u0160",  # Š
+        "\u008e": "\u017d",  # Ž
+        "\u009a": "\u0161",  # š
+        "\u009e": "\u017e",  # ž
+    }
+)
+_NUMERIC_ENTITY_DEC_RE = re.compile(r"&#([0-9]+);")
+_NUMERIC_ENTITY_HEX_RE = re.compile(r"&#[xX]([0-9a-fA-F]+);")
+
+
+@dataclass(frozen=True)
+class BdbSector:
+    sektor_id: int
+    region_id: int
+    name_d: str
+    name_cz: str
+    nr: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class BdbSummit:
+    gipfel_id: int
+    sektor_id: int
+    name_d: str
+    name_cz: str
+    typ: str
+    status: str
+    raw_ngrd: Any
+    raw_vgrd: Any
+    nr: Optional[float] = None
+
+
+class BdbFetchError(RuntimeError):
+    """Raised when a Brutscher DB HTTP request or cached payload cannot be loaded."""
+
+
+def decode_bdb_text(value: Any, *, replace_underscores: bool = True) -> str:
+    """Decode a Brutscher DB text field into clean UTF-8.
+
+    Handles HTML numeric character entities (&#NNN; / &#xHHH;), legacy
+    Windows-1250/CP1252 Czech escapes (\\u008a/\\u008e/\\u009a/\\u009e),
+    and underscore-encoded spaces.
+    """
+    if value is None:
+        return ""
+    text = str(value)
+
+    def _dec_repl(match: re.Match[str]) -> str:
+        try:
+            code = int(match.group(1))
+            return chr(code) if 0 < code <= 0x10FFFF else "?"
+        except (ValueError, OverflowError):
+            return "?"
+
+    def _hex_repl(match: re.Match[str]) -> str:
+        try:
+            code = int(match.group(1), 16)
+            return chr(code) if 0 < code <= 0x10FFFF else "?"
+        except (ValueError, OverflowError):
+            return "?"
+
+    text = _NUMERIC_ENTITY_DEC_RE.sub(_dec_repl, text)
+    text = _NUMERIC_ENTITY_HEX_RE.sub(_hex_repl, text)
+    text = html.unescape(text)
+    text = text.translate(_CZECH_LEGACY_CHAR_MAP)
+    if replace_underscores:
+        text = text.replace("_", " ")
+    return text.strip()
+
+
+def decode_bdb_json_bytes(raw_bytes: bytes, source_label: str = "payload") -> list[dict[str, Any]]:
+    """Decode raw Brutscher DB HTTP/cache bytes into a list of JSON objects."""
+    try:
+        raw_text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        raw_text = raw_bytes.decode("cp1252", errors="replace")
+
+    stripped = raw_text.strip()
+    if not stripped or stripped.casefold() == "null":
+        return []
+
+    try:
+        parsed = json.loads(stripped)
+    except json.JSONDecodeError as exc:
+        raise BdbFetchError(
+            f"Invalid JSON in Brutscher DB {source_label}: {exc}"
+        ) from exc
+
+    if parsed is None:
+        return []
+    if not isinstance(parsed, list):
+        raise BdbFetchError(
+            f"Expected JSON array or null in Brutscher DB {source_label}, got {type(parsed).__name__}."
+        )
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(parsed):
+        if not isinstance(item, dict):
+            raise BdbFetchError(
+                f"Expected JSON object at {source_label}[{idx}], got {type(item).__name__}."
+            )
+        out.append(item)
+    return out
+
+
+def _safe_int(value: Any) -> Optional[int]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(str(value).strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def _safe_float(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except (ValueError, TypeError):
+        return None
+
+
+def parse_bdb_sectors(
+    rows: list[dict[str, Any]], region_id: int
+) -> list[BdbSector]:
+    """Parse decoded jsonteilgebiet.php rows into BdbSector objects."""
+    sectors: list[BdbSector] = []
+    for row in rows:
+        sektor_id = _safe_int(row.get("sektor_ID"))
+        if sektor_id is None or sektor_id <= 0:
+            continue
+        sectors.append(
+            BdbSector(
+                sektor_id=sektor_id,
+                region_id=region_id,
+                name_d=decode_bdb_text(row.get("sektorname_d")),
+                name_cz=decode_bdb_text(row.get("sektorname_cz")),
+                nr=_safe_float(row.get("sektornr")),
+            )
+        )
+    return sectors
+
+
+def parse_bdb_summits(
+    rows: list[dict[str, Any]], sektor_id: int
+) -> tuple[list[BdbSummit], int]:
+    """Parse decoded jsongipfel.php rows, keeping only climbing objects.
+
+    Returns (climbing_summits, filtered_non_climbing_count).
+    """
+    summits: list[BdbSummit] = []
+    filtered_non_climbing = 0
+    for row in rows:
+        raw_typ = decode_bdb_text(row.get("typ"), replace_underscores=False).upper()
+        typ_char = raw_typ[:1] if raw_typ else ""
+        if typ_char not in CLIMBING_OBJECT_TYPES:
+            filtered_non_climbing += 1
+            continue
+        gipfel_id = _safe_int(row.get("gipfel_ID"))
+        if gipfel_id is None or gipfel_id <= 0:
+            continue
+        raw_status = decode_bdb_text(row.get("status"), replace_underscores=False).upper()
+        summits.append(
+            BdbSummit(
+                gipfel_id=gipfel_id,
+                sektor_id=sektor_id,
+                name_d=decode_bdb_text(row.get("gipfelname_d")),
+                name_cz=decode_bdb_text(row.get("gipfelname_cz")),
+                typ=typ_char,
+                status=raw_status[:1] if raw_status else "",
+                raw_ngrd=row.get("ngrd"),
+                raw_vgrd=row.get("vgrd"),
+                nr=_safe_float(row.get("gipfelnr")),
+            )
+        )
+    return summits, filtered_non_climbing
+
+
+def build_bdb_url(
+    endpoint: str,
+    params: dict[str, Any],
+    *,
+    app_id: str = DEFAULT_APP_ID,
+    base_url: str = BDB_BASE_URL,
+) -> str:
+    """Build a Brutscher DB JSON endpoint URL with ISO-8859-1 query encoding."""
+    allowed_endpoints = frozenset(
+        {"jsongebiet.php", "jsonteilgebiet.php", "jsongipfel.php"}
+    )
+    if endpoint not in allowed_endpoints:
+        raise ValueError(
+            f"Disallowed Brutscher DB endpoint {endpoint!r}. Allowed: {sorted(allowed_endpoints)}."
+        )
+    query_parts = [
+        f"app={urllib.parse.quote(str(app_id), encoding='iso-8859-1', safe='')}"
+    ]
+    for key, val in params.items():
+        encoded = urllib.parse.quote(str(val), encoding="iso-8859-1", safe="")
+        query_parts.append(f"{key}={encoded}")
+    return f"{base_url.rstrip('/')}/{endpoint}?{'&'.join(query_parts)}"
+
+
+def _default_http_get(url: str, timeout: float, user_agent: str) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": user_agent,
+            "Accept": "application/json, text/plain;q=0.9, */*;q=0.5",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        status = getattr(resp, "status", 200)
+        if status != 200:
+            raise BdbFetchError(f"HTTP {status} fetching {url}")
+        return resp.read()
+
+
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        tmp_path.write_bytes(data)
+        tmp_path.replace(target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _country_cache_filename(country: str) -> str:
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", country.strip()).strip("_") or "country"
+    return f"gebiete_{safe}.json"
+
+
+def fetch_region_cache(
+    cfg: RegionConfig,
+    cache_dir: Path | str = DEFAULT_CACHE_DIR,
+    *,
+    app_id: str = DEFAULT_APP_ID,
+    delay: float = DEFAULT_DELAY_SECONDS,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    refresh: bool = False,
+    http_get: Optional[Callable[[str, float, str], bytes]] = None,
+    sleep_fn: Optional[Callable[[float], None]] = None,
+    user_agent: str = DEFAULT_USER_AGENT,
+) -> dict[str, Any]:
+    """Fetch and cache country regions, region sectors, and sector summits for cfg.
+
+    Never fetches routes (jsonwege.php) or comments (jsonkomment.php).
+    When cache files already exist and refresh=False, makes zero HTTP requests.
+    """
+    cache_root = Path(cache_dir)
+    cache_root.mkdir(parents=True, exist_ok=True)
+    getter = http_get or _default_http_get
+    sleeper = sleep_fn or time.sleep
+
+    http_requests = 0
+    cache_hits = 0
+
+    def _get_or_cache(cache_file: Path, endpoint: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        nonlocal http_requests, cache_hits
+        if cache_file.is_file() and not refresh:
+            cache_hits += 1
+            return decode_bdb_json_bytes(cache_file.read_bytes(), cache_file.name)
+
+        if http_requests > 0 and delay > 0:
+            sleeper(delay)
+        url = build_bdb_url(endpoint, params, app_id=app_id)
+        raw_bytes = getter(url, timeout, user_agent)
+        http_requests += 1
+        rows = decode_bdb_json_bytes(raw_bytes, url)
+        _atomic_write_bytes(cache_file, raw_bytes)
+        return rows
+
+    # 1. Country -> regions list (validates gebietid)
+    regions_rows = _get_or_cache(
+        cache_root / _country_cache_filename(cfg.bdb_country),
+        "jsongebiet.php",
+        {"land": cfg.bdb_country},
+    )
+    resolved_region_id: Optional[int] = None
+    target_norm = cfg.bdb_region_name.strip().casefold()
+    for row in regions_rows:
+        rid = _safe_int(row.get("gebiet_ID"))
+        rname = decode_bdb_text(row.get("gebiet")).casefold()
+        if rid == cfg.bdb_region_id or (rid is not None and rname == target_norm):
+            resolved_region_id = rid
+            break
+    if resolved_region_id is None:
+        raise BdbFetchError(
+            f"Region {cfg.bdb_region_name!r} (expected gebiet_ID={cfg.bdb_region_id}) "
+            f"not found in jsongebiet.php for country {cfg.bdb_country!r}."
+        )
+
+    # 2. Region -> sectors list
+    sectors_rows = _get_or_cache(
+        cache_root / f"teilgebiete_{resolved_region_id}.json",
+        "jsonteilgebiet.php",
+        {"gebietid": resolved_region_id},
+    )
+    sectors = parse_bdb_sectors(sectors_rows, resolved_region_id)
+    if not sectors:
+        raise BdbFetchError(
+            f"No sectors returned by jsonteilgebiet.php for gebietid={resolved_region_id}."
+        )
+
+    # 3. Sector -> summits list (1 GET per sector)
+    total_climbing_summits = 0
+    total_non_climbing = 0
+    for sector in sectors:
+        summit_rows = _get_or_cache(
+            cache_root / f"gipfel_{sector.sektor_id}.json",
+            "jsongipfel.php",
+            {"sektorid": sector.sektor_id},
+        )
+        climbing, non_climbing = parse_bdb_summits(summit_rows, sector.sektor_id)
+        total_climbing_summits += len(climbing)
+        total_non_climbing += non_climbing
+
+    return {
+        "region": cfg.region_name,
+        "bdb_region_id": resolved_region_id,
+        "cache_dir": str(cache_root),
+        "sectors": len(sectors),
+        "climbing_summits": total_climbing_summits,
+        "filtered_non_climbing": total_non_climbing,
+        "http_requests": http_requests,
+        "cache_hits": cache_hits,
+    }
+
+
+def load_region_cache(
+    cfg: RegionConfig,
+    cache_dir: Path | str = DEFAULT_CACHE_DIR,
+) -> tuple[list[BdbSector], dict[int, list[BdbSummit]], int]:
+    """Load cached Brutscher DB sectors and filtered climbing summits strictly offline."""
+    cache_root = Path(cache_dir)
+    sectors_file = cache_root / f"teilgebiete_{cfg.bdb_region_id}.json"
+    if not sectors_file.is_file():
+        raise BdbFetchError(
+            f"Cached sector list not found: {sectors_file}. "
+            f"Run `python starter_pkg.py fetch --region \"{cfg.region_name}\"` first."
+        )
+    sectors = parse_bdb_sectors(
+        decode_bdb_json_bytes(sectors_file.read_bytes(), sectors_file.name),
+        cfg.bdb_region_id,
+    )
+    summits_by_sector: dict[int, list[BdbSummit]] = {}
+    total_non_climbing = 0
+    for sector in sectors:
+        sfile = cache_root / f"gipfel_{sector.sektor_id}.json"
+        if not sfile.is_file():
+            raise BdbFetchError(
+                f"Cached summit file missing for sector {sector.name_d!r} (ID={sector.sektor_id}): {sfile}. "
+                f"Run `python starter_pkg.py fetch --region \"{cfg.region_name}\"` first."
+            )
+        climbing, non_climbing = parse_bdb_summits(
+            decode_bdb_json_bytes(sfile.read_bytes(), sfile.name),
+            sector.sektor_id,
+        )
+        summits_by_sector[sector.sektor_id] = climbing
+        total_non_climbing += non_climbing
+    return sectors, summits_by_sector, total_non_climbing
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -282,7 +667,23 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    raise NotImplementedError(f"Subcommand {args.command!r} is not yet implemented.")
+    try:
+        cfg = get_region_config(args.region)
+        if args.command == "fetch":
+            result = fetch_region_cache(
+                cfg,
+                cache_dir=args.cache_dir,
+                app_id=args.app_id,
+                delay=args.delay,
+                timeout=args.timeout,
+                refresh=args.refresh,
+            )
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        raise NotImplementedError(f"Subcommand {args.command!r} is not yet implemented.")
+    except (ValueError, BdbFetchError, FileNotFoundError, FileExistsError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
