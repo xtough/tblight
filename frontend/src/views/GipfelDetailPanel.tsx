@@ -2,7 +2,7 @@ import { useGipfelDetail } from '../api/queries.ts'
 import { useState, type ReactNode } from 'react'
 import { Button } from 'react-aria-components'
 import type { GipfelDetail, GipfelWeg } from '../api/types.ts'
-import { Rating, RouteGrade, Tag } from '../components/Badges.tsx'
+import { MslIndicator, Rating, RouteGrade, Tag } from '../components/Badges.tsx'
 import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue, type DetailPanelMode } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
@@ -94,7 +94,14 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', acti
                   rowKey={(w) => w.ID}
                   onRowClick={(w) => onOpenWeg(w.ID)}
                   columns={[
-                    { header: t('col.weg'), cell: (w) => w.WEG },
+                    {
+                      header: t('col.weg'),
+                      cell: (w) => (
+                        <>
+                          {w.WEG} <MslIndicator source={w} />
+                        </>
+                      ),
+                    },
                     {
                       header: t('col.grad'),
                       cell: (w) => (

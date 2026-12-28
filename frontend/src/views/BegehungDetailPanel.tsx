@@ -6,7 +6,8 @@ import { AscentEditor } from './AscentEditor.tsx'
 import { DeleteControl } from '../components/EditControls.tsx'
 import { isExactDate } from '../domain/ascent-edit.ts'
 import editStyles from '../components/EditControls.module.css'
-import { Grade, Tag } from '../components/Badges.tsx'
+import { Grade, MslIndicator, Tag } from '../components/Badges.tsx'
+import { ALPINE_ROUTE_TYPE } from '../domain/multipitch.ts'
 import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
@@ -42,6 +43,9 @@ export function BegehungDetailPanel({ id, onClose, onSaved, onDeleted }: { id: n
                 <KeyValue
                   items={[
                     [t('col.grad'), <Grade key="grad" grdx={beg.GRDX} text={beg.GRAD_TEXT} />],
+                    ...(beg.TYP === ALPINE_ROUTE_TYPE || (beg.MSL_COUNT ?? 0) > 0
+                      ? [[t('msl.sectionTitle'), <MslIndicator key="msl" source={beg} />] as [string, ReactNode]]
+                      : []),
                     [t('filter.region'), orDash(beg.REGION)],
                     ...((beg.GEZ ?? 0) > 0 ? [[t('begehung.routeNumber'), formatCount(beg.GEZ!, locale)] as [string, ReactNode]] : []),
                     ...(beg.OWNER_BEG_NR != null ? [[t('begehung.ownerNumber'), formatCount(beg.OWNER_BEG_NR, locale)] as [string, ReactNode]] : []),

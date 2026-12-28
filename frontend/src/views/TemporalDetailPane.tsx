@@ -10,7 +10,7 @@ import type {
   TemporalFilterParams,
   TemporalSummary,
 } from '../api/types.ts'
-import { RouteGrade } from '../components/Badges.tsx'
+import { MslIndicator, RouteGrade } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
 import { OrderedTable } from '../components/OrderedTable.tsx'
 import { DetailPanel, DetailSection, KeyValue } from '../components/DetailPanel.tsx'
@@ -235,7 +235,14 @@ function DayPane({
                   columns={[
                     { header: t('col.gebiet'), cell: (b) => orDash(b.GEBIET), className: 'text-dim' },
                     { header: t('col.gipfel'), cell: (b) => orDash(b.GIPFEL) },
-                    { header: t('col.weg'), cell: (b) => <strong>{orDash(b.WEG)}</strong> },
+                    {
+                      header: t('col.weg'),
+                      cell: (b) => (
+                        <>
+                          <strong>{orDash(b.WEG)}</strong> <MslIndicator source={b} />
+                        </>
+                      ),
+                    },
                     { header: t('col.grad'), cell: (b) => <RouteGrade grdx={b.GRDX} text={b.GRAD_TEXT} grdo={b.GRDO} /> },
                     {
                       header: t('col.stil'),

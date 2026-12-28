@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button, Checkbox, ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { useGebiete, useGrades, useLaender, useOwner, useRegionen, useWege } from '../api/queries.ts'
 import type { Gebiet, HierarchyEntity, Land, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
-import { RouteGrade, TagList } from '../components/Badges.tsx'
+import { MslIndicator, RouteGrade, TagList } from '../components/Badges.tsx'
 import { OrderedTable } from '../components/OrderedTable.tsx'
 import { FilterBar, PrimaryButton, SearchField, SelectField } from '../components/FilterBar.tsx'
 import { HierarchyBreadcrumb } from '../components/HierarchyBreadcrumb.tsx'
@@ -254,7 +254,14 @@ function WegeList({
                   </>
                 ),
               },
-              { header: t('col.weg'), cell: (w) => <strong>{orDash(w.WEG)}</strong> },
+              {
+                header: t('col.weg'),
+                cell: (w) => (
+                  <>
+                    <strong>{orDash(w.WEG)}</strong> <MslIndicator source={w} />
+                  </>
+                ),
+              },
               {
                 header: t('col.grad'),
                 cell: (w) => (

@@ -9,7 +9,7 @@ import type {
   WegeTreeResponse,
   WegeTreeWegItem,
 } from '../api/types.ts'
-import { RouteGrade, TagList } from '../components/Badges.tsx'
+import { MslIndicator, RouteGrade, TagList } from '../components/Badges.tsx'
 import { Empty, QueryView } from '../components/StateViews.tsx'
 import { orDash, qualityLabel, qualitySymbol } from '../domain/format.ts'
 import { formatNodeKey, parseNodeKey, type HierarchyNodeKey } from '../domain/search.ts'
@@ -90,6 +90,7 @@ function renderWegItem(weg: WegeTreeWegItem, t: I18n['t']): ReactNode {
           <DragHandle name={name} />
           <span className={styles.wegName}>{name}</span>
           <RouteGrade grdx={weg.GRDX} text={weg.GRAD_TEXT} grdspText={weg.GRDSP_TEXT} grdo={weg.GRDO} />
+          <MslIndicator source={weg} />
           <span className={styles.quality} title={qLabel} aria-label={`${t('col.quality')}: ${qLabel}`}>
             {qualitySymbol(weg.QW)}
           </span>
