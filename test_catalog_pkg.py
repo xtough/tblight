@@ -843,3 +843,55 @@ def test_cli_help_validate_export_and_import_flow(tmp_path: Path, capsys, monkey
     assert (tmp_path / "dst.sqlite.previous").is_file()
 
 
+def test_import_disambiguates_shared_key_tt_by_route_name_for_idempotency(tmp_path: Path):
+    """Routes on the same summit sharing a legacy KEY_TT stay idempotent on re-import."""
+    dst_db = tmp_path / "shared_key_tt.sqlite"
+    init_db.init_database(dst_db)
+
+    pkg = {
+        "format_version": 1,
+        "app": "tourenbuch-light",
+        "profile": "public",
+        "countries": [
+            {
+                "nkz": "D",
+                "name": "Deutschland",
+                "regions": [
+                    {
+                        "name": "Sächsische Schweiz",
+                        "areas": [
+                            {
+                                "name": "Rathen",
+                                "summits": [
+                                    {
+                                        "name": "Scherge",
+                                        "routes": [
+                                            {"name": "Schartenweg", "grade": 3, "key_tt": 458},
+                                            {
+                                                "name": "Schartenweg/Variante",
+                                                "grade": 4,
+                                                "grade_rp": 5,
+                                                "key_tt": 458,
+                                            },
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    pkg_path = tmp_path / "shared_tt.tblight.json"
+    catalog_pkg.write_package(pkg, pkg_path)
+
+    r1 = catalog_pkg.import_catalog(pkg_path, dst_db, mode="fill-missing", create_backup=False)
+    assert r1["entities"]["routes"] == {"added": 2, "updated": 0, "skipped": 0}
+
+    r2 = catalog_pkg.import_catalog(pkg_path, dst_db, mode="fill-missing", create_backup=False)
+    assert r2["entities"]["routes"] == {"added": 0, "updated": 0, "skipped": 2}
+    assert r2["warnings"] == []
+
+
+

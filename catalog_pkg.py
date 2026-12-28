@@ -2011,9 +2011,17 @@ class _CatalogMerger:
                 key_tt = route.get("key_tt")
                 if key_bdb is not None:
                     by_bdb = [r for r in existing_routes if r["KEY_BDB"] == key_bdb]
+                    if len(by_bdb) > 1:
+                        narrowed = [r for r in by_bdb if _norm(r["WEG"]) == norm_rname]
+                        if narrowed:
+                            by_bdb = narrowed
                     matched = self._pick_match(by_bdb, f"route on {summit_name!r}", rname)
                 if matched is None and key_tt is not None:
                     by_tt = [r for r in existing_routes if r["KEY_TT"] == key_tt]
+                    if len(by_tt) > 1:
+                        narrowed = [r for r in by_tt if _norm(r["WEG"]) == norm_rname]
+                        if narrowed:
+                            by_tt = narrowed
                     matched = self._pick_match(by_tt, f"route on {summit_name!r}", rname)
                 if matched is None:
                     by_name = [r for r in existing_routes if _norm(r["WEG"]) == norm_rname]
