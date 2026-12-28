@@ -1,6 +1,11 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
+import { useDeleteWegMslDuplicate } from '../api/queries.ts'
 import type { WegDetail, WegMslRecord } from '../api/types.ts'
 import { KeyValue } from '../components/DetailPanel.tsx'
+import { EditorError } from '../components/EditControls.tsx'
+import editStyles from '../components/EditControls.module.css'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 import {
   formatMslGrade,
   formatMslHours,
@@ -51,6 +56,86 @@ function MslRecordContent({ record }: { record: WegMslRecord }) {
           <p className={styles.noteText}>{text}</p>
         </div>
       ))}
+    </>
+  )
+}
+
+export function MslDuplicateDeleteButton({
+  wegId,
+  mslId,
+}: {
+  wegId: number
+  mslId: number
+}) {
+  const { t } = useI18n()
+  const remove = useDeleteWegMslDuplicate()
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const guard = useEditorGuard(false, remove.isPending)
+
+  const close = () => {
+    if (remove.isPending) return
+    setOpen(false)
+    setError(null)
+  }
+
+  const confirm = async () => {
+    setError(null)
+    try {
+      await remove.mutateAsync({ wegId, mslId })
+      guard.acceptChanges()
+      setOpen(false)
+    } catch (failure) {
+      setError(failure)
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        className={`${editStyles.button} ${editStyles.danger}`}
+        onPress={() => setOpen(true)}
+      >
+        {t('msl.conflictDeleteAction', { id: mslId })}
+      </Button>
+      <ModalOverlay
+        className={editStyles.overlay}
+        isOpen={open}
+        isDismissable={!remove.isPending}
+        isKeyboardDismissDisabled={remove.isPending}
+        onOpenChange={(next) => {
+          if (!next) close()
+        }}
+      >
+        <Modal>
+          <Dialog className={editStyles.dialog}>
+            <Heading slot="title">{t('msl.conflictConfirmTitle', { id: mslId })}</Heading>
+            <p>{t('msl.conflictConfirmBody', { id: mslId })}</p>
+            <EditorError error={error} />
+            <div className={editStyles.actions}>
+              <Button
+                type="button"
+                className={`${editStyles.button} ${editStyles.danger}`}
+                isDisabled={remove.isPending}
+                onPress={() => {
+                  void confirm()
+                }}
+              >
+                {t(remove.isPending ? 'edit.deleting' : 'msl.conflictConfirmSubmit')}
+              </Button>
+              <Button
+                type="button"
+                className={editStyles.button}
+                isDisabled={remove.isPending}
+                onPress={close}
+              >
+                {t('edit.cancel')}
+              </Button>
+            </div>
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
     </>
   )
 }

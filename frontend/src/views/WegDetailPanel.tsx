@@ -16,7 +16,7 @@ import { RouteEditor } from './RouteEditor.tsx'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import { HierarchyDeleteAction } from './HierarchyDeleteAction.tsx'
 import { AscentEditor } from './AscentEditor.tsx'
-import { WegMslSection } from './WegMslSection.tsx'
+import { MslDuplicateDeleteButton, WegMslSection } from './WegMslSection.tsx'
 
 function ratingItems(weg: WegDetail, t: I18n['t']): [string, ReactNode][] {
   const items: [string, ReactNode][] = [[t('col.grad'), <Grade key="grad" grdx={weg.GRDX} text={weg.GRAD_TEXT} />]]
@@ -187,7 +187,14 @@ export function WegDetailPanel({
                 <KeyValue items={ratingItems(weg, t)} />
               </DetailSection>
 
-              <WegMslSection weg={weg} />
+              <WegMslSection
+                weg={weg}
+                conflictAction={(record) =>
+                  record.ID != null ? (
+                    <MslDuplicateDeleteButton wegId={weg.ID} mslId={record.ID} />
+                  ) : null
+                }
+              />
 
               {guidebooks.length > 0 ? (
                 <DetailSection title={t('weg.guidebooks')}>

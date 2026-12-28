@@ -1,6 +1,7 @@
-import { waitFor } from '@testing-library/react'
+import { waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WegDetail } from '../api/types.ts'
 import * as fx from '../test/fixtures.ts'
 import { mockApi, renderApp, requestUrl } from '../test/render.tsx'
 
@@ -257,5 +258,112 @@ describe('Alpine / Multi-pitch detail section and inline indicators', () => {
       .map(([input]) => requestUrl(input).pathname)
       .filter((path) => /^\/api\/wege\/\d+$/.test(path))
     expect(routeDetailCalls).toEqual([])
+  })
+
+  it('guards dirty drafts during conflict, allows ordinary edits, confirms selected duplicate deletion, recovers from errors, and resumes MSL editing', async () => {
+    const user = userEvent.setup()
+    let failNextDelete = true
+    let routeState: WegDetail = {
+      ...fx.wegDetail,
+      TYP: 0,
+      TYP_TEXT: 'Kletterweg',
+      msl: {
+        status: 'conflict',
+        records: [
+          { ID: 301, WEG_ID: 7, NSL: 11, L: 400 },
+          { ID: 302, WEG_ID: 7, NSL: 8, L: 250 },
+        ],
+      },
+    }
+
+    const fetchSpy = vi.fn<typeof fetch>(async (input) => {
+      const req = input as Request
+      const url = requestUrl(input)
+      const path = url.pathname.replace(/^\/api/, '')
+      if (req.method === 'DELETE' && path === '/wege/7/msl/302') {
+        if (failNextDelete) {
+          failNextDelete = false
+          return new Response(JSON.stringify({ detail: 'Conflict changed concurrently' }), { status: 409 })
+        }
+        routeState = {
+          ...routeState,
+          msl: { status: 'single', records: [routeState.msl.records[0]!] },
+        }
+        return new Response(JSON.stringify({ deleted: { MSL: 1 } }), { status: 200 })
+      }
+      if (req.method === 'PUT' && path === '/wege/7') {
+        const body = (await req.clone().json()) as { WEG: string }
+        routeState = { ...routeState, WEG: body.WEG }
+        return new Response(JSON.stringify(routeState), { status: 200 })
+      }
+      const listSummary =
+        routeState.msl.status === 'conflict'
+          ? { TYP: 0, TYP_TEXT: 'Kletterweg', MSL_COUNT: 2, MSL_NSL: null, MSL_L: null }
+          : { TYP: 0, TYP_TEXT: 'Kletterweg', MSL_COUNT: 1, MSL_NSL: 11, MSL_L: 400 }
+      const map: Record<string, unknown> = {
+        ...baseHandlers(),
+        '/wege/7': routeState,
+        '/wege': { total: 1, page: 1, page_size: 50, items: [{ ...fx.wegList[0]!, WEG: routeState.WEG, ...listSummary }] },
+        '/gipfel': fx.page(fx.gipfelList),
+        '/wegetypen': [{ ID: 0, WEGTYP: 'Kletterweg' }, { ID: 10, WEGTYP: 'Alpine Kletterroute' }],
+        '/gradeuiaa': [{ GRDXUIAA: 14, GRDUIAA: 'VI+' }],
+        '/q': [], '/si': [], '/grdsprung': [], '/ausrichtung': [], '/status': [],
+        '/wertungheini': [], '/wertungkkf': [], '/a': [], '/c': [], '/e': [], '/info': [], '/lage': [], '/n': [], '/s': [],
+      }
+      if (path in map) {
+        const entry = map[path]
+        const data = typeof entry === 'function' ? (entry as (u: URL) => unknown)(url) : entry
+        return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const { screen } = renderApp('/wege?view=list&sel=weg:7')
+    expect(await screen.findByText('MSL-Konflikt (2)')).toBeInTheDocument()
+    expect(screen.getByText('MSL-Datensatz #301')).toBeInTheDocument()
+    expect(screen.getByText('MSL-Datensatz #302')).toBeInTheDocument()
+
+    // Enter Edit mode during conflict: MSL editing is blocked, ordinary edits stay available, dirty Cancel is guarded
+    await user.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    expect(await screen.findByText(/MSL-Bearbeitung ist wegen doppelter MSL-Datensätze gesperrt/)).toBeInTheDocument()
+    await user.clear(screen.getByRole('textbox', { name: 'Name' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Draft Name')
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    const guardDialog = await screen.findByRole('dialog')
+    await user.click(within(guardDialog).getByRole('button', { name: 'Weiter bearbeiten' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Draft Name')
+
+    // Ordinary route edit succeeds without sending msl
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Draft Name' })).toBeInTheDocument())
+    const putReq = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    expect(await putReq.json()).toEqual({ WEG: 'Draft Name', GIPFEL_ID: 88 })
+
+    // Cancel duplicate deletion makes ZERO DELETE requests
+    await user.click(screen.getByRole('button', { name: 'Datensatz #302 löschen' }))
+    let delDialog = await screen.findByRole('dialog')
+    await user.click(within(delDialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'DELETE')).toHaveLength(0)
+
+    // Confirm -> first attempt fails with 409, dialog remains recoverable -> retry succeeds and refreshes indicators
+    await user.click(screen.getByRole('button', { name: 'Datensatz #302 löschen' }))
+    delDialog = await screen.findByRole('dialog')
+    await user.click(within(delDialog).getByRole('button', { name: 'Datensatz endgültig löschen' }))
+    expect(await within(delDialog).findByRole('alert')).toHaveTextContent('Conflict changed concurrently')
+
+    await user.click(within(delDialog).getByRole('button', { name: 'Datensatz endgültig löschen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const deletes = fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'DELETE')
+    expect(deletes).toHaveLength(2)
+    expect(requestUrl(deletes[1]![0]).pathname).toBe('/api/wege/7/msl/302')
+
+    // Detail and flat-list inline indicator refreshed to single record (11 SL · 400 m)
+    expect(await screen.findByText('11 SL · 400 m')).toBeInTheDocument()
+    expect(screen.queryByText('MSL-Konflikt (2)')).not.toBeInTheDocument()
+
+    // Normal MSL editing resumes once one row remains
+    await user.click(screen.getByRole('button', { name: 'Bearbeiten' }))
+    expect(await screen.findByRole('spinbutton', { name: 'Seillängen' })).toHaveValue(11)
   })
 })
