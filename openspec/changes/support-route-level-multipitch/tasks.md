@@ -40,7 +40,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 - [x] 6.2 Add explicit sole-row removal intent distinct from collapse/visibility, nullable clearing, and unknown-value preservation. Verify unchanged payload omission, decimal-comma input, A0 selection, confirmation/cancellation, failed-save draft retention, dirty navigation, and no writes before Save.
 - [x] 6.3 Add duplicate record display and selected-row deletion confirmation using existing accessible controls. Verify normal MSL editing is blocked during conflict, ordinary route edits remain available, exact selected ID is sent, cancellation makes no request, failures/stale conflicts remain recoverable, dirty drafts are guarded, and editing resumes when one row remains.
 - [x] 6.4 Verify successful create/edit/remove/duplicate-resolution refreshes detail and every affected geographic/ascent indicator while preserving compatible filters/pages/selection and existing re-parenting recovery. Cover DE/EN and offline requests in interaction tests.
-- [ ] 6.5 Document complete MSL entry/removal/duplicate-resolution workflows and exclusions; verify instructions against interaction tests and update user-facing changelog/journal without claiming per-pitch or statistics support.
+- [x] 6.5 Document complete MSL entry/removal/duplicate-resolution workflows and exclusions; verify instructions against interaction tests and update user-facing changelog/journal without claiming per-pitch or statistics support.
 
 ## 7. Integrated verification
 

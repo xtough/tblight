@@ -212,7 +212,13 @@ Inline route and ascent responses (`GET /api/wege`, `/api/wege/tree?level=wege`,
 
 In the web UI, route detail displays one collapsible **Alpin / Mehrseillänge** (**Alpine / Multi-pitch**) section whenever `MSL` exists or `TYP = 10` (never from summit type alone): it shows route type, populated pitches, climbing meters, decimal-hour approach/climbing/descent times as stored, UIAA/obligatory/aid ratings (preserving `A0` and identifying unresolved IDs as `#<id>`), grade breakdown, multiline approach/start/descent/protection notes, and all conflicting rows on duplicate `MSL`. Compact indicators (`11 SL · 400 m` / `11 p · 400 m`, `Alpin` / `Alpine`, `MSL` / `Multi-pitch` for sparse rows, or `MSL-Konflikt (n)`) appear inline across the geographic tree, flat route list, summit route table, flat ascent list, climbing-day ascents, and ascent detail without per-row route-detail requests.
 
-UI controls for creating, editing, explicitly removing, and manually resolving duplicate `MSL` records are pending implementation.
+Both route creation from a summit pane (**+ Weg / + Route**) and route detail **Bearbeiten / Edit** expose independent route-type selection and the shared **Alpin / Mehrseillänge** form section:
+
+- Offered open when `MSL` exists, `TYP = 10`, or the selected summit is an alpine summit (`GIPFEL.TYP = 2`, showing a non-binding hint), and opt-in on any route.
+- Collapsing or hiding the section never removes stored data; removing a sole `MSL` row requires clicking **MSL-Daten entfernen… / Remove MSL metadata…**, confirming the removal intent (undoable before Save), and saving—leaving route type and ascents unchanged.
+- Unchanged fields, legacy decimal-comma times, and unresolved legacy UIAA IDs remain preserved on save; failed saves retain the draft with an error, and dirty navigation uses the existing confirmation guard.
+- When duplicate `MSL` rows exist, normal `MSL` editing is disabled while ordinary route edits remain available. In route detail, each conflicting record provides a **Datensatz #<id> löschen / Delete record #<id>** action with explicit confirmation; once one row remains, normal `MSL` editing resumes and all route/ascent indicators refresh.
+- Scope exclusions: per-pitch `SL`/`SLBEGEHUNGEN` models/UI, separate alpine ascent editors, original-grade conversion, and multi-pitch statistics/analytics remain out of scope.
 
 ### Ascent Write API
 
@@ -222,7 +228,7 @@ UI controls for creating, editing, explicitly removing, and manually resolving d
 
 The backend derives member `V` from `BEGART.V`, even if a conflicting flag is sent. An omitted `GRDXBEG` derives from the route and style: no style/`af` uses base `GRDX`, `af (o.U.)` uses `GRDXOU`, and `RP`/`flash`/`o.s.` uses `GRDXRP`, with base fallback when the style-specific grade is unset. Without a usable Saxon grade the result is null, not a conversion of `GRDO`. An explicit valid grade overrides derivation; explicit null remains null. Attempts stay attempts. Invalid references or a later participant failure roll back the whole ascent/team write.
 
-This implements write-time derivation for #23, not #5's deferred statistics enhancements, #3's ranked partner picker, or #31's multi-pitch editor.
+This implements write-time derivation for #23, not #5's deferred statistics enhancements or #3's ranked partner picker; route-level multi-pitch editing is described under *Alpine / Multi-pitch Metadata (MSL)* above.
 
 ### Log and Edit Ascents
 
@@ -232,7 +238,7 @@ Save opens the ascent through its existing detail link and refreshes related rou
 
 **Heute / Today**, **Zuletzt verwendetes Datum / Last used date**, and **Letzte Seilschaft wiederholen / Repeat last rope team** reuse only successful saves during the current app session. Today uses the local calendar. The other helpers are initially disabled, shared across both entry points, and reset on reload. Repeat copies people, roles, styles, attempts, and order—not notes or manual grade overrides. Grades derive afresh for the target route. Failed/cancelled saves do not update helpers.
 
-Uncertain dates and TB5/source metadata stay read-only. If a historical ascent has a valid exact stored date, that date is locked while supported metadata remains editable. Without a valid exact date, Edit is disabled with an explanation; confirmed deletion remains available. No fuzzy-date conversion, multi-pitch editing, or ranked partner picker is provided.
+Uncertain dates and TB5/source metadata stay read-only. If a historical ascent has a valid exact stored date, that date is locked while supported metadata remains editable. Without a valid exact date, Edit is disabled with an explanation; confirmed deletion remains available. No fuzzy-date conversion, per-pitch ascent editor, or ranked partner picker is provided.
 
 ### Stored Ordering and Reorder API
 
