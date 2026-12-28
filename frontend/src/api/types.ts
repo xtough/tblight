@@ -156,3 +156,13 @@ export type BackupCounts = Schemas['BackupCounts']
 export type BackupPreviousInfo = Schemas['BackupPreviousInfo']
 export type BackupStatus = Schemas['BackupStatus']
 export type BackupRestoreResult = Schemas['BackupRestoreResult']
+
+export type CatalogImportMode = NonNullable<
+  NonNullable<paths['/api/catalog/import']['post']['parameters']['query']>['mode']
+>
+export type CatalogPackageMetadata = Schemas['CatalogPackageMetadata']
+export type CatalogEntityDiff = Schemas['CatalogEntityDiff']
+export type CatalogEntityCounts = Schemas['CatalogEntityCounts']
+export type CatalogNewLookups = Schemas['CatalogNewLookups']
+export type CatalogImportPreview = Schemas['CatalogImportPreview']
+export type CatalogImportResult = Schemas['CatalogImportResult']

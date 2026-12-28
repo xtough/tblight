@@ -20,7 +20,7 @@
 
 ## 5. Database View Catalog Import UI (`DatenbankView.tsx`)
 
-- [ ] 5.1 Add typed catalog import client wrappers (`previewCatalogImport`, `applyCatalogImport`) in `frontend/src/api/endpoints.ts` and `frontend/src/api/types.ts` derived from the generated OpenAPI schema (no hand-maintained response interfaces), and add localized German and English strings in `frontend/src/i18n/de.ts` and `frontend/src/i18n/en.ts`; verify `npm run generate:api && npm run typecheck` passes cleanly.
+- [x] 5.1 Add typed catalog import client wrappers (`previewCatalogImport`, `applyCatalogImport`) in `frontend/src/api/endpoints.ts` and `frontend/src/api/types.ts` derived from the generated OpenAPI schema (no hand-maintained response interfaces), and add localized German and English strings in `frontend/src/i18n/de.ts` and `frontend/src/i18n/en.ts`; verify `npm run generate:api && npm run typecheck` passes cleanly.
 - [ ] 5.2 Add the dedicated **Catalog Import** card to `frontend/src/views/DatenbankView.tsx` and `DatenbankView.module.css` (visually separated from full-database SQLite Restore), implementing file selection, conflict mode selection (`fill-missing` default), mandatory Preview before Apply, automatic preview invalidation when file or mode changes, applied summary + `.previous` notice, error display preserving backend detail, and `queryClient.invalidateQueries()` after success; verify with unit/UI tests in `frontend/src/views/DatenbankView.test.tsx` in both German and English.
 
 ## 6. Integration Verification & Documentation

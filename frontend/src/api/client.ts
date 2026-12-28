@@ -102,8 +102,9 @@ export async function postBinaryJson<T>(
   body: BodyInit,
   contentType = 'application/octet-stream',
   signal?: AbortSignal,
+  params?: object,
 ): Promise<T> {
-  const response = await fetch(buildUrl(path), {
+  const response = await fetch(buildUrl(path, params), {
     method: 'POST',
     headers: {
       Accept: 'application/json',

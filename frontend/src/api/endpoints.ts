@@ -5,6 +5,9 @@ import type {
   BegehungenParams,
   BegehungenTreeParams,
   BegehungInput,
+  CatalogImportMode,
+  CatalogImportPreview,
+  CatalogImportResult,
   EditLookup,
   EditLookupName,
   GipfelParams,
@@ -282,4 +285,30 @@ export const restoreBackup = (file: Blob, signal?: Signal) =>
     file,
     file.type || 'application/octet-stream',
     signal,
+  )
+
+export const previewCatalogImport = (
+  file: Blob,
+  mode: CatalogImportMode = 'fill-missing',
+  signal?: Signal,
+) =>
+  postBinaryJson<CatalogImportPreview>(
+    '/catalog/import/preview',
+    file,
+    file.type || 'application/octet-stream',
+    signal,
+    { mode },
+  )
+
+export const applyCatalogImport = (
+  file: Blob,
+  mode: CatalogImportMode = 'fill-missing',
+  signal?: Signal,
+) =>
+  postBinaryJson<CatalogImportResult>(
+    '/catalog/import',
+    file,
+    file.type || 'application/octet-stream',
+    signal,
+    { mode },
   )
