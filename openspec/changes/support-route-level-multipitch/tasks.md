@@ -4,7 +4,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 
 ## 1. Lossless detail and UIAA lookup
 
-- [ ] 1.1 Add typed MSL detail states/records and resolved route type in `api_models.py`; implement schema-aware detail reads and UIAA label resolution. Verify isolated API tests for unavailable/absent/single/conflict states, sparse rows, unknown grades, A0, partial columns, and HTTP 200 `{}` missing IDs.
+- [x] 1.1 Add typed MSL detail states/records and resolved route type in `api_models.py`; implement schema-aware detail reads and UIAA label resolution. Verify isolated API tests for unavailable/absent/single/conflict states, sparse rows, unknown grades, A0, partial columns, and HTTP 200 `{}` missing IDs.
 - [ ] 1.2 Implement typed `GET /api/gradeuiaa` with deterministic ordering and optional-lookup resilience. Verify canonical seed mappings 14/15/16, missing lookup tests, and offline OpenAPI export without a database/server.
 - [ ] 1.3 Document delivered MSL read states/fields and UIAA lookup in `README.md`, recording implemented behavior separately from pending UI/writes; verify examples against API tests and update the development journal.
 

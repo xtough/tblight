@@ -17,6 +17,7 @@ WegeTreeLevel = Literal[
 BegehungenTreeLevel = Literal["year", "month", "day"]
 BackupFormat = Literal["zip", "sqlite"]
 FlagChar = Literal["F", "T"]
+MslStatus = Literal["unavailable", "absent", "single", "conflict"]
 
 
 # ── Pagination & Generic Helpers ─────────────────────────────────────────────
@@ -194,6 +195,11 @@ class Grade(BaseModel):
     GRDX: int
     GRD: Optional[str]
     GRDR: Optional[str]
+
+
+class GradeUiaaLookup(BaseModel):
+    GRDXUIAA: int
+    GRDUIAA: Optional[str]
 
 
 class Person(BaseModel):
@@ -642,6 +648,32 @@ class WegBegehung(BaseModel):
     EIGENE: bool
 
 
+class WegMslRecord(BaseModel):
+    ID: Optional[int] = None
+    WEG_ID: int
+    NSL: Optional[int] = None
+    L: Optional[int] = None
+    TZ: Optional[str] = None
+    TK: Optional[str] = None
+    TA: Optional[str] = None
+    EINSTUFUNG: Optional[str] = None
+    GRDXUIAA: Optional[int] = None
+    GRAD_UIAA_TEXT: Optional[str] = None
+    GRDXAUIAA: Optional[int] = None
+    GRAD_OBL_UIAA_TEXT: Optional[str] = None
+    GRDAUIAA: Optional[int] = None
+    SICHERUNG: Optional[str] = None
+    ABSTIEG: Optional[str] = None
+    ZUSTIEG: Optional[str] = None
+    EINSTIEG: Optional[str] = None
+    APUNKT: Optional[int] = None
+
+
+class WegMslDetail(BaseModel):
+    status: MslStatus
+    records: list[WegMslRecord]
+
+
 class WegDetail(BaseModel):
     ID: int
     POSNR: Optional[int] = None
@@ -678,6 +710,7 @@ class WegDetail(BaseModel):
     TIPP: Optional[str]
     NOTIZ: Optional[str] = None
     TYP: Optional[int] = None
+    TYP_TEXT: Optional[str] = None
     VAR_ZU: Optional[int] = None
     B: Optional[str] = None
     X: Optional[str] = None
@@ -727,6 +760,7 @@ class WegDetail(BaseModel):
     info: list[WegInfoTag]
     parent_weg: Optional[WegVariantRef] = None
     varianten: list[WegVariantRef]
+    msl: WegMslDetail
     begehungen: list[WegBegehung]
 
 

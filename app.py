@@ -2716,6 +2716,67 @@ def _replace_route_attributes(con, weg_id: int, collections: dict[str, list[int]
                         [(weg_id, lookup_id, pos) for pos, lookup_id in enumerate(ids, 1)])
 
 
+MSL_OPTIONAL_COLUMNS = (
+    "ID",
+    "NSL",
+    "L",
+    "TZ",
+    "TK",
+    "TA",
+    "EINSTUFUNG",
+    "GRDXUIAA",
+    "GRDXAUIAA",
+    "GRDAUIAA",
+    "SICHERUNG",
+    "ABSTIEG",
+    "ZUSTIEG",
+    "EINSTIEG",
+    "APUNKT",
+)
+
+
+def _fetch_weg_msl(con: sqlite3.Connection, weg_id: int, existing: set[str]) -> dict:
+    if "MSL" not in existing:
+        return {"status": "unavailable", "records": []}
+    msl_cols = _table_columns(con, "MSL")
+    if "WEG_ID" not in msl_cols:
+        return {"status": "unavailable", "records": []}
+    has_uiaa = "GRADEUIAA" in existing and {"GRDXUIAA", "GRDUIAA"} <= _table_columns(con, "GRADEUIAA")
+    projection = _optional_columns_sql(con, "MSL", "m", MSL_OPTIONAL_COLUMNS)
+    selects = [projection, "m.WEG_ID AS WEG_ID"]
+    joins: list[str] = []
+    if "GRDXUIAA" in msl_cols and has_uiaa:
+        selects.append("gu.GRDUIAA AS GRAD_UIAA_TEXT")
+        joins.append("LEFT JOIN GRADEUIAA gu ON gu.GRDXUIAA = m.GRDXUIAA")
+    else:
+        selects.append("NULL AS GRAD_UIAA_TEXT")
+    if "GRDXAUIAA" in msl_cols and has_uiaa:
+        selects.append("gua.GRDUIAA AS GRAD_OBL_UIAA_TEXT")
+        joins.append("LEFT JOIN GRADEUIAA gua ON gua.GRDXUIAA = m.GRDXAUIAA")
+    else:
+        selects.append("NULL AS GRAD_OBL_UIAA_TEXT")
+    order_sql = "ORDER BY m.ID ASC" if "ID" in msl_cols else ""
+    join_sql = "\n        ".join(joins)
+    records = rows(
+        con,
+        f"""
+        SELECT {", ".join(selects)}
+        FROM MSL m
+        {join_sql}
+        WHERE m.WEG_ID = ?
+        {order_sql}
+        """,
+        (weg_id,),
+    )
+    if not records:
+        status = "absent"
+    elif len(records) == 1:
+        status = "single"
+    else:
+        status = "conflict"
+    return {"status": status, "records": records}
+
+
 def _fetch_weg_detail(con, weg_id: int):
     existing = _existing_tables(con)
     weg_cols = _table_columns(con, "WEGE")
@@ -2746,6 +2807,12 @@ def _fetch_weg_detail(con, weg_id: int):
         extra_joins.append("LEFT JOIN STATUS st ON st.ID = w.STATUS AND w.STATUS > 0")
     else:
         extra_selects.append("NULL as STATUS_TEXT")
+
+    if "TYP" in weg_cols and "WEGETYPEN" in existing and {"ID", "WEGTYP"} <= _table_columns(con, "WEGETYPEN"):
+        extra_selects.append("wt.WEGTYP as TYP_TEXT")
+        extra_joins.append("LEFT JOIN WEGETYPEN wt ON wt.ID = w.TYP")
+    else:
+        extra_selects.append("NULL as TYP_TEXT")
 
     if "W_HEINI" in weg_cols and "WERTUNGHEINI" in existing:
         extra_selects.append("CASE WHEN w.W_HEINI > 0 THEN wh.WHEINI ELSE NULL END as W_HEINI_TEXT")
@@ -2868,6 +2935,7 @@ def _fetch_weg_detail(con, weg_id: int):
     else:
         weg["parent_weg"] = None
         weg["varianten"] = []
+    weg["msl"] = _fetch_weg_msl(con, weg_id, existing)
     own, own_params = owner_ascent_filter(_owner_id(con))
     weg["begehungen"] = rows(con, f"""
         SELECT b.ID, b.DATUM, b.NOTIZ,

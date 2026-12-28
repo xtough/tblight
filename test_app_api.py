@@ -3787,3 +3787,119 @@ def test_empty_hierarchy_is_reachable_and_geographic_scope_does_not_prune(canoni
     with sqlite3.connect(backend.get_db_path()) as con:
         con.execute('INSERT INTO NUTZER (ID, PERSON, AVATAR) VALUES (1, ?, ?)', (person['ID'], 'F'))
     assert canonical_client.get('/api/wege/tree?only_mine=true').json()['items'] == []
+
+
+def _seed_canonical_route(canonical_client, *, typ: int = 0, name: str = 'Memory'):
+    country = canonical_client.post('/api/laender', json={'LAND': 'Austria', 'NKZ': 'AT'}).json()
+    region = canonical_client.post('/api/regionen', json={'REGION': 'Tirol', 'LAND_ID': country['ID']}).json()
+    area = canonical_client.post('/api/gebiete', json={'GEBIET': 'Karwendel', 'REGION_ID': region['ID']}).json()
+    summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Laliderer', 'GEBIET_ID': area['ID'], 'TYP': 2}).json()
+    return canonical_client.post('/api/wege', json={'WEG': name, 'GIPFEL_ID': summit['ID'], 'TYP': typ}).json()
+
+
+def test_weg_detail_msl_states_resolution_and_a0(canonical_client):
+    route = _seed_canonical_route(canonical_client, typ=0, name='Memory')
+    # Absent MSL on canonical schema + resolved TYP_TEXT for TYP=0
+    absent = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert absent['TYP'] == 0 and absent['TYP_TEXT'] == 'Kletterweg'
+    assert absent['msl'] == {'status': 'absent', 'records': []}
+
+    # Type-10 route without MSL
+    alpine_route = canonical_client.post('/api/wege', json={'WEG': 'Alpine Only', 'GIPFEL_ID': route['GIPFEL_ID'], 'TYP': 10}).json()
+    alpine_detail = canonical_client.get(f"/api/wege/{alpine_route['ID']}").json()
+    assert alpine_detail['TYP'] == 10 and alpine_detail['TYP_TEXT'] == 'Alpine Kletterroute'
+    assert alpine_detail['msl'] == {'status': 'absent', 'records': []}
+
+    # Single populated MSL row with A0, legacy comma times, multiline notes, and APUNKT=0
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute(
+            '''INSERT INTO MSL (ID, WEG_ID, NSL, L, TZ, TK, TA, EINSTUFUNG,
+                                GRDXUIAA, GRDXAUIAA, GRDAUIAA,
+                                SICHERUNG, ABSTIEG, ZUSTIEG, EINSTIEG, APUNKT)
+               VALUES (125, ?, 4, 100, '0,25', '3', '1,5', '5+, 6',
+                       15, 13, 0,
+                       'Bolts + cams', 'Rappel\n2x50m', 'Trail north', 'Right of dihedral', 0)''',
+            (route['ID'],),
+        )
+    single = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert single['msl']['status'] == 'single'
+    assert single['msl']['records'] == [{
+        'ID': 125,
+        'WEG_ID': route['ID'],
+        'NSL': 4,
+        'L': 100,
+        'TZ': '0,25',
+        'TK': '3',
+        'TA': '1,5',
+        'EINSTUFUNG': '5+, 6',
+        'GRDXUIAA': 15,
+        'GRAD_UIAA_TEXT': 'VII-',
+        'GRDXAUIAA': 13,
+        'GRAD_OBL_UIAA_TEXT': 'VI',
+        'GRDAUIAA': 0,
+        'SICHERUNG': 'Bolts + cams',
+        'ABSTIEG': 'Rappel\n2x50m',
+        'ZUSTIEG': 'Trail north',
+        'EINSTIEG': 'Right of dihedral',
+        'APUNKT': 0,
+    }]
+
+    # Conflict state returns all rows in ascending ID order without silent selection
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute(
+            '''INSERT INTO MSL (ID, WEG_ID, NSL, L, GRDXUIAA, GRDXAUIAA)
+               VALUES (90, ?, 11, 400, 999, 888)''',
+            (route['ID'],),
+        )
+    conflict = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert conflict['msl']['status'] == 'conflict'
+    assert [r['ID'] for r in conflict['msl']['records']] == [90, 125]
+    assert conflict['msl']['records'][0]['GRDXUIAA'] == 999
+    assert conflict['msl']['records'][0]['GRAD_UIAA_TEXT'] is None
+    assert conflict['msl']['records'][0]['GRDXAUIAA'] == 888
+    assert conflict['msl']['records'][0]['GRAD_OBL_UIAA_TEXT'] is None
+
+    # Sparse/all-null MSL row still yields status='single'
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO MSL (ID, WEG_ID) VALUES (200, ?)', (alpine_route['ID'],))
+    sparse = canonical_client.get(f"/api/wege/{alpine_route['ID']}").json()
+    assert sparse['msl']['status'] == 'single'
+    assert len(sparse['msl']['records']) == 1
+    assert sparse['msl']['records'][0]['ID'] == 200
+    assert sparse['msl']['records'][0]['NSL'] is None
+    assert sparse['msl']['records'][0]['GRDAUIAA'] is None
+
+    # Missing route detail keeps HTTP 200 {}
+    missing = canonical_client.get('/api/wege/999999')
+    assert missing.status_code == 200 and missing.json() == {}
+
+
+def test_weg_detail_msl_unavailable_and_partial_schema_resilience(canonical_client):
+    route = _seed_canonical_route(canonical_client, typ=10, name='Legacy Route')
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+    no_table = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert no_table['msl'] == {'status': 'unavailable', 'records': []}
+    assert no_table['TYP_TEXT'] == 'Alpine Kletterroute'
+
+    # Table present without WEG_ID is also unavailable
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('CREATE TABLE MSL (ID INTEGER PRIMARY KEY, NSL INTEGER)')
+    no_weg_id = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert no_weg_id['msl'] == {'status': 'unavailable', 'records': []}
+
+    # Partial MSL schema lacking ID and optional columns, plus missing GRADEUIAA and WEGETYPEN
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+        con.execute('DROP TABLE GRADEUIAA')
+        con.execute('DROP TABLE WEGETYPEN')
+        con.execute('CREATE TABLE MSL (WEG_ID INTEGER NOT NULL, NSL INTEGER, GRDXUIAA INTEGER)')
+        con.execute('INSERT INTO MSL (WEG_ID, NSL, GRDXUIAA) VALUES (?, 6, 14)', (route['ID'],))
+    partial = canonical_client.get(f"/api/wege/{route['ID']}").json()
+    assert partial['TYP'] == 10 and partial['TYP_TEXT'] is None
+    assert partial['msl']['status'] == 'single'
+    assert partial['msl']['records'][0]['ID'] is None
+    assert partial['msl']['records'][0]['NSL'] == 6
+    assert partial['msl']['records'][0]['L'] is None
+    assert partial['msl']['records'][0]['GRDXUIAA'] == 14
+    assert partial['msl']['records'][0]['GRAD_UIAA_TEXT'] is None
