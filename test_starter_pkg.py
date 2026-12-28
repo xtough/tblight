@@ -185,7 +185,10 @@ def test_fetch_does_not_poison_cache_on_invalid_json(tmp_path: Path) -> None:
 def test_decode_bdb_json_bytes_handles_null_and_encoding_quirks() -> None:
     assert sp.decode_bdb_json_bytes(b"null") == []
     assert sp.decode_bdb_json_bytes(b"  NULL \n") == []
-    assert sp.decode_bdb_json_bytes(b"") == []
+    with pytest.raises(sp.BdbFetchError, match="Empty response"):
+        sp.decode_bdb_json_bytes(b"")
+    with pytest.raises(sp.BdbFetchError, match="Empty response"):
+        sp.decode_bdb_json_bytes(b"   \n")
 
     # Numeric HTML entities, underscores, and legacy Czech \u008a/\u008e/\u009a/\u009e escapes
     raw = (

@@ -206,7 +206,13 @@ def decode_bdb_json_bytes(raw_bytes: bytes, source_label: str = "payload") -> li
         raw_text = raw_bytes.decode("cp1252", errors="replace")
 
     stripped = raw_text.strip()
-    if not stripped or stripped.casefold() == "null":
+    if not stripped:
+        raise BdbFetchError(
+            f"Empty response (0 bytes) from Brutscher DB {source_label}. "
+            "Brutscher DB JSON endpoints return an empty body when the `app=` "
+            "identifier is not registered by the operator."
+        )
+    if stripped.casefold() == "null":
         return []
 
     try:
