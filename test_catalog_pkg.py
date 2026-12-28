@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import zipfile
 from pathlib import Path
 
 import pytest
 
 import catalog_pkg
+import init_db
 
 
 def _sample_public_package() -> dict:
@@ -266,3 +268,243 @@ def test_load_rejects_oversized_zip_payload(tmp_path: Path):
 
     with pytest.raises(catalog_pkg.CatalogSizeError, match="maximum allowed size"):
         catalog_pkg.load_package(zip_path, max_bytes=200)
+
+
+def _create_populated_db(db_path: Path) -> Path:
+    init_db.init_database(
+        db_path,
+        owner=("Ada", "Lovelace", "Ada"),
+    )
+    con = sqlite3.connect(db_path)
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        # Region under Deutschland (ID=34, NKZ='D')
+        con.execute(
+            """
+            INSERT INTO REGIONEN (ID, REGION, NAME2, LAND_ID, NOTIZ, POSNR, B)
+            VALUES (1, 'Sächsische Schweiz', 'Elbsandstein', 34, 'Region private note', 1, 'T')
+            """
+        )
+        con.execute(
+            """
+            INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, NAME2, SKALA, GESTEIN, NOTIZ, X, B, POSNR, Q)
+            VALUES (10, 1, 'Rathen', 'Kurort Rathen', 1, 1, 'Area personal note', 'T', 'T', 1, 3)
+            """
+        )
+        con.execute(
+            """
+            INSERT INTO GIPFELGRUPPEN (ID, GEBIET_ID, GRUPPE, NOTIZ, B, QGR, KINDFGR)
+            VALUES (100, 10, 'Basteigruppe', 'Group note', 'T', 2, 1)
+            """
+        )
+        # Public summit with GPS + notes + GUID
+        con.execute(
+            """
+            INSERT INTO GIPFEL (
+                ID, GIP_GUID, GEBIET_ID, GIPFEL, NAME2, QG, SPERRDATAB, SPERRDATBIS,
+                KINDF, B, X, NOTIZ, POSNR, TYP, STATUS, GRUPPE_ID, H, PRIVAT, GPS_B, GPS_L
+            ) VALUES (
+                1000, 'GIP-SECRET-GUID', 10, 'Mönch', 'Steinerner Mönch', 2, NULL, NULL,
+                1, 'T', 'T', 'My summit note', 1, 1, 0, 100, 45, 'F', 50.9621, 14.0753
+            )
+            """
+        )
+        # Private summit (must cascade-exclude its routes, MSL, VA..VS)
+        con.execute(
+            """
+            INSERT INTO GIPFEL (
+                ID, GIP_GUID, GEBIET_ID, GIPFEL, GEBIET_ID, PRIVAT, POSNR, TYP
+            ) VALUES (1001, 'GIP-PRIV', 10, 'Geheimer Turm', 10, 'T', 2, 1)
+            """
+            if False
+            else """
+            INSERT INTO GIPFEL (
+                ID, GIP_GUID, GEBIET_ID, GIPFEL, NOTIZ, POSNR, TYP, PRIVAT
+            ) VALUES (
+                1001, 'GIP-PRIV-GUID', 10, 'Geheimer Turm', 'Secret crag', 2, 1, 'T'
+            )
+            """
+        )
+        # Public routes on Mönch
+        con.execute(
+            """
+            INSERT INTO WEGE (
+                ID, WEG_GUID, GIPFEL_ID, WEG, NAME2, QW, SI, B, GRDX, GRDXOU, GRDXRP,
+                GRDSP, GRDO, GRDX_HEINI, GRDX_KKF, W_HEINI, W_KKF, NOTIZ, CRUX, TIPP,
+                BESCHREIBUNG, TYP, STATUS, X, EB_TEXT, EBEG, POSNR, NR, AUSRICHTUNG,
+                PRIVAT, KEY_TT, KEY_BDB, VAR_ZU
+            ) VALUES (
+                5001, 'WEG-GUID-1', 1000, 'Alter Weg', NULL, 2, 1, 'T', 4, NULL, NULL,
+                NULL, NULL, 5, 5, 1, 2, 'My route note', 'Crux step', 'Bring sling',
+                'Guidebook description', 0, 0, 'T', 'O. Ufer 1874', 1874, 1, 1, 5,
+                'F', 2002, 1001, NULL
+            )
+            """
+        )
+        # Private route on Mönch
+        con.execute(
+            """
+            INSERT INTO WEGE (
+                ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, TYP, PRIVAT
+            ) VALUES (5002, 'WEG-GUID-PRIV', 1000, 'Geheime Variante', 7, 2, 0, 'T')
+            """
+        )
+        # Public route whose VAR_ZU points to Alter Weg (valid)
+        con.execute(
+            """
+            INSERT INTO WEGE (
+                ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, TYP, PRIVAT, VAR_ZU
+            ) VALUES (5003, 'WEG-GUID-3', 1000, 'Direkte Variante', 6, 3, 0, 'F', 5001)
+            """
+        )
+        # Public route whose VAR_ZU points to the private route (dangling -> must clear)
+        con.execute(
+            """
+            INSERT INTO WEGE (
+                ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, TYP, PRIVAT, VAR_ZU
+            ) VALUES (5004, 'WEG-GUID-4', 1000, 'Dangling Variante', 7, 4, 10, 'F', 5002)
+            """
+        )
+        # Route under private summit (must never be exported)
+        con.execute(
+            """
+            INSERT INTO WEGE (
+                ID, WEG_GUID, GIPFEL_ID, WEG, GRDX, POSNR, TYP, PRIVAT
+            ) VALUES (5005, 'WEG-GUID-5', 1001, 'Secret Summit Route', 5, 1, 0, 'F')
+            """
+        )
+        # Attributes on Alter Weg & Secret Summit Route
+        con.execute("INSERT INTO VC (ID, WEG_ID, C, POSNR) VALUES (1, 5001, 1, 1)")
+        con.execute("INSERT INTO VC (ID, WEG_ID, C, POSNR) VALUES (2, 5001, 2, 2)")
+        con.execute("INSERT INTO VS (ID, WEG_ID, S, POSNR) VALUES (1, 5001, 1, 1)")
+        con.execute("INSERT INTO VC (ID, WEG_ID, C, POSNR) VALUES (3, 5005, 1, 1)")
+        # Single MSL on Alter Weg, duplicate legacy MSL on Dangling Variante
+        con.execute(
+            """
+            INSERT INTO MSL (
+                ID, WEG_ID, NSL, L, TZ, TK, TA, EINSTUFUNG,
+                GRDXUIAA, GRDXAUIAA, GRDAUIAA, SICHERUNG, ABSTIEG, ZUSTIEG, EINSTIEG
+            ) VALUES (
+                1, 5001, 2, 45, '0.25', '0.5', '0.25', 'leicht',
+                7, 6, 0, 'Ring', 'Abseilen', 'Pfad', 'Riss'
+            )
+            """
+        )
+        con.execute("INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (2, 5004, 3, 90)")
+        con.execute("INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (3, 5004, 4, 110)")
+        # Personal ascent (must NEVER appear in export)
+        con.execute(
+            "INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM, NOTIZ) VALUES (1, 5001, '2026-06-01', 'Great climb with Ada')"
+        )
+        con.execute(
+            "INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL) VALUES (1, 1, 1, 1, 3)"
+        )
+        con.commit()
+    finally:
+        con.close()
+    return db_path
+
+
+def test_export_public_profile_sanitizes_private_guids_notes_and_guidebook(tmp_path: Path):
+    db_path = _create_populated_db(tmp_path / "src.sqlite")
+    out_zip = tmp_path / "elbsandstein.tblight.zip"
+
+    info = catalog_pkg.export_catalog(
+        db_path,
+        out_zip,
+        regions=["Sächsische Schweiz"],
+        profile="public",
+        source="local-test",
+        attribution="Test Attribution",
+    )
+
+    assert info["format"] == "zip"
+    assert info["profile"] == "public"
+    assert info["counts"] == {
+        "countries": 1,
+        "regions": 1,
+        "areas": 1,
+        "summit_groups": 1,
+        "summits": 1,
+        "routes": 3,
+        "msl": 1,
+    }
+    assert any("VAR_ZU" in w for w in info["warnings"])
+    assert any("2 MSL rows" in w for w in info["warnings"])
+
+    data, meta = catalog_pkg.load_package(out_zip, expected_profile="public")
+    raw_text = catalog_pkg.serialize_package_json(data).decode("utf-8")
+
+    # Zero leaks of personal/private/GUID/guidebook/notes data
+    for forbidden in (
+        "Ada",
+        "Lovelace",
+        "Great climb",
+        "Geheimer Turm",
+        "Geheime Variante",
+        "Secret Summit Route",
+        "GIP-SECRET-GUID",
+        "WEG-GUID-1",
+        "Region private note",
+        "Area personal note",
+        "My summit note",
+        "My route note",
+        "Guidebook description",
+        "Crux step",
+        "Bring sling",
+        "O. Ufer",
+        "GRDX_HEINI",
+        "GRDX_KKF",
+        "Abseilen",
+    ):
+        assert forbidden not in raw_text
+
+    assert meta["counts"]["routes"] == 3
+    routes = data["countries"][0]["regions"][0]["areas"][0]["summits"][0]["routes"]
+    assert [r["name"] for r in routes] == [
+        "Alter Weg",
+        "Direkte Variante",
+        "Dangling Variante",
+    ]
+    assert routes[0]["attributes"] == {
+        "character": ["Wand", "Riss"],
+        "protection_types": ["Ring"],
+    }
+    assert routes[0]["msl"]["aid_grade"] == 0
+    assert "protection_notes" not in routes[0]["msl"]
+    assert routes[1]["variant_of"] == "Alter Weg"
+    assert routes[2]["variant_of"] is None
+    assert routes[2]["msl"] is None
+
+
+def test_export_share_profile_keeps_non_private_notes_still_excludes_private(tmp_path: Path):
+    db_path = _create_populated_db(tmp_path / "src.sqlite")
+    out_json = tmp_path / "rathen.tblight.json"
+
+    catalog_pkg.export_catalog(
+        db_path,
+        out_json,
+        areas=["Rathen"],
+        summits=["Mönch"],
+        profile="share",
+        include_timestamp=False,
+    )
+    data, meta = catalog_pkg.load_package(out_json)
+    assert meta["profile"] == "share"
+    assert data["created_at"] is None
+    summit = data["countries"][0]["regions"][0]["areas"][0]["summits"][0]
+    assert summit["notes"] == "My summit note"
+    alter_weg = summit["routes"][0]
+    assert alter_weg["notes"] == "My route note"
+    assert alter_weg["description"] == "Guidebook description"
+    assert alter_weg["crux"] == "Crux step"
+    assert alter_weg["tip"] == "Bring sling"
+    assert alter_weg["first_ascent_text"] == "O. Ufer 1874"
+    assert alter_weg["msl"]["descent_notes"] == "Abseilen"
+
+    raw_text = out_json.read_text(encoding="utf-8")
+    assert "Geheimer Turm" not in raw_text
+    assert "Geheime Variante" not in raw_text
+    assert "WEG-GUID" not in raw_text
+    assert "Great climb" not in raw_text
+

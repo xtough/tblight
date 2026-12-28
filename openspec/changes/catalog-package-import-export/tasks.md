@@ -6,7 +6,7 @@
 
 ## 2. Sanitized Catalog Export CLI (`catalog_pkg.py export` & `validate`)
 
-- [ ] 2.1 Implement `export_catalog()` in `catalog_pkg.py` supporting `--region`, `--area`, and `--summit` slice selection, `public` (default) and `share` profiles, recursive `PRIVAT = 'T'` subtree exclusion, dangling `WEGE.VAR_ZU` cleanup, duplicate-`MSL` warning/omission, readable open/fixed lookup serialization, and deterministic UTF-8 JSON/ZIP output (with `--force` overwrite protection); verify with tests in `test_catalog_pkg.py` confirming zero personal/private/GUID/guidebook field leaks in `public` mode and preserved non-private notes in `share` mode.
+- [x] 2.1 Implement `export_catalog()` in `catalog_pkg.py` supporting `--region`, `--area`, and `--summit` slice selection, `public` (default) and `share` profiles, recursive `PRIVAT = 'T'` subtree exclusion, dangling `WEGE.VAR_ZU` cleanup, duplicate-`MSL` warning/omission, readable open/fixed lookup serialization, and deterministic UTF-8 JSON/ZIP output (with `--force` overwrite protection); verify with tests in `test_catalog_pkg.py` confirming zero personal/private/GUID/guidebook field leaks in `public` mode and preserved non-private notes in `share` mode.
 - [ ] 2.2 Implement `catalog_pkg.py` CLI (`export`, `validate`, `import`, `--help` / `-h` on root and every subcommand, `TB_DB_PATH` default) and verify every `--help` invocation exits 0 without touching disk and `validate` reports pass/fail accurately in `test_catalog_pkg.py`.
 
 ## 3. Additive Import & Merge Engine (`catalog_pkg.py import`)
