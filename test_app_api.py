@@ -4145,3 +4145,96 @@ def test_weg_msl_validation_times_uiaa_aid_and_legacy_preservation(canonical_cli
     assert other.status_code == 201
     assert other.json()['msl']['records'][0]['GRDXUIAA'] is None
     assert other.json()['msl']['records'][0]['GRAD_UIAA_TEXT'] is None
+
+
+def test_weg_msl_schema_guards_and_lossless_preservation_on_reparent(canonical_client):
+    route = _seed_canonical_route(canonical_client, typ=0, name='Preserved Route')
+    other_summit = canonical_client.post('/api/gipfel', json={'GIPFEL': 'Target Summit', 'GEBIET_ID': route['GEBIET_ID']}).json()
+    person = canonical_client.post('/api/personen', json={'VORNAME': 'Ada', 'NAME': 'Climber'}).json()
+    ascent = canonical_client.post('/api/begehungen', json={
+        'WEG_ID': route['ID'],
+        'DATUM': '2026-05-01',
+        'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 0}],
+    }).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute("UPDATE WEGE SET WEG_GUID = 'guid-abc', KEY_TT = 4242 WHERE ID = ?", (route['ID'],))
+        con.execute(
+            '''INSERT INTO MSL (ID, WEG_ID, NSL, L, TZ, TK, TA, EINSTUFUNG,
+                                GRDXUIAA, GRDXAUIAA, GRDAUIAA,
+                                SICHERUNG, ABSTIEG, ZUSTIEG, EINSTIEG, APUNKT)
+               VALUES (500, ?, 8, 260, '0,25', '3', '1,5', '6-',
+                       16, 13, 0, 'Cams', 'Walk\noff', 'North', 'Crack', 9)''',
+            (route['ID'],),
+        )
+        con.row_factory = sqlite3.Row
+        before_msl = dict(con.execute('SELECT * FROM MSL WHERE ID = 500').fetchone())
+
+    # Route name edit, attribute edit, and re-parenting omitting msl preserve MSL + source metadata + ascents byte-for-value
+    for payload in (
+        {'WEG': 'Renamed Route', 'GIPFEL_ID': route['GIPFEL_ID']},
+        {'WEG': 'Renamed Route', 'GIPFEL_ID': route['GIPFEL_ID'], 'charakter': [1]},
+        {'WEG': 'Moved Route', 'GIPFEL_ID': other_summit['ID']},
+    ):
+        res = canonical_client.put(f"/api/wege/{route['ID']}", json=payload)
+        assert res.status_code == 200
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.row_factory = sqlite3.Row
+        after_msl = dict(con.execute('SELECT * FROM MSL WHERE ID = 500').fetchone())
+        after_weg = dict(con.execute('SELECT WEG_GUID, KEY_TT, GIPFEL_ID FROM WEGE WHERE ID = ?', (route['ID'],)).fetchone())
+        after_beg = con.execute('SELECT WEG_ID FROM BEGEHUNGEN WHERE ID = ?', (ascent['ID'],)).fetchone()
+    assert after_msl == before_msl
+    assert after_weg == {'WEG_GUID': 'guid-abc', 'KEY_TT': 4242, 'GIPFEL_ID': other_summit['ID']}
+    assert after_beg[0] == route['ID']
+
+    # Missing GRADEUIAA blocks changed non-null UIAA reference with 503, allows non-UIAA MSL edits & explicit null clear
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE GRADEUIAA')
+    assert canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Moved Route', 'GIPFEL_ID': other_summit['ID'], 'msl': {'NSL': 9},
+    }).status_code == 200
+    blocked_uiaa = canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Should Rollback', 'GIPFEL_ID': other_summit['ID'], 'msl': {'GRDXUIAA': 14},
+    })
+    assert blocked_uiaa.status_code == 503
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json()['WEG'] == 'Moved Route'
+    assert canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Moved Route', 'GIPFEL_ID': other_summit['ID'], 'msl': {'GRDXUIAA': None},
+    }).status_code == 200
+
+    # Partial MSL table (missing SICHERUNG): NSL edit works, SICHERUNG edit returns 503, route edit omitting msl works
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+        con.execute('''
+            CREATE TABLE MSL (
+                ID INTEGER PRIMARY KEY,
+                WEG_ID INTEGER NOT NULL,
+                NSL INTEGER,
+                FOREIGN KEY (WEG_ID) REFERENCES WEGE(ID) ON DELETE RESTRICT
+            )
+        ''')
+    assert canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Moved Route', 'GIPFEL_ID': other_summit['ID'], 'msl': {'NSL': 4},
+    }).status_code == 200
+    assert canonical_client.put(f"/api/wege/{route['ID']}", json={
+        'WEG': 'Rollback Col', 'GIPFEL_ID': other_summit['ID'], 'msl': {'SICHERUNG': 'Bolts'},
+    }).status_code == 503
+    assert canonical_client.get(f"/api/wege/{route['ID']}").json()['WEG'] == 'Moved Route'
+
+    # Unconstrained MSL table (missing FK) or dropped MSL table: MSL writes & explicit null return 503, ordinary route edits still work
+    for ddl in (
+        'CREATE TABLE MSL (ID INTEGER PRIMARY KEY, WEG_ID INTEGER NOT NULL, NSL INTEGER)',
+        None,
+    ):
+        with sqlite3.connect(backend.get_db_path()) as con:
+            con.execute('DROP TABLE MSL')
+            if ddl:
+                con.execute(ddl)
+        for bad_msl in ({'NSL': 3}, None):
+            blocked = canonical_client.put(f"/api/wege/{route['ID']}", json={
+                'WEG': 'Should Not Save', 'GIPFEL_ID': other_summit['ID'], 'msl': bad_msl,
+            })
+            assert blocked.status_code == 503
+        ordinary = canonical_client.put(f"/api/wege/{route['ID']}", json={
+            'WEG': 'Ordinary Still Works', 'GIPFEL_ID': other_summit['ID'],
+        })
+        assert ordinary.status_code == 200 and ordinary.json()['WEG'] == 'Ordinary Still Works'

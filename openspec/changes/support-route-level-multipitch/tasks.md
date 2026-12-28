@@ -12,7 +12,7 @@ Implementation only starts after leaving Explore. Use isolated fixtures, never w
 
 - [x] 2.1 Add nested presence-aware MSL payload handling inside route POST/PUT transactions, preserving type independence, row IDs/APUNKT, omission, nullable subfield clears, and explicit removal. Verify create/update/empty-object/remove/no-op tests and full rollback of route/attributes/MSL on injected persistence failure or duplicate conflict.
 - [x] 2.2 Validate edited positive integer pitches/meters, decimal-hour text, UIAA references, and nullable aid 0..5; preserve unchanged legacy values. Verify zero/fraction/bool/overflow rejection, comma/dot/blank/negative/nonfinite times, unknown changed versus unchanged grades, A0, and no normalization on unrelated edits.
-- [ ] 2.3 Apply affected MSL schema/lookup guards without disabling ordinary route edits. Verify canonical/minimal/partial/legacy fixtures, HTTP 503 for unsupported supplied mutations, and byte-for-value preservation of MSL/source metadata after route name edits, attribute edits, and re-parenting.
+- [x] 2.3 Apply affected MSL schema/lookup guards without disabling ordinary route edits. Verify canonical/minimal/partial/legacy fixtures, HTTP 503 for unsupported supplied mutations, and byte-for-value preservation of MSL/source metadata after route name edits, attribute edits, and re-parenting.
 - [ ] 2.4 Document atomic MSL payload semantics, validation, type independence, and error statuses with tested examples; add user-facing changelog and journal entries for delivered API behavior.
 
 ## 3. Manual duplicate resolution and safe deletion
