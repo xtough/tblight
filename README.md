@@ -122,7 +122,7 @@ A prebuilt package that doesn't need Node.js is planned (see issue #9). Until th
 The backend supports creating (`POST /api/<resource>`) and updating (`PUT /api/<resource>/<id>`) countries, regions, areas, and summit groups. Responses contain complete detail data (201 for create, 200 for update). Interactive API documentation is available at <http://localhost:8000/docs>.
 
 | Resource | Required fields | Optional metadata |
-|---|---|---|
+| --- | --- | --- |
 | `laender` | `LAND`, `NKZ` | `TYPISCH` |
 | `regionen` | `REGION` | `LAND_ID`, `NAME2`, `B`, `NOTIZ` |
 | `gebiete` | `GEBIET`, `REGION_ID` | `NAME2`, `GESTEIN`, `SKALA`, `Q`, `B`, `NOTIZ` |
@@ -137,7 +137,7 @@ In `/wege`, use **+ Land** / **+ Country** at root, or the child-add actions in 
 Use **Bearbeiten** / **Edit** in country, region, area, and group detail to update metadata and parent choices without leaving the explorer. Unchanged optional fields are omitted, preserving stored values even when their lookup labels cannot be resolved; selecting no value explicitly clears nullable fields. Moving an occupied group explains that its summits move too. Save retains the selected ID, updates its ancestors, and clears only incompatible geographic filters; text, grade, owner, and compatible scope filters remain. Failed saves retain the draft, and Cancel makes no write.
 
 | Geographic UI action | Entry point | Behavior |
-|---|---|---|
+| --- | --- | --- |
 | Create | Root country button or parent detail's child-add buttons | Prefilled parent/group, selected saved record, feedback if active filters exclude it |
 | Edit | **Bearbeiten / Edit** in any geographic detail pane | Complete raw metadata initialization; changed optional fields only; basic/advanced route fields |
 | Save | **Speichern / Save** | Validated atomic write and refreshed related views without leaving the explorer |
@@ -173,7 +173,7 @@ Route detail **Edit** provides basic grade/quality/protection/note fields plus a
 Route attribute collections accept ordered arrays of unique **lookup IDs**, not join-row IDs:
 
 | Payload collection | Stored membership |
-|---|---|
+| --- | --- |
 | `anforderung` | `VA.A` → `A.ID` |
 | `charakter` | `VC.C` → `C.ID` |
 | `eignung` | `VE.E` → `E.ID` |
@@ -213,7 +213,7 @@ New positioned records and parent/group/date moves append last among **all** des
 `POST /api/<resource>/reorder` accepts `id`, `anchor_id`, and `placement` (`before`/`after`), plus the following scope:
 
 | Resource | Scope |
-|---|---|
+| --- | --- |
 | `regionen` | `parent_id`: country ID, or `null` for countryless regions |
 | `gebiete` | `parent_id`: region ID |
 | `gipfel` | `parent_id`: area ID; `gruppe_id`: group ID or `null` for ungrouped summits |
