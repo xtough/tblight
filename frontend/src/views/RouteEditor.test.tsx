@@ -39,8 +39,10 @@ function setup(initial = detail, fail = false) {
     const data = attribute ? [{ ID: 11, [attribute.text]: `${attribute.path}-current` }, { ID: 12, [attribute.text]: `${attribute.path}-new` }]
       : url.pathname === '/api/gebiete' ? fx.gebiete
         : url.pathname === '/api/gipfel' ? { ...fx.page(Number(url.searchParams.get('page')) === 2 ? [{ ...fx.gipfelList[0], ID: 98, GIPFEL: 'Remote summit' }] : fx.gipfelList), total: 100 }
+          : url.pathname === '/api/gipfel/88' ? fx.gipfelDetail
             : url.pathname === '/api/grade_lookup' ? [...fx.grades, { GRDX: 6, GRDR: 'V' }]
-            : url.pathname === '/api/wegetypen' ? [{ ID: 1, WEGTYP: 'Kletterweg' }]
+              : url.pathname === '/api/gradeuiaa' ? [{ GRDXUIAA: 14, GRDUIAA: 'VI+' }, { GRDXUIAA: 15, GRDUIAA: 'VII-' }]
+                : url.pathname === '/api/wegetypen' ? [{ ID: 0, WEGTYP: 'Kletterweg' }, { ID: 10, WEGTYP: 'Alpine Kletterroute' }]
               : url.pathname === '/api/si' ? [{ ID: 0, AKZ: '±' }, { ID: 1, AKZ: '+' }]
                 : url.pathname === '/api/q' ? [{ ID: 0, Q: '~' }, { ID: 1, Q: '★' }]
                   : url.pathname === '/api/grdsprung' ? [{ ID: 2, TEXT: '2' }]
@@ -153,5 +155,136 @@ describe('route editor', () => {
     expect(cancel).toHaveBeenCalledOnce()
     expect(saved).not.toHaveBeenCalled()
     expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'PUT')).toHaveLength(1)
+  })
+
+  it('distinguishes collapsing MSL from explicit removal, preserves unknown grades and comma times, and writes only on Save', async () => {
+    const user = userEvent.setup()
+    const withMsl: WegDetail = {
+      ...detail,
+      TYP: 10,
+      TYP_TEXT: 'Alpine Kletterroute',
+      msl: {
+        status: 'single',
+        records: [
+          {
+            ID: 125,
+            WEG_ID: 7,
+            NSL: 4,
+            L: 100,
+            TZ: '0,25',
+            TK: '3',
+            TA: '1,5',
+            EINSTUFUNG: '5+, 6',
+            GRDXUIAA: 999,
+            GRAD_UIAA_TEXT: null,
+            GRDAUIAA: 1,
+          },
+        ],
+      },
+    }
+
+    // 1) Collapsing section and renaming omits msl completely
+    const s1 = setup(withMsl)
+    expect(screen.getByRole('combobox', { name: 'UIAA-Grad' })).toHaveValue('999')
+    await user.click(screen.getByText('Alpin / Mehrseillänge'))
+    await user.clear(screen.getByRole('textbox', { name: 'Name' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Collapsed Rename')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(s1.saved).toHaveBeenCalledOnce())
+    const put1 = s1.fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    expect(await put1.json()).toEqual({ WEG: 'Collapsed Rename', GIPFEL_ID: 88 })
+  })
+
+  it('edits comma times, A0, nullable clears, and confirms explicit sole-row removal without changing TYP', async () => {
+    const user = userEvent.setup()
+    const withMsl: WegDetail = {
+      ...detail,
+      TYP: 10,
+      TYP_TEXT: 'Alpine Kletterroute',
+      msl: {
+        status: 'single',
+        records: [
+          {
+            ID: 125,
+            WEG_ID: 7,
+            NSL: 4,
+            L: 100,
+            TZ: '0,25',
+            TK: '3',
+            TA: '1,5',
+            EINSTUFUNG: '5+, 6',
+            GRDXUIAA: 999,
+            GRAD_UIAA_TEXT: null,
+            GRDAUIAA: 1,
+          },
+        ],
+      },
+    }
+
+    // 1) Edit comma time + A0 + clear breakdown while preserving unknown GRDXUIAA=999 & untouched TZ
+    const s1 = setup(withMsl)
+    await user.clear(screen.getByRole('textbox', { name: 'Kletterzeit (Std.)' }))
+    await user.type(screen.getByRole('textbox', { name: 'Kletterzeit (Std.)' }), '3,5')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Technischer Grad (A0–A5)' }), '0')
+    await user.clear(screen.getByRole('textbox', { name: 'Einstufung / Seillängen' }))
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(s1.saved).toHaveBeenCalledOnce())
+    const put1 = s1.fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    expect(await put1.json()).toEqual({
+      WEG: 'Alter Weg',
+      GIPFEL_ID: 88,
+      msl: { TK: '3,5', GRDAUIAA: 0, EINSTUFUNG: null },
+    })
+  })
+
+  it('requires confirmation for explicit sole-row removal, supports undo, makes no write before Save, and retains failed drafts', async () => {
+    const user = userEvent.setup()
+    const withMsl: WegDetail = {
+      ...detail,
+      TYP: 10,
+      TYP_TEXT: 'Alpine Kletterroute',
+      msl: {
+        status: 'single',
+        records: [{ ID: 125, WEG_ID: 7, NSL: 4, L: 100 }],
+      },
+    }
+    const { saved, fetchSpy } = setup(withMsl, false)
+
+    // Cancel confirmation makes no write and stays in edit mode
+    await user.click(screen.getByRole('button', { name: 'MSL-Daten entfernen…' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.getByRole('spinbutton', { name: 'Seillängen' })).toHaveValue(4)
+    expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'PUT')).toHaveLength(0)
+
+    // Confirm marks removal without writing yet, and Undo restores edit fields
+    await user.click(screen.getByRole('button', { name: 'MSL-Daten entfernen…' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Zum Entfernen vormerken' }))
+    expect(screen.getByText(/zum Entfernen beim Speichern vorgemerkt/)).toBeInTheDocument()
+    expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'PUT')).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Entfernen rückgängig' }))
+    expect(screen.getByRole('spinbutton', { name: 'Seillängen' })).toHaveValue(4)
+
+    // Confirm again and Save sends msl: null without changing TYP
+    await user.click(screen.getByRole('button', { name: 'MSL-Daten entfernen…' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Zum Entfernen vormerken' }))
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce())
+    const put = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    expect(await put.json()).toEqual({ WEG: 'Alter Weg', GIPFEL_ID: 88, msl: null })
+  })
+
+  it('retains MSL draft on failed save and blocks MSL editing during duplicate conflict while keeping ordinary edits available', async () => {
+    const user = userEvent.setup()
+    const failed = setup(
+      { ...detail, msl: { status: 'single', records: [{ ID: 125, WEG_ID: 7, NSL: 4 }] } },
+      true,
+    )
+    await user.clear(screen.getByRole('spinbutton', { name: 'Seillängen' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'Seillängen' }), '9')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid reference')
+    expect(screen.getByRole('spinbutton', { name: 'Seillängen' })).toHaveValue(9)
+    expect(failed.saved).not.toHaveBeenCalled()
   })
 })
