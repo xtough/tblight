@@ -366,4 +366,103 @@ describe('Alpine / Multi-pitch detail section and inline indicators', () => {
     await user.click(screen.getByRole('button', { name: 'Bearbeiten' }))
     expect(await screen.findByRole('spinbutton', { name: 'Seillängen' })).toHaveValue(11)
   })
+
+  it('refreshes route and ascent indicators across edit and removal while preserving filters/page/selection, DE/EN, and offline-only requests', async () => {
+    const user = userEvent.setup()
+    let mslState: WegDetail['msl'] = {
+      status: 'single',
+      records: [{ ID: 50, WEG_ID: 7, NSL: 11, L: 400 }],
+    }
+    const fetchSpy = vi.fn<typeof fetch>(async (input) => {
+      const req = input as Request
+      const url = requestUrl(input)
+      const path = url.pathname.replace(/^\/api/, '')
+      if (req.method === 'PUT' && path === '/wege/7') {
+        const body = (await req.clone().json()) as { msl?: { NSL?: number | null; L?: number | null } | null }
+        if (body.msl === null) {
+          mslState = { status: 'absent', records: [] }
+        } else if (body.msl) {
+          const cur = mslState.records[0] ?? { ID: 50, WEG_ID: 7 }
+          mslState = {
+            status: 'single',
+            records: [{ ...cur, ...body.msl }],
+          }
+        }
+        return new Response(
+          JSON.stringify({ ...fx.wegDetail, TYP: 10, TYP_TEXT: 'Alpine Kletterroute', msl: mslState }),
+          { status: 200 },
+        )
+      }
+      const summary =
+        mslState.status === 'single'
+          ? { TYP: 10, TYP_TEXT: 'Alpine Kletterroute', MSL_COUNT: 1, MSL_NSL: mslState.records[0]?.NSL ?? null, MSL_L: mslState.records[0]?.L ?? null }
+          : { TYP: 10, TYP_TEXT: 'Alpine Kletterroute', MSL_COUNT: 0, MSL_NSL: null, MSL_L: null }
+      const map: Record<string, unknown> = {
+        ...baseHandlers(),
+        '/wege/7': { ...fx.wegDetail, TYP: 10, TYP_TEXT: 'Alpine Kletterroute', msl: mslState },
+        '/wege': { total: 60, page: Number(url.searchParams.get('page') ?? 1), page_size: 50, items: [{ ...fx.wegList[0]!, ...summary }] },
+        '/gipfel': fx.page(fx.gipfelList),
+        '/gipfel/88': { ...fx.gipfelDetail, wege: [{ ...fx.gipfelDetail.wege[0]!, ...summary }] },
+        '/begehungen': { total: 1, page: 1, page_size: 50, items: [{ ...fx.begehungList[0]!, ...summary }] },
+        '/begehungen/zeit/2024/5/17': { ...fx.begehungDayDetail, items: [{ ...fx.begehungDayDetail.items[0]!, ...summary }] },
+        '/begehungen/501': { ...fx.begehungDetail, ...summary },
+        '/wegetypen': [{ ID: 0, WEGTYP: 'Kletterweg' }, { ID: 10, WEGTYP: 'Alpine Kletterroute' }],
+        '/gradeuiaa': [{ GRDXUIAA: 14, GRDUIAA: 'VI+' }],
+        '/q': [], '/si': [], '/grdsprung': [], '/ausrichtung': [], '/status': [],
+        '/wertungheini': [], '/wertungkkf': [], '/a': [], '/c': [], '/e': [], '/info': [], '/lage': [], '/n': [], '/s': [],
+      }
+      if (path in map) {
+        const entry = map[path]
+        const data = typeof entry === 'function' ? (entry as (u: URL) => unknown)(url) : entry
+        return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ detail: 'Not Found' }), { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const { screen, history } = renderApp('/wege?view=list&gebiet=12&page=2&sel=weg:7', { lang: 'en' })
+    expect(await screen.findByText('11 p · 400 m')).toBeInTheDocument()
+
+    // Edit MSL pitches and length -> detail and list refresh while preserving filters/page/selection
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const pitchesInput = await screen.findByRole('spinbutton', { name: 'Pitches' })
+    await user.clear(pitchesInput)
+    await user.type(pitchesInput, '14')
+    const lengthInput = screen.getByRole('spinbutton', { name: 'Climbing length (m)' })
+    await user.clear(lengthInput)
+    await user.type(lengthInput, '480')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('14 p · 480 m')).toBeInTheDocument()
+    const params = new URLSearchParams(history.location.search)
+    expect(params.get('gebiet')).toBe('12')
+    expect(params.get('page')).toBe('2')
+    expect(params.get('sel')).toBe('weg:7')
+
+    // Switch to DE -> indicator updates immediately while keeping URL/context
+    await user.click(screen.getByRole('radio', { name: 'Deutsch' }))
+    expect(await screen.findByText('14 SL · 480 m')).toBeInTheDocument()
+
+    // Navigate to Ascents view -> refreshed indicator visible in ascent list
+    await user.click(screen.getByRole('link', { name: 'Begehungen' }))
+    await user.click(await screen.findByRole('radio', { name: 'Liste' }))
+    expect(await screen.findByText('14 SL · 480 m')).toBeInTheDocument()
+
+    // Navigate back to route detail and explicitly remove MSL -> indicator disappears while Alpine stays
+    await user.click(screen.getByRole('link', { name: 'Gebiete & Wege' }))
+    await user.click(await screen.findByRole('radio', { name: 'Liste' }))
+    await user.click(await screen.findByText('Alter Weg'))
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    await user.click(await screen.findByRole('button', { name: 'MSL-Daten entfernen…' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Zum Entfernen vormerken' }))
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(screen.queryByText('14 SL · 480 m')).not.toBeInTheDocument())
+    expect(screen.getByText('Alpin')).toBeInTheDocument()
+
+    // Verify all requests stayed strictly same-origin /api/* (offline safe)
+    for (const [input] of fetchSpy.mock.calls) {
+      const url = requestUrl(input)
+      expect(url.origin).toBe(window.location.origin)
+      expect(url.pathname.startsWith('/api/')).toBe(true)
+    }
+  })
 })
