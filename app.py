@@ -3146,6 +3146,31 @@ def _validate_weg_data(con, data: dict):
         _check_quality(con, data["QW"], "QW")
 
 
+@app.delete("/api/wege/{weg_id}/msl/{msl_id}", response_model=DeleteResult)
+def delete_weg_msl_duplicate(weg_id: int, msl_id: int):
+    try:
+        with write_db() as con:
+            _ensure_table_writable(con, "MSL", ("WEG_ID",), (("WEG_ID", "WEGE", "ID"),))
+            if not one(con, "SELECT ID FROM WEGE WHERE ID = ?", (weg_id,)):
+                raise HTTPException(status_code=404, detail=f"Weg {weg_id} not found")
+            selected = one(con, "SELECT ID, WEG_ID FROM MSL WHERE ID = ?", (msl_id,))
+            if not selected or selected["WEG_ID"] != weg_id:
+                raise HTTPException(status_code=404, detail=f"MSL record {msl_id} not found for Weg {weg_id}")
+            count = con.execute("SELECT COUNT(*) FROM MSL WHERE WEG_ID = ?", (weg_id,)).fetchone()[0]
+            if count <= 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Weg {weg_id} has no duplicate MSL conflict to resolve.",
+                )
+            con.execute("DELETE FROM MSL WHERE ID = ? AND WEG_ID = ?", (msl_id, weg_id))
+            return {"deleted": {"MSL": 1}}
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete MSL record {msl_id} due to unsupported dependent records: {exc}",
+        ) from exc
+
+
 @app.delete("/api/wege/{weg_id}", response_model=DeleteResult)
 def delete_weg(weg_id: int, force: bool = Query(False)):
     try:

@@ -4238,3 +4238,65 @@ def test_weg_msl_schema_guards_and_lossless_preservation_on_reparent(canonical_c
             'WEG': 'Ordinary Still Works', 'GIPFEL_ID': other_summit['ID'],
         })
         assert ordinary.status_code == 200 and ordinary.json()['WEG'] == 'Ordinary Still Works'
+
+
+def test_delete_selected_msl_duplicate_ownership_cardinality_schema_and_fk_safety(canonical_client):
+    route_a = _seed_canonical_route(canonical_client, typ=0, name='Route A')
+    route_b = canonical_client.post('/api/wege', json={'WEG': 'Route B', 'GIPFEL_ID': route_a['GIPFEL_ID'], 'TYP': 10}).json()
+    person = canonical_client.post('/api/personen', json={'NAME': 'Climber'}).json()
+    ascent = canonical_client.post('/api/begehungen', json={
+        'WEG_ID': route_a['ID'],
+        'DATUM': '2026-06-01',
+        'seilschaft': [{'PERSON_ID': person['ID'], 'ART': 0}],
+    }).json()
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (301, ?, 11, 400)', (route_a['ID'],))
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL, L) VALUES (302, ?, 8, 250)', (route_a['ID'],))
+        con.execute('INSERT INTO MSL (ID, WEG_ID, NSL) VALUES (303, ?, 5)', (route_b['ID'],))
+
+    # Missing route, missing MSL ID, and mismatched ownership return 404 without modifying rows
+    assert canonical_client.delete('/api/wege/999999/msl/301').status_code == 404
+    assert canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/999999").status_code == 404
+    assert canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/303").status_code == 404
+
+    # Unsupported FK dependent on selected MSL row refuses with 409 and preserves everything
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('''
+            CREATE TABLE LEGACY_MSL_DEP (
+                ID INTEGER PRIMARY KEY,
+                MSL_ID INTEGER NOT NULL,
+                FOREIGN KEY (MSL_ID) REFERENCES MSL(ID) ON DELETE RESTRICT
+            )
+        ''')
+        con.execute('INSERT INTO LEGACY_MSL_DEP (ID, MSL_ID) VALUES (1, 302)')
+    blocked_fk = canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/302")
+    assert blocked_fk.status_code == 409
+    assert len(canonical_client.get(f"/api/wege/{route_a['ID']}").json()['msl']['records']) == 2
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE LEGACY_MSL_DEP')
+
+    # Deleting selected conflicting row removes only that row and preserves surviving row, type, and ascents
+    resolved = canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/302")
+    assert resolved.status_code == 200 and resolved.json() == {'deleted': {'MSL': 1}}
+    detail = canonical_client.get(f"/api/wege/{route_a['ID']}").json()
+    assert detail['TYP'] == 0
+    assert detail['msl']['status'] == 'single'
+    assert [r['ID'] for r in detail['msl']['records']] == [301]
+    assert [b['ID'] for b in detail['begehungen']] == [ascent['ID']]
+
+    # Normal MSL editing resumes once only one row remains
+    resumed = canonical_client.put(f"/api/wege/{route_a['ID']}", json={
+        'WEG': 'Route A', 'GIPFEL_ID': route_a['GIPFEL_ID'], 'msl': {'NSL': 12},
+    })
+    assert resumed.status_code == 200 and resumed.json()['msl']['records'][0]['NSL'] == 12
+
+    # Stale conflict refusal: deleting the sole remaining row via duplicate endpoint returns 409
+    stale = canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/301")
+    assert stale.status_code == 409
+    assert len(canonical_client.get(f"/api/wege/{route_a['ID']}").json()['msl']['records']) == 1
+
+    # Incompatible/partial MSL schema returns 503
+    with sqlite3.connect(backend.get_db_path()) as con:
+        con.execute('DROP TABLE MSL')
+        con.execute('CREATE TABLE MSL (WEG_ID INTEGER NOT NULL, NSL INTEGER)')
+    assert canonical_client.delete(f"/api/wege/{route_a['ID']}/msl/301").status_code == 503
