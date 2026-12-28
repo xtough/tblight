@@ -217,7 +217,7 @@ Both route creation from a summit pane (**+ Weg / + Route**) and route detail **
 - Offered open when `MSL` exists, `TYP = 10`, or the selected summit is an alpine summit (`GIPFEL.TYP = 2`, showing a non-binding hint), and opt-in on any route.
 - Collapsing or hiding the section never removes stored data; removing a sole `MSL` row requires clicking **MSL-Daten entfernen… / Remove MSL metadata…**, confirming the removal intent (undoable before Save), and saving—leaving route type and ascents unchanged.
 - Unchanged fields, legacy decimal-comma times, and unresolved legacy UIAA IDs remain preserved on save; failed saves retain the draft with an error, and dirty navigation uses the existing confirmation guard.
-- When duplicate `MSL` rows exist, normal `MSL` editing is disabled while ordinary route edits remain available. In route detail, each conflicting record provides a **Datensatz #<id> löschen / Delete record #<id>** action with explicit confirmation; once one row remains, normal `MSL` editing resumes and all route/ascent indicators refresh.
+- When duplicate `MSL` rows exist, normal `MSL` editing is disabled while ordinary route edits remain available. In route detail, each conflicting record provides a **Datensatz #\<id\> löschen / Delete record #\<id\>** action with explicit confirmation; once one row remains, normal `MSL` editing resumes and all route/ascent indicators refresh.
 - Scope exclusions: per-pitch `SL`/`SLBEGEHUNGEN` models/UI, separate alpine ascent editors, original-grade conversion, and multi-pitch statistics/analytics remain out of scope.
 
 ### Ascent Write API
