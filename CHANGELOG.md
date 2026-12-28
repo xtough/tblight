@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Standalone starter catalog package builder and Brutscher DB coordinate enrichment CLI (`starter_pkg.py`, #45, #65):
+  - Fetches and caches sector-level summit geolocations from `db-sandsteinklettern.gipfelbuch.de` (`jsongebiet.php`, `jsonteilgebiet.php`, `jsongipfel.php` only, with ISO-8859-1 `land=` encoding, polite throttling, configurable `--app-id` defaulting to `tblight`, and offline cache reuse).
+  - Decodes Brutscher DB payloads (`"null"`, underscores, HTML numeric entities, legacy Czech escapes), filters non-climbing POIs (`G/M/B/S/A/H/N`), deterministically matches summits within mapped areas with reviewed overrides (`starter_overrides/saechsische-schweiz.json`), validates WGS84/regional bounding-box plausibility (rejecting `(0,0)`, swapped, or out-of-region pairs), and generates per-area coverage and provenance reports.
+  - Builds verified `public`-profile `.tblight.zip` starter archives (with `sandsteinklettern.de` / Jörg Brutscher attribution and `.sha256` checksum), optionally emits a minimal summit-only `.tblight.json` coordinate overlay for local `TB6.sqlite` backfill (`catalog_pkg.py import --mode fill-missing`), and gates publication with an end-to-end fresh `init_db.py` import and privacy/schema/idempotency check (`starter_pkg.py verify`).
+  - Published the verified Elbsandstein (`Sächsische Schweiz`) starter catalog (`13` areas, `1,132` summits with `1,121` verified WGS84 coordinates / `99.03%` coverage, `14,093` routes) as a standalone GitHub Release asset (`catalog-elbsandstein-v1`) outside Git.
 - Versioned JSON catalog package format (`.tblight.json` / `.tblight.zip`), sanitized CLI export/validation (`catalog_pkg.py`), and additive catalog import/merge engine across CLI, HTTP API (`POST /api/catalog/import/preview`, `POST /api/catalog/import`), and the **Database** (`/datenbank`) tab (#44):
   - Exports PK-independent hierarchical catalog slices (`--region`, `--area`, `--summit`) under strict per-entity field allowlists (`public` default stripping notes and copyrighted guidebook fields; `share` preserving non-private notes/descriptions), omitting personal tables, `PRIVAT = 'T'` subtrees, and internal GUIDs (`WEG_GUID`, `GIP_GUID`).
   - Encodes open lookups (`LAND`, `SKALEN`, `GESTEINE`) by readable name/code with automatic local row creation on import (without strict `LAND.NKZ` validation) and validates fixed built-in reference vocabularies against `seed_reference.sql`.
@@ -117,6 +122,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Catalog package import (`catalog_pkg.py`) now disambiguates multiple routes on the same summit that share a legacy `KEY_BDB` or `KEY_TT` by exact normalized route name before applying fallback selection, keeping re-imports strictly idempotent (#44, #65).
 - Statistics now accept climbing partners without a first or last name, using null-safe trimmed display names without changing counts or owner filtering (#63).
 - Preserved legacy summit-list reads when optional group membership is absent, and corrected stored-order SQL interpolation in ownerless person detail reads (#23).
 - Hardened frontend static-file serving in `app.py` (`frontend()`) to lexically normalize and enforce strict build-root containment (`os.path.normpath` + trailing separator) before any filesystem access, reject embedded null bytes, escaping symlinks, sibling-prefix paths, and normalized missing assets under `/assets/` with HTTP `404`, and restricted `.github/workflows/ci.yml` to least-privilege `permissions: contents: read` (resolving all 5 CodeQL code-scanning alerts, #50).
