@@ -81,6 +81,7 @@ Activate the `tb` virtual environment first (`.\\tb\\Scripts\\Activate.ps1` or `
 
 ```bash
 py -m pytest -v
+py -m pytest -v --cov   # with line coverage report (configured in pyproject.toml)
 ```
 
 Targeted test suites:
@@ -111,8 +112,9 @@ cd frontend
 npm run codegen     # export OpenAPI 3.1 schema (locally) & generate schema.generated.ts
 npm run typecheck   # TypeScript 7 (tsc --noEmit) against generated API contract
 npm run lint        # oxlint
-npm run test        # Vitest + Testing Library
-npm run build       # production build into frontend/dist/
+npm run test            # Vitest + Testing Library
+npm run test:coverage   # Vitest + V8 coverage report (frontend/coverage/)
+npm run build           # production build into frontend/dist/
 ```
 
 When running the frontend suite alongside other heavy work on Windows, use `npm run test -- --maxWorkers=2` to bound jsdom worker contention. This changes scheduling only, not assertions or timeouts; the full suite passed with bounded workers after an unbounded concurrent run hit timing failures.
