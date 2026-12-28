@@ -25,7 +25,7 @@
 
 ## 6. Integration Verification & Documentation
 
-- [ ] 6.1 Run the full verification suite (`pytest`, `py scripts/export_openapi.py`, and frontend `npm run generate:api`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`) and confirm zero failures and a clean working tree for git-ignored generated contract files.
+- [x] 6.1 Run the full verification suite (`pytest`, `py scripts/export_openapi.py`, and frontend `npm run generate:api`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`) and confirm zero failures and a clean working tree for git-ignored generated contract files.
 - [x] 6.2 Update `CHANGELOG.md` and `.github/development-journal.md` (and `README.md` CLI overview if appropriate) to document `catalog_pkg.py` and Database-tab catalog package import, and verify documented CLI commands match `catalog_pkg.py --help`.
 
 ## Workflow follow-up
