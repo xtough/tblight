@@ -4526,3 +4526,167 @@ def test_inline_msl_summary_queries_are_bounded_independent_of_row_count(canonic
     large_counts = measure()
     assert large_counts == small_counts
     assert canonical_client.get(f'/api/wege?gipfel_id={summit_id}').json()['total'] == 15
+
+
+def _sample_catalog_pkg_bytes(tmp_path: Path, *, fmt: str = 'zip') -> bytes:
+    import catalog_pkg
+
+    pkg = {
+        'format_version': 1,
+        'app': 'tourenbuch-light',
+        'profile': 'public',
+        'source': 'api-test',
+        'attribution': 'CC0',
+        'countries': [
+            {
+                'nkz': 'D',
+                'name': 'Deutschland',
+                'regions': [
+                    {
+                        'name': 'Sächsische Schweiz',
+                        'areas': [
+                            {
+                                'name': 'Rathen',
+                                'scale': 'sächsisch',
+                                'rock_type': 'Sandstein',
+                                'summits': [
+                                    {
+                                        'name': 'Mönch',
+                                        'type': 'Gipfel',
+                                        'height': 45,
+                                        'gps_lat': 50.9621,
+                                        'gps_lon': 14.0753,
+                                        'routes': [
+                                            {
+                                                'name': 'Alter Weg',
+                                                'type': 'Kletterweg',
+                                                'grade': 4,
+                                                'key_bdb': 9001,
+                                                'msl': {'pitches': 2, 'length_m': 45, 'aid_grade': 0},
+                                            },
+                                            {
+                                                'name': 'Direkte Variante',
+                                                'type': 'Kletterweg',
+                                                'grade': 6,
+                                                'variant_of': 'Alter Weg',
+                                            },
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    out = tmp_path / (f'api_pkg.tblight.{fmt}')
+    catalog_pkg.write_package(pkg, out, fmt=fmt, force=True)
+    return out.read_bytes()
+
+
+def test_catalog_import_preview_and_apply_api_modes_and_previous_backup(canonical_client, tmp_path):
+    zip_bytes = _sample_catalog_pkg_bytes(tmp_path, fmt='zip')
+    db_path = backend.get_db_path()
+    prev_path = db_path.with_name(f'{db_path.name}.previous')
+
+    # Preview returns exact counts without mutating DB or creating .previous
+    prev_res = canonical_client.post(
+        '/api/catalog/import/preview?mode=fill-missing',
+        content=zip_bytes,
+        headers={'Content-Type': 'application/zip'},
+    )
+    assert prev_res.status_code == 200
+    prev_body = prev_res.json()
+    assert prev_body['mode'] == 'fill-missing'
+    assert prev_body['package']['input_format'] == 'zip'
+    assert prev_body['entities']['regions']['added'] == 1
+    assert prev_body['entities']['areas']['added'] == 1
+    assert prev_body['entities']['summits']['added'] == 1
+    assert prev_body['entities']['routes']['added'] == 2
+    assert prev_body['entities']['msl']['added'] == 1
+    assert not prev_path.exists()
+    assert canonical_client.get('/api/wege').json()['total'] == 0
+
+    # Apply merges transactionally and snapshots .previous
+    apply_res = canonical_client.post(
+        '/api/catalog/import?mode=fill-missing',
+        content=zip_bytes,
+        headers={'Content-Type': 'application/zip'},
+    )
+    assert apply_res.status_code == 200
+    apply_body = apply_res.json()
+    assert apply_body['imported'] is True
+    assert apply_body['previous_backup_created'] is True
+    assert apply_body['previous_backup_filename'] == prev_path.name
+    assert prev_path.is_file()
+    assert apply_body['entities']['routes']['added'] == 2
+    assert canonical_client.get('/api/wege').json()['total'] == 2
+
+    # Idempotent re-import via add-only and update-metadata
+    for mode in ('add-only', 'fill-missing', 'update-metadata'):
+        res = canonical_client.post(
+            f'/api/catalog/import?mode={mode}',
+            content=zip_bytes,
+            headers={'Content-Type': 'application/zip'},
+        )
+        assert res.status_code == 200
+        assert res.json()['entities']['routes']['added'] == 0
+
+
+def test_catalog_import_api_error_paths_and_maintenance_lock(canonical_client, tmp_path, monkeypatch):
+    import json
+
+    json_bytes = _sample_catalog_pkg_bytes(tmp_path, fmt='json')
+
+    # Empty upload -> 400
+    assert canonical_client.post('/api/catalog/import/preview', content=b'').status_code == 400
+    assert canonical_client.post('/api/catalog/import', content=b'').status_code == 400
+
+    # Invalid mode -> 422
+    assert canonical_client.post('/api/catalog/import/preview?mode=invalid', content=json_bytes).status_code == 422
+
+    # Disallowed/corrupted package -> 422
+    bad_json = json.dumps({'format_version': 1, 'countries': [], 'BEGEHUNGEN': []}).encode('utf-8')
+    bad_res = canonical_client.post('/api/catalog/import/preview', content=bad_json)
+    assert bad_res.status_code == 422
+    assert 'BEGEHUNGEN' in bad_res.json()['detail']
+
+    # Oversized upload -> 413
+    monkeypatch.setenv('TB_MAX_BACKUP_BYTES', '128')
+    assert canonical_client.post('/api/catalog/import/preview', content=json_bytes).status_code == 413
+    assert canonical_client.post('/api/catalog/import', content=json_bytes).status_code == 413
+    monkeypatch.delenv('TB_MAX_BACKUP_BYTES', raising=False)
+
+    # Concurrent maintenance lock -> 409 (shared with restore)
+    assert backend._MAINTENANCE_LOCK.acquire(blocking=False)
+    try:
+        assert canonical_client.post('/api/catalog/import', content=json_bytes).status_code == 409
+        assert canonical_client.post('/api/backup/restore', content=b'x').status_code == 409
+    finally:
+        backend._MAINTENANCE_LOCK.release()
+
+    # Missing database -> 503 without creating file
+    missing = tmp_path / 'missing_catalog_target.sqlite'
+    prev_db = backend.app.state.db_path
+    backend.app.state.db_path = missing
+    try:
+        assert canonical_client.post('/api/catalog/import/preview', content=json_bytes).status_code == 503
+        assert canonical_client.post('/api/catalog/import', content=json_bytes).status_code == 503
+        assert not missing.exists()
+    finally:
+        backend.app.state.db_path = prev_db
+
+
+def test_openapi_schema_includes_typed_catalog_import_endpoints():
+    schema = backend.app.openapi()
+    for path, ref_name in (
+        ('/api/catalog/import/preview', 'CatalogImportPreview'),
+        ('/api/catalog/import', 'CatalogImportResult'),
+    ):
+        op = schema['paths'][path]['post']
+        mode_param = next(p for p in op['parameters'] if p['name'] == 'mode')
+        assert set(mode_param['schema']['enum']) == {'add-only', 'fill-missing', 'update-metadata'}
+        resp_schema = op['responses']['200']['content']['application/json']['schema']
+        assert resp_schema == {'$ref': f'#/components/schemas/{ref_name}'}
+        assert ref_name in schema['components']['schemas']

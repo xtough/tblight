@@ -16,7 +16,7 @@
 
 ## 4. Backend HTTP API & Typed OpenAPI Contract (`api_models.py`, `app.py`)
 
-- [ ] 4.1 Add Pydantic models (`CatalogImportMode`, `CatalogPackageMetadata`, `CatalogEntityCounts`, `CatalogImportPreview`, `CatalogImportResult`, etc.) in `api_models.py` and expose `POST /api/catalog/import/preview` and `POST /api/catalog/import` in `app.py` with chunked upload size bounds (`TB_MAX_BACKUP_BYTES`), shared `_MAINTENANCE_LOCK` serialization with `/api/backup/restore` (HTTP 409 on contention), `ensure_writable_schema`, automatic `<db>.previous` snapshot, and `invalidate_integrity_cache`; verify with API and OpenAPI tests in `test_app_api.py` covering preview non-mutation, apply + `.previous`, all 3 modes, 400/409/413/422/503 error paths, and offline `scripts/export_openapi.py` schema output.
+- [x] 4.1 Add Pydantic models (`CatalogImportMode`, `CatalogPackageMetadata`, `CatalogEntityCounts`, `CatalogImportPreview`, `CatalogImportResult`, etc.) in `api_models.py` and expose `POST /api/catalog/import/preview` and `POST /api/catalog/import` in `app.py` with chunked upload size bounds (`TB_MAX_BACKUP_BYTES`), shared `_MAINTENANCE_LOCK` serialization with `/api/backup/restore` (HTTP 409 on contention), `ensure_writable_schema`, automatic `<db>.previous` snapshot, and `invalidate_integrity_cache`; verify with API and OpenAPI tests in `test_app_api.py` covering preview non-mutation, apply + `.previous`, all 3 modes, 400/409/413/422/503 error paths, and offline `scripts/export_openapi.py` schema output.
 
 ## 5. Database View Catalog Import UI (`DatenbankView.tsx`)
 

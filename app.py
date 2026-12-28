@@ -79,6 +79,9 @@ from api_models import (
     WegetypLookup,
     WertungHeiniLookup,
     WertungKkfLookup,
+    CatalogImportMode,
+    CatalogImportPreview,
+    CatalogImportResult,
 )
 
 from backup_db import (
@@ -91,6 +94,13 @@ from backup_db import (
     inspect_schema_integrity,
     max_backup_bytes,
     restore_database,
+)
+from catalog_pkg import (
+    CatalogSchemaError,
+    CatalogSizeError,
+    CatalogValidationError,
+    import_catalog,
+    preview_catalog_import,
 )
 
 DEFAULT_DB = Path(__file__).parent / "TB6.sqlite"
@@ -136,7 +146,8 @@ def get_db_path() -> Path:
     return Path(DB)
 
 
-_RESTORE_LOCK = threading.Lock()
+_MAINTENANCE_LOCK = threading.Lock()
+_RESTORE_LOCK = _MAINTENANCE_LOCK
 
 
 def invalidate_integrity_cache(db_path: Optional[Path] = None) -> None:
@@ -4254,6 +4265,25 @@ def download_backup(format: BackupFormat = Query("zip")):
     )
 
 
+async def _stream_upload_to_file(
+    request: Request, upload_path: Path, limit: int, label: str
+) -> None:
+    total_bytes = 0
+    with upload_path.open("wb") as fh:
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            total_bytes += len(chunk)
+            if total_bytes > limit:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Uploaded {label} exceeds maximum allowed size of {limit} bytes.",
+                )
+            fh.write(chunk)
+    if total_bytes == 0:
+        raise HTTPException(status_code=400, detail=f"Uploaded {label} file is empty.")
+
+
 @app.post(
     "/api/backup/restore",
     response_model=BackupRestoreResult,
@@ -4269,30 +4299,17 @@ def download_backup(format: BackupFormat = Query("zip")):
     },
 )
 async def restore_backup(request: Request):
-    if not _RESTORE_LOCK.acquire(blocking=False):
+    if not _MAINTENANCE_LOCK.acquire(blocking=False):
         raise HTTPException(
-            status_code=409, detail="A database restore is already in progress."
+            status_code=409,
+            detail="A database maintenance operation (restore or catalog import) is already in progress.",
         )
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="tb-restore-upload-"))
     upload_path = tmp_dir / "upload.bin"
     limit = max_backup_bytes()
     try:
-        total_bytes = 0
-        with upload_path.open("wb") as fh:
-            async for chunk in request.stream():
-                if not chunk:
-                    continue
-                total_bytes += len(chunk)
-                if total_bytes > limit:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"Uploaded backup exceeds maximum allowed size of {limit} bytes.",
-                    )
-                fh.write(chunk)
-
-        if total_bytes == 0:
-            raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+        await _stream_upload_to_file(request, upload_path, limit, "backup")
 
         target = get_db_path()
         try:
@@ -4317,7 +4334,94 @@ async def restore_backup(request: Request):
         }
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
-        _RESTORE_LOCK.release()
+        _MAINTENANCE_LOCK.release()
+
+
+_CATALOG_UPLOAD_OPENAPI_EXTRA = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+            "application/zip": {"schema": {"type": "string", "format": "binary"}},
+            "application/json": {"schema": {"type": "string", "format": "binary"}},
+        },
+    }
+}
+
+
+@app.post(
+    "/api/catalog/import/preview",
+    response_model=CatalogImportPreview,
+    openapi_extra=_CATALOG_UPLOAD_OPENAPI_EXTRA,
+)
+async def preview_catalog_import_endpoint(
+    request: Request,
+    mode: CatalogImportMode = Query("fill-missing"),
+):
+    target = get_db_path()
+    ensure_writable_schema(target)
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tb-catalog-preview-"))
+    upload_path = tmp_dir / "package.bin"
+    limit = max_backup_bytes()
+    try:
+        await _stream_upload_to_file(request, upload_path, limit, "catalog package")
+        try:
+            return await anyio.to_thread.run_sync(
+                lambda: preview_catalog_import(
+                    upload_path, target, mode=mode, max_bytes=limit
+                )
+            )
+        except CatalogSizeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except CatalogValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except CatalogSchemaError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+@app.post(
+    "/api/catalog/import",
+    response_model=CatalogImportResult,
+    openapi_extra=_CATALOG_UPLOAD_OPENAPI_EXTRA,
+)
+async def apply_catalog_import_endpoint(
+    request: Request,
+    mode: CatalogImportMode = Query("fill-missing"),
+):
+    if not _MAINTENANCE_LOCK.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail="A database maintenance operation (restore or catalog import) is already in progress.",
+        )
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tb-catalog-import-"))
+    upload_path = tmp_dir / "package.bin"
+    limit = max_backup_bytes()
+    try:
+        target = get_db_path()
+        ensure_writable_schema(target)
+        await _stream_upload_to_file(request, upload_path, limit, "catalog package")
+        try:
+            result = await anyio.to_thread.run_sync(
+                lambda: import_catalog(
+                    upload_path, target, mode=mode, create_backup=True, max_bytes=limit
+                )
+            )
+        except CatalogSizeError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except CatalogValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except CatalogSchemaError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        invalidate_integrity_cache(target)
+        return result
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        _MAINTENANCE_LOCK.release()
 
 
 # ── Frontend (SPA) ───────────────────────────────────────────────────────────

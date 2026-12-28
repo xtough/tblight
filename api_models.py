@@ -1053,3 +1053,71 @@ class BackupRestoreResult(BaseModel):
     tables: int
     counts: BackupCounts
     manifest_verified: bool
+
+
+# ── Catalog Packages (Additive Import) ───────────────────────────────────────
+
+CatalogImportMode = Literal["add-only", "fill-missing", "update-metadata"]
+CatalogPackageProfile = Literal["public", "share"]
+CatalogInputFormat = Literal["json", "zip"]
+
+
+class CatalogPackageCounts(BaseModel):
+    countries: int
+    regions: int
+    areas: int
+    summit_groups: int
+    summits: int
+    routes: int
+    msl: int
+
+
+class CatalogPackageMetadata(BaseModel):
+    format_version: int
+    profile: CatalogPackageProfile
+    input_format: CatalogInputFormat
+    created_at: Optional[str]
+    source: Optional[str]
+    attribution: Optional[str]
+    counts: CatalogPackageCounts
+
+
+class CatalogEntityDiff(BaseModel):
+    added: int
+    updated: int
+    skipped: int
+
+
+class CatalogEntityCounts(BaseModel):
+    countries: CatalogEntityDiff
+    regions: CatalogEntityDiff
+    areas: CatalogEntityDiff
+    summit_groups: CatalogEntityDiff
+    summits: CatalogEntityDiff
+    routes: CatalogEntityDiff
+    msl: CatalogEntityDiff
+
+
+class CatalogNewLookups(BaseModel):
+    countries: int
+    scales: int
+    rock_types: int
+
+
+class CatalogImportPreview(BaseModel):
+    mode: CatalogImportMode
+    package: CatalogPackageMetadata
+    entities: CatalogEntityCounts
+    new_lookups: CatalogNewLookups
+    warnings: list[str]
+
+
+class CatalogImportResult(BaseModel):
+    imported: bool
+    mode: CatalogImportMode
+    package: CatalogPackageMetadata
+    entities: CatalogEntityCounts
+    new_lookups: CatalogNewLookups
+    warnings: list[str]
+    previous_backup_created: bool
+    previous_backup_filename: Optional[str]
