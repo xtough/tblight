@@ -73,7 +73,7 @@ For new features or non-trivial changes, please open an issue first to discuss t
 
 ## Community Expectations
 
-Please be respectful, constructive, and direct in issues, pull requests, and reviews. Keep feedback focused on technical correctness, simplicity, and maintainability.
+Please be respectful, constructive, and direct in issues, pull requests, and reviews. Keep feedback focused on technical correctness, simplicity, and maintainability. All participation is governed by our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Documentation
 
@@ -81,6 +81,7 @@ Please be respectful, constructive, and direct in issues, pull requests, and rev
 - [SETUP.md](SETUP.md) — cross-platform environment setup and prerequisites
 - [DEVELOPMENT.md](DEVELOPMENT.md) — local workflows, `TB_DB_PATH` testing, tests, and schema maintenance
 - [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md) — migration fidelity gate and validation checks
+- [SECURITY.md](SECURITY.md) — private vulnerability reporting policy
 
 ## License
 
