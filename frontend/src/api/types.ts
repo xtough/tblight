@@ -75,6 +75,8 @@ export type PersonDetail = Schemas['PersonDetail']
 export type PersonInput = Schemas['PersonPayload']
 export type OwnerPerson = Schemas['OwnerPerson']
 export type Owner = Schemas['OwnerResponse']
+export type Nutzer = Schemas['Nutzer']
+export type NutzerCreateInput = Schemas['NutzerCreatePayload']
 
 export type GipfelListItem = Schemas['GipfelListItem']
 export type GipfelParams = NonNullable<paths['/api/gipfel']['get']['parameters']['query']>

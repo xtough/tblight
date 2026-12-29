@@ -9,6 +9,7 @@ import type {
   HierarchyDeleteRequest,
   HierarchySaveRequest,
   MslDuplicateDeleteRequest,
+  NutzerCreateInput,
   PersonInput,
   ReorderRequest,
   TagesnotizCreateInput,
@@ -245,5 +246,13 @@ export function useDeletePerson() {
   return useMutation({
     mutationFn: ({ id, force = false }: { id: number; force?: boolean }) => api.deletePerson(id, force),
     onSuccess: () => invalidatePersonRelated(qc),
+  })
+}
+
+export function useCreateNutzer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: NutzerCreateInput) => api.createNutzer(payload),
+    onSuccess: () => invalidateLogbook(qc),
   })
 }

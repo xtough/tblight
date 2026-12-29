@@ -14,6 +14,7 @@ import type {
   HierarchyDeleteRequest,
   HierarchySaveRequest,
   MslDuplicateDeleteRequest,
+  NutzerCreateInput,
   PersonInput,
   ReorderRequest,
   TagesnotizCreateInput,
@@ -176,6 +177,9 @@ export const deletePerson = async (id: number, force = false, signal?: Signal) =
 
 export const fetchOwner = async (signal?: Signal) =>
   unwrap(await apiClient.GET('/api/owner', { signal }))
+
+export const createNutzer = async (payload: NutzerCreateInput, signal?: Signal) =>
+  unwrap(await apiClient.POST('/api/nutzer', { body: payload, signal }))
 
 export const fetchGipfel = async (params: GipfelParams, signal?: Signal) =>
   unwrap(await apiClient.GET('/api/gipfel', { params: { query: cleanQuery(params) }, signal }))

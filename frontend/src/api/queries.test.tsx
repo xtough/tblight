@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  useCreateNutzer,
   useCreatePerson,
   useCreateBegehung,
   useDeleteBegehung,
@@ -229,6 +230,38 @@ describe('query hooks', () => {
     expect(invalidatedKeys).toContain(JSON.stringify(['owner']))
     expect(invalidatedKeys).toContain(JSON.stringify(['begehungen']))
     expect(invalidatedKeys).toContain(JSON.stringify(['stats']))
+  })
+
+  it('creates initial Nutzer via POST /api/nutzer and invalidates all logbook queries', async () => {
+    const { client, fetchSpy, wrapper } = setup()
+    const invSpy = vi.spyOn(client, 'invalidateQueries')
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ ID: 1, PERSON: 5, NAME: 'Lovelace', VORNAME: 'Ada', SPITZNAME: 'Ada', IS_OWNER: true }),
+        { status: 201 },
+      ),
+    )
+
+    const hook = renderHook(() => useCreateNutzer(), { wrapper })
+    const created = await hook.result.current.mutateAsync({ PERSON: 5 })
+    expect(created).toEqual({
+      ID: 1,
+      PERSON: 5,
+      NAME: 'Lovelace',
+      VORNAME: 'Ada',
+      SPITZNAME: 'Ada',
+      IS_OWNER: true,
+    })
+
+    const req = fetchSpy.mock.calls[0]![0] as Request
+    expect(req.method).toBe('POST')
+    expect(new URL(req.url, 'http://localhost').pathname).toBe('/api/nutzer')
+    expect(await req.json()).toEqual({ PERSON: 5 })
+
+    const keys = invSpy.mock.calls.map(([arg]) => (arg as { queryKey?: string[] })?.queryKey?.[0])
+    for (const key of ['laender', 'regionen', 'gebiete', 'gipfelgruppen', 'gipfel', 'wege', 'begehungen', 'personen', 'owner', 'stats', 'backup']) {
+      expect(keys).toContain(key)
+    }
   })
 
   it('fetches typed UIAA grades and deletes selected MSL duplicate with invalidation and error semantics', async () => {
