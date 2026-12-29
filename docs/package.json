@@ -1,0 +1,20 @@
+{
+  "name": "tourenbuch-light-docs",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "lint": "markdownlint-cli2 --config ../.markdownlint-cli2.jsonc \"../docs/**/*.md\" \"../README.md\" \"../SETUP.md\" \"../MIGRATION.md\" \"../DEVELOPMENT.md\"",
+    "check-links": "node scripts/check-links.mjs"
+  },
+  "devDependencies": {
+    "markdownlint-cli2": "0.25.0",
+    "vitepress": "1.6.4"
+  }
+}

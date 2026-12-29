@@ -33,3 +33,6 @@ coverage.json
 coverage.xml
 frontend/coverage/
 release_build/
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

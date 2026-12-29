@@ -1,0 +1,12 @@
+.docs-banner {
+  margin: 0 auto 2rem;
+  max-width: 960px;
+}
+
+.docs-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}

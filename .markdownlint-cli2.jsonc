@@ -1,0 +1,19 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD024": { "siblings_only": true },
+    "MD033": { "allowed_elements": ["div", "img", "br"] },
+    "MD041": { "front_matter_title": "^\\s*(title|name)\\s*:" }
+  },
+  "ignores": [
+    "openspec/**",
+    "**/node_modules/**",
+    "docs/.vitepress/**",
+    "tb/**",
+    ".venv/**",
+    "release_build/**",
+    "starter_build/**",
+    "temp/**"
+  ]
+}
