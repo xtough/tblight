@@ -18,6 +18,7 @@ BegehungenTreeLevel = Literal["year", "month", "day"]
 BackupFormat = Literal["zip", "sqlite"]
 FlagChar = Literal["F", "T"]
 MslStatus = Literal["unavailable", "absent", "single", "conflict"]
+SummitMapStatus = Literal["led", "follow", "attempt", "unclimbed", "climbed"]
 
 
 # ── Pagination & Generic Helpers ─────────────────────────────────────────────
@@ -418,6 +419,44 @@ class GipfelListItem(BaseModel):
     GIPFELTYP: Optional[str]
     N_WEGE: int
     N_BEGEHUNGEN: int
+
+
+class SummitMapItem(BaseModel):
+    ID: int
+    GIPFEL: str
+    NAME2: Optional[str] = None
+    GPS_B: float
+    GPS_L: float
+    H: Optional[int] = None
+    GIPFELTYP: Optional[str] = None
+    GRUPPE_ID: Optional[int] = None
+    GRUPPE: Optional[str] = None
+    GEBIET_ID: Optional[int] = None
+    GEBIET: Optional[str] = None
+    REGION_ID: Optional[int] = None
+    REGION: Optional[str] = None
+    LAND_ID: Optional[int] = None
+    LAND: Optional[str] = None
+    N_WEGE: int
+    N_BEGEHUNGEN: int
+    STATUS: SummitMapStatus
+
+
+class UnpositionedSummitItem(BaseModel):
+    ID: int
+    GIPFEL: str
+    NAME2: Optional[str] = None
+    GEBIET_ID: Optional[int] = None
+    GEBIET: Optional[str] = None
+    STATUS: SummitMapStatus
+
+
+class SummitMapResponse(BaseModel):
+    total: int
+    positioned: int
+    unpositioned: int
+    items: list[SummitMapItem]
+    unpositioned_items: list[UnpositionedSummitItem]
 
 
 class GipfelWeg(BaseModel):

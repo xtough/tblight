@@ -4825,3 +4825,279 @@ def test_openapi_schema_includes_typed_nutzer_creation_and_readonly_owner():
     assert resp_schema == {'$ref': '#/components/schemas/Nutzer'}
     nutzer_props = schema['components']['schemas']['Nutzer']['properties']
     assert set(nutzer_props) == {'ID', 'PERSON', 'NAME', 'VORNAME', 'SPITZNAME', 'IS_OWNER'}
+
+
+def test_openapi_schema_includes_typed_gipfel_map_endpoint(tmp_path: Path):
+    schema = backend.app.openapi()
+    op = schema['paths']['/api/gipfel/map']['get']
+    param_names = {p['name'] for p in op['parameters']}
+    assert param_names == {
+        'land_id', 'region_id', 'gebiet_id', 'gruppe_id',
+        'grdmin', 'grdmax', 'search', 'only_mine',
+    }
+    resp_schema = op['responses']['200']['content']['application/json']['schema']
+    assert resp_schema == {'$ref': '#/components/schemas/SummitMapResponse'}
+
+    schemas = schema['components']['schemas']
+    assert set(schemas['SummitMapResponse']['properties']) == {
+        'total', 'positioned', 'unpositioned', 'items', 'unpositioned_items',
+    }
+    item_props = schemas['SummitMapItem']['properties']
+    assert {'ID', 'GIPFEL', 'GPS_B', 'GPS_L', 'GEBIET_ID', 'GEBIET', 'N_WEGE', 'N_BEGEHUNGEN', 'STATUS'} <= set(item_props)
+    assert set(item_props['STATUS']['enum']) == {'led', 'follow', 'attempt', 'unclimbed', 'climbed'}
+    unpos_props = schemas['UnpositionedSummitItem']['properties']
+    assert {'ID', 'GIPFEL', 'GEBIET_ID', 'GEBIET', 'STATUS'} <= set(unpos_props)
+
+    # Also verify offline export script emits the explicit schemas without a DB
+    import json
+    import os
+    import subprocess
+    import sys
+
+    out_file = tmp_path / 'openapi.json'
+    missing_db = tmp_path / 'does_not_exist.sqlite'
+    script = Path(__file__).resolve().parent / 'scripts' / 'export_openapi.py'
+    proc = subprocess.run(
+        [sys.executable, str(script), str(out_file)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, 'TB_DB_PATH': str(missing_db)},
+        check=True,
+    )
+    assert proc.returncode == 0
+    exported = json.loads(out_file.read_text(encoding='utf-8'))
+    assert '/api/gipfel/map' in exported['paths']
+    assert 'SummitMapResponse' in exported['components']['schemas']
+
+
+def test_gipfel_wgs84_coordinate_validation(client):
+    # Valid decimal coordinates on POST
+    r = client.post(
+        '/api/gipfel',
+        json={'GIPFEL': 'Schrammtorwächter', 'GEBIET_ID': 10, 'GPS_B': 50.91639, 'GPS_L': 14.22167},
+    )
+    assert r.status_code == 201
+    gid = r.json()['ID']
+    assert r.json()['GPS_B'] == pytest.approx(50.91639)
+    assert r.json()['GPS_L'] == pytest.approx(14.22167)
+
+    # Unrelated update omitting GPS_B / GPS_L preserves existing stored coordinates
+    r_omit = client.put(
+        f'/api/gipfel/{gid}',
+        json={'GIPFEL': 'Schrammtorwächter (neu)', 'GEBIET_ID': 10, 'NOTIZ': 'Unchanged coords'},
+    )
+    assert r_omit.status_code == 200
+    assert r_omit.json()['GPS_B'] == pytest.approx(50.91639)
+    assert r_omit.json()['GPS_L'] == pytest.approx(14.22167)
+
+    # Valid numeric zero and boundary coordinates
+    for lat, lon in ((0, 0), (-90.0, -180.0), (90.0, 180.0)):
+        r_ok = client.put(
+            f'/api/gipfel/{gid}',
+            json={'GIPFEL': 'Schrammtorwächter (neu)', 'GEBIET_ID': 10, 'GPS_B': lat, 'GPS_L': lon},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.json()['GPS_B'] == pytest.approx(lat)
+        assert r_ok.json()['GPS_L'] == pytest.approx(lon)
+
+    # Out-of-range coordinates rejected with HTTP 422 without modifying stored data
+    for bad_payload in (
+        {'GIPFEL': 'BadLatHigh', 'GEBIET_ID': 10, 'GPS_B': 91.5, 'GPS_L': 14.0},
+        {'GIPFEL': 'BadLatLow', 'GEBIET_ID': 10, 'GPS_B': -90.0001, 'GPS_L': 14.0},
+        {'GIPFEL': 'BadLonHigh', 'GEBIET_ID': 10, 'GPS_B': 50.0, 'GPS_L': 181.0},
+        {'GIPFEL': 'BadLonLow', 'GEBIET_ID': 10, 'GPS_B': 50.0, 'GPS_L': -180.5},
+        {'GIPFEL': 'BadNaN', 'GEBIET_ID': 10, 'GPS_B': 'NaN', 'GPS_L': 14.0},
+        {'GIPFEL': 'BadInf', 'GEBIET_ID': 10, 'GPS_B': 50.0, 'GPS_L': 'Infinity'},
+    ):
+        assert client.post('/api/gipfel', json=bad_payload).status_code == 422
+        assert client.put(f'/api/gipfel/{gid}', json=bad_payload).status_code == 422
+
+    # Stored coordinates remain unchanged after rejected PUTs
+    after_bad = client.get(f'/api/gipfel/{gid}').json()
+    assert after_bad['GPS_B'] == pytest.approx(90.0)
+    assert after_bad['GPS_L'] == pytest.approx(180.0)
+
+    # Explicit null clears coordinates
+    r_clear = client.put(
+        f'/api/gipfel/{gid}',
+        json={'GIPFEL': 'Schrammtorwächter (neu)', 'GEBIET_ID': 10, 'GPS_B': None, 'GPS_L': None},
+    )
+    assert r_clear.status_code == 200
+    assert r_clear.json()['GPS_B'] is None
+    assert r_clear.json()['GPS_L'] is None
+
+
+def test_gipfel_map_statuses_filters_and_coverage(client):
+    with sqlite3.connect(backend.app.state.db_path) as con:
+        con.executescript(
+            """
+            INSERT INTO LAND (ID, NKZ, LAND) VALUES (2, 'CZ', 'Tschechien');
+            INSERT INTO REGIONEN (ID, LAND_ID, REGION) VALUES (2, 2, 'Böhmen');
+            INSERT INTO GEBIETE (ID, REGION_ID, GEBIET, SKALA, GESTEIN) VALUES (20, 2, 'Tisá', 1, 1);
+            INSERT INTO GIPFELGRUPPEN (ID, GEBIET_ID, GRUPPE) VALUES (5, 10, 'Schrammsteine');
+
+            -- Summit 100 (Falkenstein): already has owner lead ascent (beg 10000 on weg 1000, GRDX 7)
+            UPDATE GIPFEL SET GPS_B = 50.91639, GPS_L = 14.22167, GRUPPE_ID = 5 WHERE ID = 100;
+
+            -- Summit 201: owner follow-only (positioned, GRDX 5)
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GRUPPE_ID, GIPFEL, NAME2, H, GPS_B, GPS_L, TYP)
+            VALUES (201, 10, 5, 'Mönch', 'Mönchstein', 320, 50.91, 14.21, 1);
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (2010, 201, 'Alter Weg', 5, 1);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM) VALUES (20100, 2010, '2024-06-01');
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V)
+            VALUES (201001, 20100, 1, 2, 1, 'F', 'F');
+
+            -- Summit 202: owner attempt-only (positioned, GRDX 8)
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, H, GPS_B, GPS_L, TYP)
+            VALUES (202, 10, 'Bloßstock', 330, 50.92, 14.23, 1);
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (2020, 202, 'Südkante', 8, 1);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM) VALUES (20200, 2020, '2024-06-02');
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V)
+            VALUES (202001, 20200, 1, 1, 1, 'T', 'T');
+
+            -- Summit 203: historical first ascent by non-owner only (positioned, GRDX 7)
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, H, GPS_B, GPS_L, TYP)
+            VALUES (203, 10, 'Barbarine', 360, 50.90, 14.12, 1);
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (2030, 203, 'Erstweg', 7, 1);
+            INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM) VALUES (20300, 2030, '1905-09-19');
+            INSERT INTO SEILSCHAFT (ID, BEGEHUNG_ID, PERSON_ID, ART, STIL, VERSUCH, V)
+            VALUES (203001, 20300, 2, 1, 1, 'F', 'T');
+
+            -- Summit 204: unpositioned (null coords), 0 routes
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, GPS_B, GPS_L, TYP)
+            VALUES (204, 10, 'Nebelturm', NULL, NULL, 1);
+
+            -- Summit 205: invalid legacy out-of-range coord -> counted as unpositioned
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, GPS_B, GPS_L, TYP)
+            VALUES (205, 10, 'Altkoordinatenturm', 999.0, 14.0, 1);
+
+            -- Summit 206: positioned in CZ / Region 2 / Gebiet 20
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, GPS_B, GPS_L, TYP)
+            VALUES (206, 20, 'Tiský Turm', 50.79, 14.03, 1);
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX, TYP) VALUES (2060, 206, 'Nordwand', 8, 1);
+            """
+        )
+
+    # Full Elbsandstein area query: 4 positioned (100, 201, 202, 203) + 2 unpositioned (204, 205)
+    res = client.get('/api/gipfel/map', params={'gebiet_id': 10})
+    assert res.status_code == 200
+    body = res.json()
+    assert (body['total'], body['positioned'], body['unpositioned']) == (6, 4, 2)
+    by_id = {item['ID']: item for item in body['items']}
+    assert by_id[100]['STATUS'] == 'led'
+    assert by_id[100]['N_BEGEHUNGEN'] == 1
+    assert by_id[100]['GRUPPE_ID'] == 5
+    assert by_id[100]['GRUPPE'] == 'Schrammsteine'
+    assert by_id[201]['STATUS'] == 'follow'
+    assert by_id[201]['N_BEGEHUNGEN'] == 1
+    assert by_id[202]['STATUS'] == 'attempt'
+    assert by_id[202]['N_BEGEHUNGEN'] == 0
+    # Historical first ascent without owner -> unclimbed, N_BEGEHUNGEN == 0
+    assert by_id[203]['STATUS'] == 'unclimbed'
+    assert by_id[203]['N_BEGEHUNGEN'] == 0
+
+    unpos_ids = {item['ID'] for item in body['unpositioned_items']}
+    assert unpos_ids == {204, 205}
+
+    # Country & region filters
+    cz = client.get('/api/gipfel/map', params={'land_id': 2}).json()
+    assert [i['ID'] for i in cz['items']] == [206]
+    assert cz['unpositioned'] == 0
+
+    reg2 = client.get('/api/gipfel/map', params={'region_id': 2}).json()
+    assert [i['ID'] for i in reg2['items']] == [206]
+
+    # Group filter
+    grp = client.get('/api/gipfel/map', params={'gruppe_id': 5}).json()
+    assert {i['ID'] for i in grp['items']} == {100, 201}
+
+    # Grade range filter (summit 100 has GRDX=5, 201 has GRDX=5, 202 has GRDX=8, 203 has GRDX=7)
+    grd = client.get('/api/gipfel/map', params={'gebiet_id': 10, 'grdmin': 8}).json()
+    assert [i['ID'] for i in grd['items']] == [202]
+    assert grd['unpositioned'] == 0
+
+    grd_max = client.get('/api/gipfel/map', params={'gebiet_id': 10, 'grdmax': 5}).json()
+    assert {i['ID'] for i in grd_max['items']} == {100, 201}
+
+    # only_mine=true includes owner lead, follow, AND attempt, excludes non-owner & unclimbed
+    mine = client.get('/api/gipfel/map', params={'gebiet_id': 10, 'only_mine': 'true'}).json()
+    assert {i['ID'] for i in mine['items']} == {100, 201, 202}
+    assert mine['unpositioned'] == 0
+
+    # Text search matches summit name (even 0-route unpositioned), alternate name, group, or route name
+    s_unpos = client.get('/api/gipfel/map', params={'search': 'Nebelturm'}).json()
+    assert s_unpos['total'] == 1
+    assert [i['ID'] for i in s_unpos['unpositioned_items']] == [204]
+
+    s_route = client.get('/api/gipfel/map', params={'search': 'Südkante'}).json()
+    assert [i['ID'] for i in s_route['items']] == [202]
+
+    # Combined search + grade filter
+    s_combo = client.get('/api/gipfel/map', params={'search': 'Schrammsteine', 'grdmin': 5, 'grdmax': 5}).json()
+    assert {i['ID'] for i in s_combo['items']} == {100, 201}
+    s_combo_empty = client.get('/api/gipfel/map', params={'search': 'Schrammsteine', 'grdmin': 7}).json()
+    assert s_combo_empty['total'] == 0
+
+
+def test_gipfel_map_ownerless_fallback(ownerless_client):
+    with sqlite3.connect(backend.app.state.db_path) as con:
+        con.executescript(
+            """
+            UPDATE GIPFEL SET GPS_B = 50.91639, GPS_L = 14.22167 WHERE ID = 100;
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL, GPS_B, GPS_L, TYP)
+            VALUES (301, 10, 'Unbestiegen', 50.92, 14.22, 1);
+            """
+        )
+
+    res = ownerless_client.get('/api/gipfel/map').json()
+    by_id = {i['ID']: i for i in res['items']}
+    assert by_id[100]['STATUS'] == 'climbed'
+    assert by_id[100]['N_BEGEHUNGEN'] >= 1
+    assert by_id[301]['STATUS'] == 'unclimbed'
+    assert by_id[301]['N_BEGEHUNGEN'] == 0
+
+
+def test_gipfel_map_minimal_schema_without_gps_columns(tmp_path: Path):
+    db_path = tmp_path / 'minimal_no_gps.sqlite'
+    with sqlite3.connect(db_path) as con:
+        con.executescript(
+            """
+            CREATE TABLE LAND (ID INTEGER PRIMARY KEY, LAND TEXT);
+            CREATE TABLE REGIONEN (ID INTEGER PRIMARY KEY, LAND_ID INTEGER, REGION TEXT);
+            CREATE TABLE GEBIETE (ID INTEGER PRIMARY KEY, REGION_ID INTEGER, GEBIET TEXT);
+            CREATE TABLE GIPFEL (ID INTEGER PRIMARY KEY, GEBIET_ID INTEGER, GIPFEL TEXT);
+            CREATE TABLE WEGE (ID INTEGER PRIMARY KEY, GIPFEL_ID INTEGER, WEG TEXT, GRDX INTEGER);
+            CREATE TABLE BEGEHUNGEN (ID INTEGER PRIMARY KEY, WEG_ID INTEGER, DATUM TEXT);
+            INSERT INTO LAND (ID, LAND) VALUES (1, 'Deutschland');
+            INSERT INTO REGIONEN (ID, LAND_ID, REGION) VALUES (1, 1, 'Sachsen');
+            INSERT INTO GEBIETE (ID, REGION_ID, GEBIET) VALUES (10, 1, 'Elbsandstein');
+            INSERT INTO GIPFEL (ID, GEBIET_ID, GIPFEL) VALUES (100, 10, 'Falkenstein');
+            INSERT INTO WEGE (ID, GIPFEL_ID, WEG, GRDX) VALUES (1000, 100, 'Alter Weg', 5);
+            """
+        )
+    prev_db = backend.app.state.db_path
+    prev_cache = getattr(backend.app.state, '_integrity_cache', {})
+    backend.app.state.db_path = db_path
+    backend.app.state._integrity_cache = {}
+    try:
+        with TestClient(backend.app) as c:
+            r = c.get('/api/gipfel/map')
+            assert r.status_code == 200
+            body = r.json()
+            assert body['total'] == 1
+            assert body['positioned'] == 0
+            assert body['unpositioned'] == 1
+            assert body['items'] == []
+            assert body['unpositioned_items'] == [
+                {
+                    'ID': 100,
+                    'GIPFEL': 'Falkenstein',
+                    'NAME2': None,
+                    'GEBIET_ID': 10,
+                    'GEBIET': 'Elbsandstein',
+                    'STATUS': 'unclimbed',
+                }
+            ]
+    finally:
+        backend.app.state.db_path = prev_db
+        backend.app.state._integrity_cache = prev_cache

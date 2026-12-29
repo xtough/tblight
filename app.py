@@ -4,6 +4,7 @@ FastAPI + SQLite (read & write)
 """
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -72,6 +73,7 @@ from api_models import (
     SkalaLookup,
     StatusLookup,
     Stats,
+    SummitMapResponse,
     Tagesnotiz,
     WegDetail,
     WegListItem,
@@ -769,8 +771,8 @@ class GipfelPayload(BaseModel):
     GEBIET_ID: int
     NAME2: Optional[str] = None
     H: Optional[int] = None
-    GPS_B: Optional[float] = None
-    GPS_L: Optional[float] = None
+    GPS_B: Optional[float] = Field(default=None, ge=-90.0, le=90.0, allow_inf_nan=False)
+    GPS_L: Optional[float] = Field(default=None, ge=-180.0, le=180.0, allow_inf_nan=False)
     TYP: Optional[int] = None
     QG: Optional[int] = None
     NOTIZ: Optional[str] = None
@@ -2359,6 +2361,216 @@ def _fetch_gipfel_detail(con, gipfel_id: int):
     """, own_params + [gipfel_id])
     gipfel["wege"] = wege
     return gipfel
+
+
+def _is_valid_wgs84(lat: object, lon: object) -> bool:
+    if lat is None or lon is None or isinstance(lat, bool) or isinstance(lon, bool):
+        return False
+    try:
+        lat_f = float(lat)
+        lon_f = float(lon)
+    except (TypeError, ValueError):
+        return False
+    return (
+        math.isfinite(lat_f)
+        and math.isfinite(lon_f)
+        and -90.0 <= lat_f <= 90.0
+        and -180.0 <= lon_f <= 180.0
+    )
+
+
+@app.get("/api/gipfel/map", response_model=SummitMapResponse)
+def get_gipfel_map(
+    land_id: Optional[int] = None,
+    region_id: Optional[int] = None,
+    gebiet_id: Optional[int] = None,
+    gruppe_id: Optional[int] = None,
+    grdmin: Optional[int] = None,
+    grdmax: Optional[int] = None,
+    search: Optional[str] = None,
+    only_mine: bool = False,
+):
+    with db() as con:
+        owner_id = _owner_id(con)
+        role_cte, role_params = owner_role_cte(owner_id)
+
+        existing = _existing_tables(con)
+        has_gps = _has_column(con, "GIPFEL", "GPS_B") and _has_column(con, "GIPFEL", "GPS_L")
+        has_name2 = _has_column(con, "GIPFEL", "NAME2")
+        has_h = _has_column(con, "GIPFEL", "H")
+        has_typ = _has_column(con, "GIPFEL", "TYP") and "GIPFELTYPEN" in existing
+        has_gruppe = _has_column(con, "GIPFEL", "GRUPPE_ID") and "GIPFELGRUPPEN" in existing
+        has_weg_name2 = "WEGE" in existing and _has_column(con, "WEGE", "NAME2")
+
+        conditions: list[str] = []
+        params: list = []
+
+        if land_id is not None:
+            conditions.append("r.LAND_ID = ?")
+            params.append(land_id)
+        if region_id is not None:
+            conditions.append("ge.REGION_ID = ?")
+            params.append(region_id)
+        if gebiet_id is not None:
+            conditions.append("gp.GEBIET_ID = ?")
+            params.append(gebiet_id)
+        if gruppe_id is not None:
+            if has_gruppe:
+                conditions.append("gp.GRUPPE_ID = ?")
+                params.append(gruppe_id)
+            else:
+                conditions.append("1 = 0")
+
+        route_conditions: list[str] = []
+        route_params: list = []
+        if grdmin is not None:
+            route_conditions.append("w.GRDX >= ?")
+            route_params.append(grdmin)
+        if grdmax is not None:
+            route_conditions.append("w.GRDX <= ?")
+            route_params.append(grdmax)
+        if only_mine and owner_id is not None:
+            route_conditions.append(
+                "EXISTS (SELECT 1 FROM BEGEHUNGEN b "
+                "JOIN SEILSCHAFT s ON s.BEGEHUNG_ID = b.ID "
+                "WHERE b.WEG_ID = w.ID AND s.PERSON_ID = ?)"
+            )
+            route_params.append(owner_id)
+
+        if search:
+            like = f"%{search}%"
+            summit_search_parts = ["gp.GIPFEL LIKE ?"]
+            summit_search_params = [like]
+            if has_name2:
+                summit_search_parts.append("gp.NAME2 LIKE ?")
+                summit_search_params.append(like)
+            if has_gruppe:
+                summit_search_parts.append("gg.GRUPPE LIKE ?")
+                summit_search_params.append(like)
+
+            weg_search_parts = ["w.WEG LIKE ?"]
+            weg_search_params = [like]
+            if has_weg_name2:
+                weg_search_parts.append("w.NAME2 LIKE ?")
+                weg_search_params.append(like)
+
+            if route_conditions:
+                combined_search = " OR ".join(weg_search_parts + summit_search_parts)
+                route_conditions.append(f"({combined_search})")
+                route_params.extend(weg_search_params + summit_search_params)
+            else:
+                summit_expr = " OR ".join(summit_search_parts)
+                weg_expr = " OR ".join(weg_search_parts)
+                conditions.append(
+                    f"({summit_expr} OR EXISTS (SELECT 1 FROM WEGE w "
+                    f"WHERE w.GIPFEL_ID = gp.ID AND ({weg_expr})))"
+                )
+                params.extend(summit_search_params + weg_search_params)
+
+        if route_conditions:
+            conditions.append(
+                "EXISTS (SELECT 1 FROM WEGE w WHERE w.GIPFEL_ID = gp.ID AND "
+                + " AND ".join(route_conditions)
+                + ")"
+            )
+            params.extend(route_params)
+
+        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+        name2_expr = "gp.NAME2" if has_name2 else "NULL"
+        gps_b_expr = "gp.GPS_B" if has_gps else "NULL"
+        gps_l_expr = "gp.GPS_L" if has_gps else "NULL"
+        h_expr = "gp.H" if has_h else "NULL"
+        typ_expr = "gt.TYP" if has_typ else "NULL"
+        typ_join = "LEFT JOIN GIPFELTYPEN gt ON gt.ID = gp.TYP" if has_typ else ""
+        gruppe_id_expr = "gp.GRUPPE_ID" if has_gruppe else "NULL"
+        gruppe_name_expr = "gg.GRUPPE" if has_gruppe else "NULL"
+        gruppe_join = "LEFT JOIN GIPFELGRUPPEN gg ON gg.ID = gp.GRUPPE_ID" if has_gruppe else ""
+        group_order = "gp.GRUPPE_ID, " if has_gruppe else ""
+
+        if owner_id is not None:
+            n_beg_expr = "COALESCE(ast.N_OWN_BEG, 0)"
+            status_expr = """CASE
+                WHEN COALESCE(ast.HAS_LEAD, 0) = 1 THEN 'led'
+                WHEN COALESCE(ast.HAS_SUCCESS, 0) = 1 THEN 'follow'
+                WHEN COALESCE(ast.HAS_ATTEMPT, 0) = 1 THEN 'attempt'
+                ELSE 'unclimbed'
+            END"""
+        else:
+            n_beg_expr = "COALESCE(ast.N_ALL_BEG, 0)"
+            status_expr = """CASE
+                WHEN COALESCE(ast.N_ALL_BEG, 0) > 0 THEN 'climbed'
+                ELSE 'unclimbed'
+            END"""
+
+        sql = f"""
+            WITH {role_cte},
+            route_counts AS (
+                SELECT GIPFEL_ID, COUNT(*) AS N_WEGE
+                FROM WEGE
+                GROUP BY GIPFEL_ID
+            ),
+            ascent_stats AS (
+                SELECT w.GIPFEL_ID,
+                       COUNT(b.ID) AS N_ALL_BEG,
+                       SUM(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 THEN 1 ELSE 0 END) AS N_OWN_BEG,
+                       MAX(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 AND o.is_lead = 1 THEN 1 ELSE 0 END) AS HAS_LEAD,
+                       MAX(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 0 THEN 1 ELSE 0 END) AS HAS_SUCCESS,
+                       MAX(CASE WHEN o.BEGEHUNG_ID IS NOT NULL AND o.is_attempt = 1 THEN 1 ELSE 0 END) AS HAS_ATTEMPT
+                FROM BEGEHUNGEN b
+                JOIN WEGE w ON w.ID = b.WEG_ID
+                LEFT JOIN owner_roles o ON o.BEGEHUNG_ID = b.ID
+                GROUP BY w.GIPFEL_ID
+            )
+            SELECT gp.ID, gp.GIPFEL, {name2_expr} AS NAME2,
+                   {gps_b_expr} AS GPS_B, {gps_l_expr} AS GPS_L,
+                   {h_expr} AS H, {typ_expr} AS GIPFELTYP,
+                   {gruppe_id_expr} AS GRUPPE_ID, {gruppe_name_expr} AS GRUPPE,
+                   ge.ID AS GEBIET_ID, ge.GEBIET,
+                   r.ID AS REGION_ID, r.REGION,
+                   l.ID AS LAND_ID, l.LAND,
+                   COALESCE(rc.N_WEGE, 0) AS N_WEGE,
+                   {n_beg_expr} AS N_BEGEHUNGEN,
+                   {status_expr} AS STATUS
+            FROM GIPFEL gp
+            {gruppe_join}
+            LEFT JOIN GEBIETE ge ON ge.ID = gp.GEBIET_ID
+            LEFT JOIN REGIONEN r ON r.ID = ge.REGION_ID
+            LEFT JOIN LAND l ON l.ID = r.LAND_ID
+            {typ_join}
+            LEFT JOIN route_counts rc ON rc.GIPFEL_ID = gp.ID
+            LEFT JOIN ascent_stats ast ON ast.GIPFEL_ID = gp.ID
+            {where}
+            ORDER BY ge.GEBIET, ge.ID, {group_order}{_position_order_sql(con, "GIPFEL", "gp", "gp.GIPFEL")}
+        """
+        all_rows = rows(con, sql, role_params + params)
+
+        items: list[dict] = []
+        unpositioned_items: list[dict] = []
+        for row in all_rows:
+            if _is_valid_wgs84(row["GPS_B"], row["GPS_L"]):
+                row["GPS_B"] = float(row["GPS_B"])
+                row["GPS_L"] = float(row["GPS_L"])
+                items.append(row)
+            else:
+                unpositioned_items.append(
+                    {
+                        "ID": row["ID"],
+                        "GIPFEL": row["GIPFEL"],
+                        "NAME2": row["NAME2"],
+                        "GEBIET_ID": row["GEBIET_ID"],
+                        "GEBIET": row["GEBIET"],
+                        "STATUS": row["STATUS"],
+                    }
+                )
+
+        return {
+            "total": len(all_rows),
+            "positioned": len(items),
+            "unpositioned": len(unpositioned_items),
+            "items": items,
+            "unpositioned_items": unpositioned_items,
+        }
 
 
 @app.get("/api/gipfel/{gipfel_id}", response_model=GipfelDetail)

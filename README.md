@@ -41,7 +41,7 @@ See the full [Installation & Safe Upgrades guide](docs/en/installation.md) and [
 | TB6 internals & fidelity | [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md), [FIREBIRD_INTERNALS.md](FIREBIRD_INTERNALS.md) | Fidelity gate check classification and reverse-engineered TB6 Firebird schema |
 | Project governance | [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md) | Contribution workflow, SemVer release notes, and security reporting |
 
-Interactive REST API documentation is available at `http://localhost:8000/docs` whenever the local server is running.
+Interactive REST API documentation is available at `http://localhost:8000/docs` whenever the local server is running. Summit map queries (`GET /api/gipfel/map`) return filtered geocoded summits with live climbing status and unpositioned-summit coverage, and summit writes (`POST` / `PUT /api/gipfel`) enforce finite WGS84 coordinate bounds (`-90 <= GPS_B <= 90`, `-180 <= GPS_L <= 180`).
 
 ## Acknowledgements and Important Notice
 
