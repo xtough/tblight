@@ -4,8 +4,10 @@ If you are starting fresh, you can skip this page completely. Follow this guide 
 
 ## Prerequisites
 
-- **Firebird 2.1** installed on your Windows machine (`gbak` and `isql` command-line tools).
-  - **Important**: Tourenbuch VI databases require **Firebird 2.1** specifically. Newer Firebird versions (3, 4, or 5) use incompatible database formats and cannot read Tourenbuch VI backups.
+- **Firebird 2.1.7 Server Package** installed and running on your Windows machine:
+  - Download **`Firebird-2.1.7.18553_0_x64.exe`** (*64-bit Classic & Superserver — Windows executable installer*) from [firebirdsql.org/en/firebird-2-1](https://firebirdsql.org/en/firebird-2-1/) (*Downloads -> Server Packages -> Discontinued Versions -> Firebird 2.1*).
+  - **Why the full installer is required**: Migration uses three components included in that installer — the running **Firebird 2.1 Server** (default **Superserver** service on `localhost:3050`), **`gbak.exe`** (to restore `.fbk.zip`), and **`isql.exe`** (to export tables and verify fidelity). `gbak` alone is not enough, and the separate **Embedded ZIP** (`*_embed.zip`) does not include `gbak`, `isql`, or a server.
+  - **Version requirement**: Tourenbuch VI databases use Firebird 2.1's on-disk format (ODS 11.1). Older versions (such as Firebird 1.5) and newer versions (Firebird 3, 4, or 5) are incompatible; only **Firebird 2.1 (2.1.7)** is tested and supported.
 - Your Tourenbuch VI backup archive (typically named `TB Sicherung YYYYMMDD_HHMM.fbk.zip` or an extracted `TB6DATENBANK.FDB` file).
 - The extracted Windows 11 Tourenbuch light release folder containing `tblight.cmd`.
 
@@ -35,7 +37,7 @@ Open PowerShell or Command Prompt inside your Tourenbuch light folder and run:
 - **Default upgrade-safe location**: Copy the resulting `TB6.sqlite` into `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` (or restore it directly on the **Database** tab after launching `tblight.cmd`).
 - **Portable mode**: Leave `TB6.sqlite` directly next to `tblight.cmd` — Tourenbuch light automatically picks it up on launch.
 
-Once your migrated `TB6.sqlite` is in place, you no longer need Firebird 2.1 to run Tourenbuch light day to day.
+Once your migrated `TB6.sqlite` is in place, you can stop or uninstall Firebird 2.1 — it is never needed to run Tourenbuch light day to day.
 
 ## Technical Migration Reference
 

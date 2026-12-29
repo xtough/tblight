@@ -6,8 +6,12 @@ This guide covers the optional technical workflow for migrating an existing **To
 
 ## Prerequisites
 
-- **Firebird 2.1** client tools (`gbak` and `isql`) installed locally.
-  - **Version constraint**: Tourenbuch VI databases were created with **Firebird 2.1**. Later Firebird versions (3, 4, or 5) use incompatible database formats — always use Firebird 2.1 tools.
+- **Firebird 2.1.7 Server Package** (Classic or Superserver, tested with **2.1.7**) installed and running locally from [firebirdsql.org/en/firebird-2-1](https://firebirdsql.org/en/firebird-2-1/) (*Downloads -> Server Packages -> Discontinued Versions -> Firebird 2.1*):
+  - **Windows 64-bit (recommended)**: `Firebird-2.1.7.18553_0_x64.exe` (*64-bit Classic & Superserver — Windows executable installer*, installs the Firebird 2.1 Server service plus `gbak.exe` and `isql.exe` into `C:\Program Files\Firebird\Firebird_2_1\bin\`).
+  - **Linux / macOS**: Classic (`FirebirdCS`) or Superserver (`FirebirdSS`) 2.1.7 package.
+  - **Required components**: The migration pipeline needs **all three** parts — a **running Firebird 2.1 server** listening on `localhost:3050` (both `fdb_restore.py` and `migrate_to_sqlite.py` connect via `localhost:<path>`), **`gbak`** (restoring `.fbk.zip` -> `TB6DATENBANK.FDB`), and **`isql`** (schema/data extraction and fidelity-gate SQL queries, because Python Firebird drivers require Firebird 3+). **`gbak` alone is not sufficient**, and the **Embedded ZIP** (`*_embed.zip`) does **not** work out of the box (no `gbak`, no `isql`, no TCP server).
+  - **Version constraint**: Tourenbuch VI databases use **ODS 11.1** (introduced in Firebird 2.1) and `migrate_to_sqlite.py` uses built-in `TRIM()` (added in Firebird 2.0). Neither **Firebird 1.5** nor **Firebird 3, 4, or 5** (which dropped ODS 11.x) is supported. Only Firebird 2.1 (2.1.7) is tested and supported.
+  - Once `TB6.sqlite` is migrated and verified, Firebird 2.1 is no longer needed and can be stopped or uninstalled.
 - A Tourenbuch VI backup archive (`TB Sicherung YYYYMMDD_HHMM.fbk.zip`) or an already restored `TB6DATENBANK.FDB`.
 - Either a configured contributor checkout ([SETUP.md](SETUP.md)) or the extracted Windows release folder (`tblight.cmd`).
 

@@ -4,8 +4,10 @@ Wenn du dein Klettertagebuch neu beginnst, kannst du diese Seite überspringen. 
 
 ## Voraussetzungen
 
-- **Firebird 2.1** auf deinem Windows-Rechner (insbesondere die Werkzeuge `gbak` und `isql`).
-  - **Wichtig**: Tourenbuch-VI-Datenbanken benötigen zwingend **Firebird 2.1**. Neuere Versionen (Firebird 3, 4 oder 5) verwenden inkompatible Datenbankformate und können Tourenbuch-VI-Sicherungen nicht verarbeiten.
+- **Firebird-2.1.7-Serverpaket** auf deinem Windows-Rechner installiert und gestartet:
+  - Lade **`Firebird-2.1.7.18553_0_x64.exe`** (*64-bit Classic & Superserver — Windows-Installationsprogramm*) von [firebirdsql.org/en/firebird-2-1](https://firebirdsql.org/en/firebird-2-1/) herunter (*Downloads -> Server Packages -> Discontinued Versions -> Firebird 2.1*).
+  - **Warum das vollständige Serverpaket nötig ist**: Die Migration benötigt alle drei enthaltenen Bestandteile — den laufenden **Firebird-2.1-Serverdienst** (Standard: **Superserver** auf `localhost:3050`), **`gbak.exe`** (zum Wiederherstellen der `.fbk.zip`) sowie **`isql.exe`** (zum Auslesen der Tabellen und Prüfen der Datenübereinstimmung). `gbak` allein reicht nicht aus, und das separate **Embedded-ZIP** (`*_embed.zip`) enthält weder `gbak`/`isql` noch einen Serverdienst.
+  - **Versionshinweis**: Tourenbuch-VI-Datenbanken nutzen das Firebird-2.1-Format (ODS 11.1). Ältere Versionen (wie Firebird 1.5) sowie neuere Versionen (Firebird 3, 4 oder 5) sind inkompatibel; ausschließlich **Firebird 2.1 (2.1.7)** ist getestet und unterstützt.
 - Deine Tourenbuch-VI-Sicherung (üblicherweise `TB Sicherung JJJJMMTT_SSMM.fbk.zip` oder eine bereits wiederhergestellte Datei `TB6DATENBANK.FDB`).
 - Der entpackte Windows-11-Programmordner von Tourenbuch light mit `tblight.cmd`.
 
@@ -35,7 +37,7 @@ Wenn du dein Klettertagebuch neu beginnst, kannst du diese Seite überspringen. 
 - **Update-sicherer Standard-Speicherort**: Kopiere die erzeugte `TB6.sqlite` nach `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` (oder lade sie nach dem Start von `tblight.cmd` direkt über den Reiter **Datenbank** hoch).
 - **Portabler Modus**: Belasse `TB6.sqlite` einfach direkt neben `tblight.cmd` — Tourenbuch light erkennt die Datei beim Start automatisch.
 
-Sobald deine migrierte `TB6.sqlite` im Einsatz ist, wird Firebird 2.1 im täglichen Betrieb nicht mehr benötigt.
+Sobald deine migrierte `TB6.sqlite` im Einsatz ist, kannst du Firebird 2.1 beenden oder vollständig deinstallieren — im täglichen Betrieb wird es nicht mehr benötigt.
 
 ## Technische Migrationsreferenz
 
