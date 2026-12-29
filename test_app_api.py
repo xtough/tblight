@@ -4713,3 +4713,115 @@ def test_openapi_schema_includes_typed_catalog_import_endpoints():
         resp_schema = op['responses']['200']['content']['application/json']['schema']
         assert resp_schema == {'$ref': f'#/components/schemas/{ref_name}'}
         assert ref_name in schema['components']['schemas']
+
+
+def test_create_initial_nutzer_on_empty_canonical_db(canonical_client):
+    assert canonical_client.get('/api/owner').json() == {'owner': None}
+
+    p1 = canonical_client.post(
+        '/api/personen',
+        json={'VORNAME': 'Ada', 'NAME': 'Lovelace', 'SPITZNAME': 'Ada'},
+    )
+    assert p1.status_code == 201
+    person_id = p1.json()['ID']
+
+    r_create = canonical_client.post('/api/nutzer', json={'PERSON': person_id})
+    assert r_create.status_code == 201
+    created = r_create.json()
+    assert created == {
+        'ID': created['ID'],
+        'PERSON': person_id,
+        'NAME': 'Lovelace',
+        'VORNAME': 'Ada',
+        'SPITZNAME': 'Ada',
+        'IS_OWNER': True,
+    }
+    assert created['ID'] > 0
+
+    with sqlite3.connect(backend.get_db_path()) as con:
+        row = con.execute('SELECT PERSON, AVATAR FROM NUTZER WHERE ID = ?', (created['ID'],)).fetchone()
+        assert row == (person_id, 'F')
+
+    assert canonical_client.get('/api/owner').json() == {
+        'owner': {'ID': person_id, 'NAME': 'Lovelace', 'VORNAME': 'Ada', 'SPITZNAME': 'Ada'}
+    }
+    detail = canonical_client.get(f'/api/personen/{person_id}').json()
+    assert detail['IS_OWNER'] is True
+    assert detail['IS_NUTZER'] is True
+    listed = canonical_client.get('/api/personen').json()
+    assert len(listed) == 1
+    assert listed[0]['IS_OWNER'] is True
+    assert listed[0]['IS_NUTZER'] is True
+
+    # Promoted person is protected from deletion
+    assert canonical_client.delete(f'/api/personen/{person_id}?force=true').status_code == 409
+
+    # Second NUTZER creation is refused with HTTP 409
+    p2 = canonical_client.post('/api/personen', json={'VORNAME': 'Grace', 'NAME': 'Hopper'}).json()
+    r_dup_same = canonical_client.post('/api/nutzer', json={'PERSON': person_id})
+    assert r_dup_same.status_code == 409
+    r_dup_other = canonical_client.post('/api/nutzer', json={'PERSON': p2['ID']})
+    assert r_dup_other.status_code == 409
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM NUTZER').fetchone()[0] == 1
+
+
+def test_create_nutzer_validation_and_not_found(canonical_client):
+    assert canonical_client.post('/api/nutzer', json={'PERSON': 99999}).status_code == 404
+    for bad_payload in ({}, {'PERSON': 0}, {'PERSON': -3}, {'PERSON': '1'}, {'PERSON': True}):
+        assert canonical_client.post('/api/nutzer', json=bad_payload).status_code == 422
+
+    with sqlite3.connect(backend.get_db_path()) as con:
+        assert con.execute('SELECT COUNT(*) FROM NUTZER').fetchone()[0] == 0
+
+
+def test_create_nutzer_schema_integrity_and_minimal_table(legacy_client, tmp_path):
+    assert legacy_client.post('/api/nutzer', json={'PERSON': 1}).status_code == 503
+
+    def _run_against_custom_nutzer(name: str, nutzer_sql: str):
+        db_path = _create_db(tmp_path / name, constrained=True)
+        with sqlite3.connect(db_path) as con:
+            con.executescript(f'PRAGMA foreign_keys = OFF; DROP TABLE "NUTZER"; {nutzer_sql}')
+        prev_db = getattr(backend.app.state, 'db_path', None)
+        backend.app.state.db_path = db_path
+        backend.app.state._integrity_cache = {}
+        try:
+            with TestClient(backend.app) as c:
+                return c.post('/api/nutzer', json={'PERSON': 1})
+        finally:
+            backend.app.state.db_path = prev_db
+            backend.app.state._integrity_cache = {}
+
+    # Missing NUTZER table -> 503
+    assert _run_against_custom_nutzer('missing_nutzer.sqlite', '').status_code == 503
+
+    # NUTZER table missing FK to PERSONEN -> 503
+    assert (
+        _run_against_custom_nutzer(
+            'no_fk_nutzer.sqlite',
+            'CREATE TABLE "NUTZER" ("ID" INTEGER PRIMARY KEY, "PERSON" INTEGER NOT NULL);',
+        ).status_code
+        == 503
+    )
+
+    # Minimal valid NUTZER table without AVATAR column -> 201
+    r_min = _run_against_custom_nutzer(
+        'minimal_nutzer.sqlite',
+        'CREATE TABLE "NUTZER" ("ID" INTEGER PRIMARY KEY, "PERSON" INTEGER NOT NULL, '
+        'FOREIGN KEY ("PERSON") REFERENCES "PERSONEN" ("ID") ON DELETE RESTRICT);',
+    )
+    assert r_min.status_code == 201
+    assert r_min.json()['PERSON'] == 1
+    assert r_min.json()['IS_OWNER'] is True
+
+
+def test_openapi_schema_includes_typed_nutzer_creation_and_readonly_owner():
+    schema = backend.app.openapi()
+    assert list(schema['paths']['/api/owner'].keys()) == ['get']
+    op = schema['paths']['/api/nutzer']['post']
+    req_schema = op['requestBody']['content']['application/json']['schema']
+    assert req_schema == {'$ref': '#/components/schemas/NutzerCreatePayload'}
+    resp_schema = op['responses']['201']['content']['application/json']['schema']
+    assert resp_schema == {'$ref': '#/components/schemas/Nutzer'}
+    nutzer_props = schema['components']['schemas']['Nutzer']['properties']
+    assert set(nutzer_props) == {'ID', 'PERSON', 'NAME', 'VORNAME', 'SPITZNAME', 'IS_OWNER'}

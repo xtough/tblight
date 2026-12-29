@@ -58,6 +58,7 @@ from api_models import (
     Land,
     LandDetail,
     NeigungLookup,
+    Nutzer,
     OwnerResponse,
     PageResponse,
     Person,
@@ -1014,6 +1015,10 @@ class PersonPayload(BaseModel):
         return self
 
 
+class NutzerCreatePayload(BaseModel):
+    PERSON: StrictInt = Field(gt=0)
+
+
 class HierarchyPayload(BaseModel):
     @field_validator("LAND", "NKZ", "REGION", "GEBIET", "GRUPPE", check_fields=False)
     @classmethod
@@ -1321,6 +1326,52 @@ def _ensure_table_writable(
 def get_owner():
     with db() as con:
         return {"owner": resolve_owner(con)}
+
+
+@app.post("/api/nutzer", status_code=201, response_model=Nutzer)
+def create_nutzer(payload: NutzerCreatePayload):
+    try:
+        with write_db() as con:
+            _ensure_personen_writable(con)
+            _ensure_table_writable(
+                con, "NUTZER", ("PERSON",), (("PERSON", "PERSONEN", "ID"),)
+            )
+            existing_count = con.execute("SELECT COUNT(*) FROM NUTZER").fetchone()[0]
+            if existing_count > 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A logbook owner (NUTZER) already exists.",
+                )
+            person = one(
+                con,
+                "SELECT ID, NAME, VORNAME, SPITZNAME FROM PERSONEN WHERE ID = ?",
+                (payload.PERSON,),
+            )
+            if not person:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Person {payload.PERSON} not found",
+                )
+            if _has_column(con, "NUTZER", "AVATAR"):
+                cur = con.execute(
+                    'INSERT INTO "NUTZER" ("PERSON", "AVATAR") VALUES (?, ?)',
+                    (payload.PERSON, "F"),
+                )
+            else:
+                cur = con.execute(
+                    'INSERT INTO "NUTZER" ("PERSON") VALUES (?)',
+                    (payload.PERSON,),
+                )
+            return {
+                "ID": int(cur.lastrowid),
+                "PERSON": person["ID"],
+                "NAME": person["NAME"],
+                "VORNAME": person["VORNAME"],
+                "SPITZNAME": person["SPITZNAME"],
+                "IS_OWNER": True,
+            }
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=422, detail=f"Database integrity error: {exc}") from exc
 
 
 @app.get("/api/laender", response_model=list[Land])

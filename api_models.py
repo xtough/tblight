@@ -56,6 +56,15 @@ class OwnerResponse(BaseModel):
     owner: Optional[OwnerPerson]
 
 
+class Nutzer(BaseModel):
+    ID: int
+    PERSON: int
+    NAME: Optional[str]
+    VORNAME: Optional[str]
+    SPITZNAME: Optional[str]
+    IS_OWNER: bool
+
+
 class Land(BaseModel):
     ID: int
     LAND: str
