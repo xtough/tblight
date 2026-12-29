@@ -150,3 +150,22 @@ When running the frontend suite alongside other heavy work on Windows, use `npm 
 - `schema/seed_reference.sql` defines the **27 static reference lookup tables** (~700 pure UTF-8 rows, zero BLOBs, excluding user-created `TAGS` with `ID >= 1000` and their `V_TAGTYP` rows).
 - `clean_db.py` reads the canonical table set directly from `schema/schema.sql` as its single source of truth.
 - `test_init_db.py` verifies secondary-index parity between `schema/schema.sql` and `migrate_to_sqlite.build_secondary_index_sqls()`, foreign-key integrity, and `app.py` read/write interoperability. Always run `py -m pytest test_init_db.py -v` after editing `schema/`.
+
+## Documentation & GitHub Pages (`docs/`)
+
+End-user documentation (English and German) lives under `docs/` and is built with an isolated VitePress package (`docs/package.json`) so `frontend/` dependencies remain untouched:
+
+```bash
+cd docs
+npm ci               # install VitePress and markdownlint-cli2 (isolated from frontend/)
+npm run dev          # local live preview of the bilingual docs site
+npm run lint         # markdownlint-cli2 across docs/** and core root docs (excludes openspec/**)
+npm run check-links  # offline relative file, image, and heading-anchor verification
+npm run build        # production VitePress build (enforces ignoreDeadLinks: false)
+```
+
+To regenerate anonymized DE/EN documentation screenshots from a minimal synthetic database (featuring fictional Elbsandstein pioneers *Oscar Schuster* and *Oliver Perry-Smith*), use `scripts/capture_doc_screenshots.py`:
+
+```bash
+py scripts/capture_doc_screenshots.py --serve --port 8765
+```

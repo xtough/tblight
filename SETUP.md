@@ -1,27 +1,29 @@
-# Platform-Independent Setup
+# Contributor Source Setup
 
-**Tourenbuch light** supports development and migration workflows on:
+**Tourenbuch light** supports source builds and local development on:
 
 - Windows (PowerShell 5.1+ or PowerShell 7+)
 - macOS (bash/zsh)
 - Linux (bash/zsh)
 
+> Looking for the zero-setup Windows 11 release package instead of building from source? See the [Windows 11 Installation Guide](docs/en/installation.md).
+
 ## Minimum Requirements
 
-- Python 3.11+
-- Node.js 24 LTS or newer (the minimum is pinned in `frontend/.nvmrc`)
-- Firebird 2.1 `isql` client
-- Firebird database backup/input file (`TB6DATENBANK.FDB` by default)
+- **Python 3.11+**
+- **Node.js 24 LTS or newer** (minimum pinned in `frontend/.nvmrc`)
+
+Firebird 2.1 is **not** required to install, develop, test, or run Tourenbuch light. It is needed only for the optional legacy Tourenbuch VI migration workflow documented in [MIGRATION.md](MIGRATION.md).
 
 ## Python Environment, Dependencies and Web UI Build
 
-Create the local project environment named `tb`, install dependencies, and build the web UI.
+Create the local Python virtual environment named `tb`, install Python and frontend dependencies, and build the web UI into `frontend/dist/`:
 
 ### PowerShell
 
 ```powershell
 ./scripts/setup_env.ps1
-.\\tb\\Scripts\\Activate.ps1
+.\tb\Scripts\Activate.ps1
 ```
 
 ### bash/zsh
@@ -33,218 +35,76 @@ source tb/bin/activate
 
 The setup script:
 
-1. Checks that Node.js is installed and at least the minimum version. If not, it stops and names the detected and required versions.
-2. Creates the `tb` venv and installs Python dependencies from `requirements.txt` (if `requirements.txt` is missing, it installs runtime modules and creates the file).
-3. Installs the frontend dependencies strictly from `frontend/package-lock.json` (`npm ci`) and builds the web UI into `frontend/dist/`.
+1. Checks that Node.js is installed and meets the documented minimum version; otherwise exits early naming the detected and required versions.
+2. Creates the `tb` virtual environment and installs Python dependencies from `requirements.txt`.
+3. Installs frontend dependencies strictly from `frontend/package-lock.json` (`npm ci`) and builds the web UI into `frontend/dist/`.
 
-Build output (`frontend/dist/`) and installed packages (`frontend/node_modules/`) are git-ignored and never committed.
+Build output (`frontend/dist/`), installed packages (`frontend/node_modules/`), and generated OpenAPI contract files are git-ignored and never committed.
 
-### Transition Note for Existing Contributors
+### Distribution Modes
 
-Earlier versions served a vanilla JS page from `static/` and needed Python only.
-After updating:
+- **Contributor source checkout**: Local build via `setup_env.*` (requires Python 3.11+ and Node.js 24 LTS+).
+- **Prebuilt Windows 11 release**: Self-contained `tblight-<tag>-win64.zip` via GitHub Releases bundling `frontend/dist/` and the official PSF-signed Python 3.12 embeddable runtime — zero local Python or Node.js required (see [docs/en/installation.md](docs/en/installation.md)).
 
-1. Install Node.js 24 LTS or newer.
-2. Re-run `./scripts/setup_env.ps1` or `./scripts/setup_env.sh` once.
-3. `py app.py` now refuses to start if the web UI build is missing, and tells you how to build it. Use `py app.py --api-only` to run only the API without Node.js.
+## Obtaining a `TB6.sqlite` Database
 
-Distribution options for the web UI:
+Choose whichever path fits your workflow:
 
-- **A (contributor source checkout):** local source build at setup time (requires Node.js).
-- **B (rejected):** committed build output.
-- **C (prebuilt release, issue #9):** self-contained Windows 11 `.zip` via GitHub Releases (`tblight-<tag>-win64.zip`), bundling prebuilt static `frontend/dist/` assets and the official PSF-signed Python 3.12 Windows embeddable runtime — zero local Node.js or Python installation required (see [README.md](README.md)).
+1. **Start fresh (no Firebird required)**:
 
-## Canonical Environment Variables
+   ```bash
+   # Create an empty canonical 47-table database with 27 seeded reference lookup tables
+   py init_db.py
 
-- `TB_DB_PATH`: path to runtime SQLite database (`TB6.sqlite` in repo root by default for source checkouts; overrides portable and `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` defaults in `tblight.py`)
-- `TB_REPORT_DIR`: directory for migration fidelity validation reports (`validation_reports/` in repo root by default)
-- `TBBACKUP`: path to Firebird input database/backup file (TB6 migration only)
-- `TB_FIREBIRD_HOST`: Firebird host (`localhost` default)
-- `TB_FIREBIRD_USER`: Firebird user (`SYSDBA` default)
-- `TB_FIREBIRD_PASS`: Firebird password (`masterkey` default)
-- `TB_ISQL_PATH`: explicit path to `isql` executable
+   # Or create the initial logbook owner in the same step
+   py init_db.py --owner-first-name "Ada" --owner-last-name "Lovelace" --owner-nickname "Ada"
+   ```
 
-All variables are optional; defaults are used when omitted.
+   If you omit `--owner-*`, you can set the initial logbook owner later in the web UI on the **Persons** (`/personen`) tab or via `POST /api/nutzer`. You can also import `.tblight.zip` / `.tblight.json` starter catalog packages on `/datenbank` or via `py catalog_pkg.py import`.
 
-## Canonical Commands
+2. **Restore an existing SQLite backup**:
 
-These commands are the same on all supported platforms. Run any CLI with `--help` for full options and examples.
+   ```bash
+   py backup_db.py restore --input ./TB6-backup.sqlite.zip --yes
+   ```
 
-### Initialize a fresh database (no Firebird required)
+   You can also restore a `.sqlite` or `.sqlite.zip` backup directly on the **Database** (`/datenbank`) tab.
 
-```bash
-py init_db.py
-py init_db.py --db ./TB6_fresh.sqlite --owner-first-name "Ada" --owner-last-name "Lovelace"
-py init_db.py --help
-```
+3. **Optional — Migrate from a Tourenbuch VI Firebird 2.1 backup**:
+   See [MIGRATION.md](MIGRATION.md) for Firebird 2.1 prerequisites, `fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py`, and `clean_db.py`.
 
-### Prune a migrated database to the canonical 47-table schema
+## Runtime Environment Variables
 
-```bash
-py clean_db.py --dry-run
-py clean_db.py --db ./TB6.sqlite --output ./TB6_clean.sqlite
-py clean_db.py --db ./TB6.sqlite --in-place
-py clean_db.py --help
-```
+All variables are optional; defaults apply when omitted:
 
-### 0. Restore Firebird backup
+- `TB_DB_PATH`: Path to the runtime SQLite database (`TB6.sqlite` in the repo root by default for source checkouts; overrides portable and `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` defaults in `tblight.py`).
+- `TB_MAX_BACKUP_BYTES`: Maximum backup upload/extraction size for `/api/backup/restore` (default `268435456` / 256 MiB).
 
-```bash
-py fdb_restore.py
-```
+Firebird migration variables (`TBBACKUP`, `TB_FIREBIRD_*`, `TB_ISQL_PATH`, `TB_REPORT_DIR`) are documented in [MIGRATION.md](MIGRATION.md).
 
-Or specify a backup file explicitly:
+## Running the Application
 
-```bash
-py fdb_restore.py "TB Sicherung 20260613_1207.fbk.zip"
-```
-
-### 1. Run migration (candidate -> validate -> promote)
-
-```bash
-py migrate_to_sqlite.py
-```
-
-### 2. Run fidelity validation only
-
-```bash
-py validate_migration_fidelity.py
-```
-
-### 3. Override Firebird input file explicitly
-
-```bash
-py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
-```
-
-### 4. Run local server (API and web UI)
+Start the local server (API under `/api` and web UI on <http://localhost:8000>):
 
 ```bash
 py app.py
 py app.py --help
 ```
 
-Serves the API under `/api` and the web UI on <http://localhost:8000>.
-Exits with actionable instructions if the SQLite database file or frontend build is missing (never silently creates a 0-byte database file).
+`app.py` refuses to start with actionable guidance if the configured SQLite database file or frontend build (`frontend/dist/`) is missing, and never silently creates a 0-byte database file.
 
-### 5. Run the API only (no web UI build required)
-
-```bash
-py app.py --api-only
-```
-
-## Shell Examples
-
-### PowerShell
-
-```powershell
-$env:TBBACKUP = "C:/data/TB6DATENBANK.FDB"
-$env:TB_ISQL_PATH = "C:/Program Files/Firebird/Firebird_2_1/bin/isql.exe"
-py migrate_to_sqlite.py
-```
-
-### bash/zsh
-
-```bash
-export TBBACKUP="/data/TB6DATENBANK.FDB"
-export TB_ISQL_PATH="/opt/firebird/bin/isql"
-py migrate_to_sqlite.py
-```
-
-## Preflight Diagnostics
-
-Both migration and validation commands print preflight diagnostics before execution, including:
-
-- resolved root path
-- resolved Firebird input (`TBBACKUP`)
-- resolved Firebird DSN
-- resolved `isql` executable path
-- target database path (validation)
-
-If a required dependency is missing, execution exits early with actionable messages.
-
-## Compatibility Notes and Known Limitations
-
-- Firebird server/client compatibility must match the source database format.
-- Local Firebird access assumes `host:path` DSN syntax.
-- Spaces in file paths are supported; quote env var values in shells.
-- If `isql` is not on `PATH`, set `TB_ISQL_PATH` explicitly.
-- This workflow does not provide an alternate non-Firebird extraction backend.
-
-## Fallback Guidance
-
-If setup fails:
-
-1. Run `py validate_migration_fidelity.py --help` and verify expected parameters.
-2. Set `TB_ISQL_PATH` explicitly to a known working `isql` binary.
-3. Set `TBBACKUP` explicitly to a known readable Firebird database file.
-4. Re-run migration/validation and inspect preflight diagnostics.
-
-## Manual Cross-Platform Verification Steps
-
-Use this checklist to verify equivalent behavior across Windows and at least one non-Windows environment:
-
-1. Set `TBBACKUP` and `TB_ISQL_PATH` explicitly.
-2. Run `py migrate_to_sqlite.py` and confirm promotion succeeds.
-3. Run `py validate_migration_fidelity.py` and confirm PASS/FAIL matches for the same data snapshot.
-4. Compare generated `validation_reports/latest.json` summary fields (`status`, `checks_run`, `blocking_failures`).
-
-## Development
-
-For non-destructive testing of fresh or cleaned canonical SQLite databases alongside your real `TB6.sqlite` via `TB_DB_PATH` and canonical schema maintenance, see [DEVELOPMENT.md](DEVELOPMENT.md).
-
-### Frontend Development (hot reload)
-
-Run the API and the Vite dev server side by side:
+To run only the JSON API without a frontend build:
 
 ```bash
 py app.py --api-only
 ```
 
-```bash
-cd frontend
-npm run dev
-```
-
-Open the URL printed by Vite (default <http://localhost:5173>); `/api` requests are proxied to <http://localhost:8000>.
-
-Frontend checks (all run in CI):
+To inspect the unified CLI subcommands (`serve`, `init`, `backup`, `catalog`, `clean`, and migration helpers):
 
 ```bash
-cd frontend
-npm run typecheck   # TypeScript 7 (tsc --noEmit)
-npm run lint        # oxlint
-npm run test        # Vitest
-npm run build       # production build into frontend/dist/
+py tblight.py --help
 ```
 
-### Running Tests
+## Next Steps for Developers
 
-Backend unit tests (`pytest`) cover the API, the web UI serving behaviour, migration delta logic, and `fdb_restore.py`:
-
-```bash
-py -m pytest -v
-```
-
-### Maintenance Guidance
-
-When scripts or dependencies change:
-
-1. Keep canonical commands in this file up to date.
-2. Keep preflight diagnostics aligned with required dependencies.
-3. Re-run manual cross-platform verification checklist.
-4. Update `MIGRATION_FIDELITY.md` when validation behavior or report contracts change.
-
-### Dependency Manifest Maintenance
-
-After changing frontend dependencies, run `npm install <package>@latest` in `frontend/` and commit both `package.json` and `package-lock.json`.
-
-After changing Python runtime dependencies:
-
-1. Activate the `tb` environment.
-2. Install/update packages.
-3. Regenerate `requirements.txt` with:
-
-```bash
-py -m pip freeze > requirements.txt
-```
+For hot-reload frontend development, non-destructive `TB_DB_PATH` testing, `pytest`/`vitest` suites, OpenAPI code generation, documentation linting, and local Windows release packaging, see [DEVELOPMENT.md](DEVELOPMENT.md).
