@@ -13,6 +13,17 @@ The release pipeline SHALL produce portable `.tar.gz` archives paired with `.sha
 - **WHEN** the packaged `./tblight` launcher or a dispatched subcommand (`./tblight init`, `./tblight backup`, `./tblight migrate`) runs on a Linux or macOS machine that has a different system Python installation, user site-packages, or a conflicting `PYTHONPATH` environment variable
 - **THEN** both the launcher process and its dispatched subprocesses SHALL resolve dependencies strictly from the bundled isolated runtime without failing or importing host or user site-packages
 
+### Requirement: Continuous cross-platform launcher and wheel verification in CI
+Pull-request CI SHALL continuously verify native launcher scripts, CLI platform behavior, archive assembly logic, and PyPI binary wheel availability across supported Windows, Linux, and macOS targets without assembling release archives or downloading standalone Python runtimes.
+
+#### Scenario: PR CI verifies native launcher behavior on Linux, macOS, and Windows without release assembly
+- **WHEN** a pull request or push to `main` runs CI
+- **THEN** CI SHALL execute the CLI and packaging test suites natively on Linux, macOS, and Windows (exercising real POSIX `sh` and Windows `cmd` launchers) while deferring standalone runtime downloads and `package-*` release archive assembly to tag-triggered release promotion
+
+#### Scenario: PR CI detects missing prebuilt binary wheels for any release target
+- **WHEN** a pull request modifies `requirements.txt` so that a pinned dependency lacks a prebuilt binary wheel for `win64`, `linux-x64`, `macos-arm64`, or `macos-x64`
+- **THEN** CI SHALL fail before merge with an error identifying the failing release target
+
 ## MODIFIED Requirements
 
 ### Requirement: Default server launch and automatic browser opening

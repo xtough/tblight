@@ -17,7 +17,7 @@ The Windows 11 MVP release pipeline (`scripts/build_windows_release.py`, `packag
 - Keep POSIX launch UX minimal and uniform: a single executable POSIX `sh` launcher (`./tblight`) for both Linux and macOS.
 - Guarantee strict host-Python isolation (`python3 -I` + bundled `.pth`) across both `serve` and every dispatched maintenance/migration subcommand.
 - Consolidate Windows, Linux, and macOS assembly and native smoke testing into one maintainable script (`scripts/build_release.py`) with zero CI compilation.
-- Keep pull-request CI (`ci.yml`) completely untouched; run multi-OS packaging strictly in `release.yml` on `v*` tags and manual `workflow_dispatch` dry runs.
+- Test the small platform-specific surfaces continuously on every PR in `ci.yml` (native Windows/macOS/Linux CLI & launcher tests plus cross-target binary wheel dry-run checks) while deferring all `package-*` runtime downloads, archive assembly, and full packaged smoke tests strictly to `release.yml` on `v*` tag promotion and manual `workflow_dispatch`.
 
 **Non-Goals:**
 - macOS `.app` bundle, `.dmg` disk image, `.command` Finder double-click wrapper, or Apple Developer ID signing/notarization.
@@ -118,25 +118,29 @@ tblight-<tag>-<target>/
   - Runs `--help`, `init --help`, and `migrate --help` (proving subcommand isolation under hostile `PYTHONPATH`).
   - Launches `serve --no-browser --port <free_port>`, polls `GET /api/stats` (HTTP 200 + `"summary"` key), checks `GET /` (HTTP 200 + HTML), verifies the 47-table canonical `TB6.sqlite` was auto-created in the isolated OS user-data path, verifies running-instance detection on a second `serve` launch, and terminates the process tree cleanly (`SIGTERM`/`SIGKILL` on POSIX, `taskkill` on Windows).
 
-### 6. GitHub Actions Release Pipeline (`.github/workflows/release.yml`)
+### 6. Split Between Continuous PR CI (`ci.yml`) and Release Promotion (`release.yml`)
 
-- **Trigger discipline**: Strictly `push: tags: ["v*"]` and `workflow_dispatch` — never on pull requests or pushes to `main`.
-- **Workflow inputs (`workflow_dispatch`)**:
-  - `version` (string, default `v0.0.0-dryrun`)
-  - `include_macos_x64` (boolean, default `false` — lets maintainers opt in to Intel macOS dry-run testing without slowing down normal dry runs)
-- **Jobs**:
-  1. `test` (`ubuntu-latest`): `pytest -v` + OpenAPI export.
-  2. `frontend` (`ubuntu-latest`, `needs: test`): `npm ci`, `codegen`, `typecheck`, `lint`, `test`, `vite build`, clean-git check, upload `frontend-dist`.
-  3. `package` (`needs: [test, frontend]`, `strategy.fail-fast: false`, matrix):
-     - `win64` on `windows-latest`
-     - `linux-x64` on `ubuntu-latest`
-     - `macos-arm64` on `macos-latest`
-     Each uploads `release-assets-<target>` containing its archive + `.sha256`.
-  4. `package-macos-x64` (`needs: [test, frontend]`, `runs-on: macos-15-intel`, `if: startsWith(github.ref, 'refs/tags/v') || inputs.include_macos_x64 == true`):
-     - Runs `scripts/build_release.py --target macos-x64 ... --smoke-test` and uploads `release-assets-macos-x64`.
-  5. `release` (`ubuntu-latest`, `needs: [package, package-macos-x64]`, `if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' && (needs.package-macos-x64.result == 'success' || needs.package-macos-x64.result == 'skipped') }}`):
-     - Downloads all `release-assets-*` artifacts (`merge-multiple: true`), extracts notes from `CHANGELOG.md`, and publishes all archives + `.sha256` files via `gh release create`.
-     - Note: Using explicit `needs.*.result` checks ensures any failure in `package` or `package-macos-x64` blocks release publication, while still allowing `release` to evaluate cleanly if `package-macos-x64` is ever skipped.
+- **PR CI (`.github/workflows/ci.yml`) — fast platform-specific checks, zero archive assembly**:
+  1. **Cross-target wheel dry-run check** (in `test` on `ubuntu-latest`): runs `python scripts/build_release.py --check-wheels` (executing `pip install --dry-run --only-binary=:all: --platform <tag> --python-version 3.12 --implementation cp -r requirements.txt` for `win64`, `linux-x64`, `macos-arm64`, and `macos-x64`, taking ~3–5 seconds using wheel metadata only). Catches Dependabot PRs that introduce a package missing a binary wheel for any target before merge instead of failing on release day.
+  2. **Lightweight parallel `platform-test` job** (`windows-latest` and `macos-latest`, running in parallel with `test` and `frontend` so wall-clock PR time is practically unchanged): installs `requirements-dev.txt` (pip-cached) and runs only `pytest test_tblight_cli.py test_release_packaging.py -v`. This natively exercises real BSD `sh` + `readlink` symlink resolution and `-I` isolation on macOS, real `cmd.exe` + `tblight.cmd` + NTFS path semantics on Windows, and archive assembly invariants — with zero Node.js builds and zero 20–30 MB Python runtime downloads.
+- **Release Promotion (`.github/workflows/release.yml`) — full `package-*` assembly & native smoke tests**:
+  - **Trigger discipline**: Strictly `push: tags: ["v*"]` and `workflow_dispatch` — never on pull requests or pushes to `main`.
+  - **Workflow inputs (`workflow_dispatch`)**:
+    - `version` (string, default `v0.0.0-dryrun`)
+    - `include_macos_x64` (boolean, default `false` — lets maintainers opt in to Intel macOS dry-run testing without slowing down normal dry runs)
+  - **Jobs**:
+    1. `test` (`ubuntu-latest`): `pytest -v` + OpenAPI export.
+    2. `frontend` (`ubuntu-latest`, `needs: test`): `npm ci`, `codegen`, `typecheck`, `lint`, `test`, `vite build`, clean-git check, upload `frontend-dist`.
+    3. `package` (`needs: [test, frontend]`, `strategy.fail-fast: false`, matrix):
+       - `win64` on `windows-latest`
+       - `linux-x64` on `ubuntu-latest`
+       - `macos-arm64` on `macos-latest`
+       Each uploads `release-assets-<target>` containing its archive + `.sha256`.
+    4. `package-macos-x64` (`needs: [test, frontend]`, `runs-on: macos-15-intel`, `if: startsWith(github.ref, 'refs/tags/v') || inputs.include_macos_x64 == true`):
+       - Runs `scripts/build_release.py --target macos-x64 ... --smoke-test` and uploads `release-assets-macos-x64`.
+    5. `release` (`ubuntu-latest`, `needs: [package, package-macos-x64]`, `if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' && (needs.package-macos-x64.result == 'success' || needs.package-macos-x64.result == 'skipped') }}`):
+       - Downloads all `release-assets-*` artifacts (`merge-multiple: true`), extracts notes from `CHANGELOG.md`, and publishes all archives + `.sha256` files via `gh release create`.
+       - Using explicit `needs.*.result` checks ensures any failure in `package` or `package-macos-x64` blocks release publication, while still allowing `release` to evaluate cleanly if `package-macos-x64` is ever skipped.
 
 ## Risks / Trade-offs
 
