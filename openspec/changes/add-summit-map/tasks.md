@@ -14,13 +14,13 @@
 
 ## 3. Lazy-Loaded MapLibre Canvas & Basemap Switcher
 
-- [ ] 3.1 Add `maplibre-gl` to `frontend/package.json`, build a lazy-loaded `MapCanvas` wrapper (`frontend/src/components/MapCanvas.tsx`) with GeoJSON clustering, 4-state marker styling/highlighting, auto-fit bounding box, pick-mode crosshair + draggable draft pin, required attribution control, WebGL fallback, and offline/tile-error notice; verify `npm run build` emits `maplibre-gl` in a separate lazy chunk without increasing the main bundle.
-- [ ] 3.2 Add localized DE/EN message catalog entries (`frontend/src/i18n/de.ts`, `en.ts`) and build the map toolbar, status legend, coverage/unpositioned-summits popover, and React Aria basemap settings modal (`MapSettingsDialog`); verify with Vitest/Testing Library tests covering preset switching, masked API key persistence in `localStorage`, custom XYZ validation errors, offline error recovery, and DE/EN switching.
+- [x] 3.1 Add `maplibre-gl` to `frontend/package.json`, build a lazy-loaded `MapCanvas` wrapper (`frontend/src/components/MapCanvas.tsx`) with GeoJSON clustering, 4-state marker styling/highlighting, auto-fit bounding box, pick-mode crosshair + draggable draft pin, required attribution control, WebGL fallback, and offline/tile-error notice; verify `npm run build` emits `maplibre-gl` in a separate lazy chunk without increasing the main bundle.
+- [x] 3.2 Add localized DE/EN message catalog entries (`frontend/src/i18n/de.ts`, `en.ts`) and build the map toolbar, status legend, coverage/unpositioned-summits popover, and React Aria basemap settings modal (`MapSettingsDialog`); verify with Vitest/Testing Library tests covering preset switching, masked API key persistence in `localStorage`, custom XYZ validation errors, offline error recovery, and DE/EN switching.
 
 ## 4. `/wege` Map Mode & Detail-Pane Shortcuts
 
-- [ ] 4.1 Wire `Map` as the 3rd toggle in `WegeView.tsx` (`Tree | List | Map`), rendering lazy `SummitMapView` beside `HierarchyDetailPane` so clicking a marker or unpositioned summit opens `GipfelDetailPanel` (`?view=map&...&sel=gipfel:<id>`) and browser Back closes it; verify with Vitest tests covering filter sharing, URL restoration, marker selection, and zero external tile requests while in `Tree` or `List` mode.
-- [ ] 4.2 Add localized *"Show on map"* actions to `Land`, `Region`, `Gebiet`, `Gipfelgruppe`, and `Gipfel` detail panes (`HierarchyDetailPane.tsx`, `GipfelDetailPanel.tsx`) that navigate to `/wege?view=map` scoped to that node; verify with Vitest tests covering scoped navigation and browser history Back.
+- [x] 4.1 Wire `Map` as the 3rd toggle in `WegeView.tsx` (`Tree | List | Map`), rendering lazy `SummitMapView` beside `HierarchyDetailPane` so clicking a marker or unpositioned summit opens `GipfelDetailPanel` (`?view=map&...&sel=gipfel:<id>`) and browser Back closes it; verify with Vitest tests covering filter sharing, URL restoration, marker selection, and zero external tile requests while in `Tree` or `List` mode.
+- [x] 4.2 Add localized *"Show on map"* actions to `Land`, `Region`, `Gebiet`, `Gipfelgruppe`, and `Gipfel` detail panes (`HierarchyDetailPane.tsx`, `GipfelDetailPanel.tsx`) that navigate to `/wege?view=map` scoped to that node; verify with Vitest tests covering scoped navigation and browser history Back.
 
 ## 5. Guidebook Coordinate Input & Click-to-Place Editing
 

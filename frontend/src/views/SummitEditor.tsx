@@ -10,6 +10,7 @@ import { flagInput, flagValue, optionalNumber, optionalText, recurringDateInput,
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import { detailPath } from '../domain/hierarchy-edit.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
+import type { MapPickSession } from './SummitMapView.tsx'
 
 function initialValues(detail: GipfelDetail) {
   return { name: detail.GIPFEL, area: textInput(detail.GEBIET_ID), group: textInput(detail.GRUPPE_ID), alt: detail.NAME2 ?? '',
@@ -50,7 +51,19 @@ function RecurringBound({ title, value, onChange, onClear }: { title: string; va
   </fieldset>
 }
 
-export function SummitEditor({ detail, onCancel, onSaved }: { detail: GipfelDetail; onCancel: () => void; onSaved: (path: HierarchyPathSource, moved: boolean) => void }) {
+export function SummitEditor({
+  detail,
+  onCancel,
+  onSaved,
+  isMapView: _isMapView,
+  onMapPickSessionChange: _onMapPickSessionChange,
+}: {
+  detail: GipfelDetail
+  onCancel: () => void
+  onSaved: (path: HierarchyPathSource, moved: boolean) => void
+  isMapView?: boolean
+  onMapPickSessionChange?: (session: MapPickSession | null) => void
+}) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const save = useSaveHierarchy()

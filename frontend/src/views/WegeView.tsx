@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Button, Checkbox, ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { useGebiete, useGrades, useLaender, useOwner, useRegionen, useWege } from '../api/queries.ts'
-import type { Gebiet, HierarchyEntity, Land, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
+import type { Gebiet, GipfelMapParams, HierarchyEntity, Land, Region, WegeFilterParams, WegListItem } from '../api/types.ts'
 import { MslIndicator, RouteGrade, TagList } from '../components/Badges.tsx'
 import { OrderedTable } from '../components/OrderedTable.tsx'
 import { FilterBar, PrimaryButton, SearchField, SelectField } from '../components/FilterBar.tsx'
@@ -27,12 +27,16 @@ import {
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import { wegeRoute } from '../router.tsx'
 import { HierarchyDetailPane, useSelectedHierarchyPath } from './HierarchyDetailPane.tsx'
+import type { ShowOnMapTarget } from './GipfelDetailPanel.tsx'
+import type { MapPickSession } from './SummitMapView.tsx'
 import { WegeTree } from './WegeTree.tsx'
 import styles from './WegeView.module.css'
 import { HierarchyCreatePanel, type CreationContext } from './HierarchyCreatePanel.tsx'
 import { searchAfterMove } from '../domain/hierarchy-edit.ts'
 import editStyles from '../components/EditControls.module.css'
 import { useEditGuard } from '../components/EditorGuard.tsx'
+
+const SummitMapView = lazy(() => import('./SummitMapView.tsx'))
 
 const PAGE_SIZE = 50
 
@@ -197,7 +201,7 @@ function WegeFilters({
         selectedKeys={[viewMode]}
         onSelectionChange={(keys) => {
           const [next] = keys
-          if (next === 'tree' || next === 'list') onViewChange(next)
+          if (next === 'tree' || next === 'list' || next === 'map') onViewChange(next)
         }}
       >
         <ToggleButton id="tree" className={styles.viewButton}>
@@ -205,6 +209,9 @@ function WegeFilters({
         </ToggleButton>
         <ToggleButton id="list" className={styles.viewButton}>
           {t('wege.viewList')}
+        </ToggleButton>
+        <ToggleButton id="map" className={styles.viewButton}>
+          {t('wege.viewMap')}
         </ToggleButton>
       </ToggleButtonGroup>
     </FilterBar>
@@ -299,6 +306,7 @@ export function WegeView() {
   const gebiete = useGebiete()
   const [creating, setCreating] = useState<CreationContext | null>(null)
   const [excludedCreated, setExcludedCreated] = useState<HierarchyNodeKey | null>(null)
+  const [mapPickSession, setMapPickSession] = useState<MapPickSession | null>(null)
   const guard = useEditGuard()
 
   const viewMode: WegeViewMode = search.view ?? (search.page !== undefined ? 'list' : 'tree')
@@ -326,6 +334,16 @@ export function WegeView() {
     search: search.q,
     only_mine: onlyMine ? true : undefined,
   }
+  const mapFilterParams: GipfelMapParams = {
+    land_id: search.land,
+    region_id: search.region,
+    gebiet_id: search.gebiet,
+    gruppe_id: search.gruppe,
+    grdmin: search.grdmin,
+    grdmax: search.grdmax,
+    search: search.q,
+    only_mine: onlyMine ? true : undefined,
+  }
 
   const filterPath = resolveFilterPath(search, laender.data, regionen.data, gebiete.data)
   const selectedPath = useSelectedHierarchyPath(selected)
@@ -348,7 +366,33 @@ export function WegeView() {
 
   const closeDetail = () => {
     if (search.sel === undefined) return
+    setMapPickSession(null)
     void navigate({ search: (prev) => ({ ...prev, sel: undefined }) })
+  }
+
+  const showOnMap = (target: ShowOnMapTarget) => {
+    guard.requestDiscard(() => {
+      setMapPickSession(null)
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          view: 'map',
+          page: undefined,
+          land: target.landId ?? undefined,
+          region: target.level === 'land' ? undefined : (target.regionId ?? undefined),
+          gebiet:
+            target.level === 'land' || target.level === 'region'
+              ? undefined
+              : (target.gebietId ?? undefined),
+          gruppe: target.level === 'gruppe' ? (target.gruppeId ?? undefined) : undefined,
+          gipfel: undefined,
+          sel:
+            target.level === 'gipfel' && target.gipfelId != null
+              ? formatNodeKey('gipfel', target.gipfelId)
+              : undefined,
+        }),
+      })
+    })
   }
 
   const createChild = (entity: HierarchyEntity) => {
@@ -399,15 +443,16 @@ export function WegeView() {
             search: (prev) => ({ ...prev, mine: next ? 1 : undefined, page: undefined }),
           })
         }
-        onViewChange={(mode) =>
+        onViewChange={(mode) => {
+          if (mode !== 'map') setMapPickSession(null)
           void navigate({
             search: (prev) => ({
               ...prev,
-              view: mode === 'list' ? 'list' : undefined,
-              page: mode === 'tree' ? undefined : prev.page,
+              view: mode === 'tree' ? undefined : mode,
+              page: mode === 'list' ? prev.page : undefined,
             }),
           })
-        }
+        }}
       />
 
       <HierarchyBreadcrumb
@@ -430,6 +475,16 @@ export function WegeView() {
               selectedKey={search.sel}
               onSelectNode={selectNodeKey}
             />
+          ) : viewMode === 'map' ? (
+            <Suspense fallback={<div className="text-dim">{t('map.loading')}</div>}>
+              <SummitMapView
+                filters={mapFilterParams}
+                hasOwner={hasOwner}
+                selectedSummitId={selected?.level === 'gipfel' ? selected.id : undefined}
+                onSelectSummit={(id) => selectNode('gipfel', id)}
+                pickSession={mapPickSession}
+              />
+            </Suspense>
           ) : (
             <WegeList
               filters={filterParams}
@@ -448,7 +503,18 @@ export function WegeView() {
           setCreating(null)
           selectNodeKey(key)
         }} /> : selected ? (
-          <HierarchyDetailPane selected={selected} onClose={closeDetail} onSelect={selectNode} mode="responsive" onCreateChild={selectedPath ? createChild : undefined} onMoved={(path) => { void navigate({ search: (previous) => searchAfterMove(previous, path) }) }} onDeleted={deletedNode} />
+          <HierarchyDetailPane
+            selected={selected}
+            onClose={closeDetail}
+            onSelect={selectNode}
+            mode="responsive"
+            onCreateChild={selectedPath ? createChild : undefined}
+            onMoved={(path) => { void navigate({ search: (previous) => searchAfterMove(previous, path) }) }}
+            onDeleted={deletedNode}
+            onShowOnMap={showOnMap}
+            isMapView={viewMode === 'map'}
+            onMapPickSessionChange={viewMode === 'map' ? setMapPickSession : undefined}
+          />
         ) : null}
       </div>
     </>

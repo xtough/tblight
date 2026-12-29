@@ -13,6 +13,16 @@ import editStyles from '../components/EditControls.module.css'
 import { SummitEditor } from './SummitEditor.tsx'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import { HierarchyDeleteAction } from './HierarchyDeleteAction.tsx'
+import type { MapPickSession } from './SummitMapView.tsx'
+
+export interface ShowOnMapTarget {
+  level: 'land' | 'region' | 'gebiet' | 'gruppe' | 'gipfel'
+  landId?: number | null
+  regionId?: number | null
+  gebietId?: number | null
+  gruppeId?: number | null
+  gipfelId?: number | null
+}
 
 interface Props {
   id: number
@@ -22,6 +32,9 @@ interface Props {
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
+  isMapView?: boolean
+  onMapPickSessionChange?: (session: MapPickSession | null) => void
 }
 
 function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, ReactNode][] {
@@ -40,19 +53,63 @@ function metadataItems(g: GipfelDetail, t: I18n['t'], locale: string): [string, 
   return items
 }
 
-export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', actions, onMoved, onDeleted }: Props) {
+export function GipfelDetailPanel({
+  id,
+  onClose,
+  onOpenWeg,
+  mode = 'modal',
+  actions,
+  onMoved,
+  onDeleted,
+  onShowOnMap,
+  isMapView = false,
+  onMapPickSessionChange,
+}: Props) {
   const { t, tn, locale } = useI18n()
   const query = useGipfelDetail(id)
   const g = query.data
   const [editing, setEditing] = useState<GipfelDetail | null>(null)
 
   const locationParts = [g?.GRUPPE, g?.GEBIET, g?.REGION].filter((part): part is string => Boolean(part))
+  const closeEdit = () => {
+    onMapPickSessionChange?.(null)
+    setEditing(null)
+  }
 
   return (
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!g?.ID} onPress={() => { if (g?.ID) setEditing(g) }}>{t('edit.edit')}</Button>{g?.ID ? <HierarchyDeleteAction entity="gipfel" id={g.ID} name={g.GIPFEL} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={
+        editing ? undefined : (
+          <div className={editStyles.actions}>
+            {actions}
+            {onShowOnMap ? (
+              <Button
+                type="button"
+                className={editStyles.button}
+                isDisabled={!g?.ID}
+                onPress={() => {
+                  if (g?.ID) {
+                    onShowOnMap({
+                      level: 'gipfel',
+                      landId: g.LAND_ID,
+                      regionId: g.REGION_ID,
+                      gebietId: g.GEBIET_ID,
+                      gruppeId: g.GRUPPE_ID,
+                      gipfelId: g.ID,
+                    })
+                  }
+                }}
+              >
+                {t('map.showOnMap')}
+              </Button>
+            ) : null}
+            <Button type="button" className={editStyles.button} isDisabled={!g?.ID} onPress={() => { if (g?.ID) setEditing(g) }}>{t('edit.edit')}</Button>
+            {g?.ID ? <HierarchyDeleteAction entity="gipfel" id={g.ID} name={g.GIPFEL} onDeleted={onDeleted ?? onClose} /> : null}
+          </div>
+        )
+      }
       onClose={onClose}
       title={g?.GIPFEL ?? (query.isPending ? t('state.loading') : t('gipfel.title'))}
       subtitle={
@@ -65,7 +122,18 @@ export function GipfelDetailPanel({ id, onClose, onOpenWeg, mode = 'modal', acti
         ) : undefined
       }
     >
-      {editing ? <SummitEditor detail={editing} onCancel={() => setEditing(null)} onSaved={(path, moved) => { setEditing(null); if (moved) onMoved?.(path) }} /> : <QueryView query={query}>
+      {editing ? (
+        <SummitEditor
+          detail={editing}
+          isMapView={isMapView}
+          onMapPickSessionChange={onMapPickSessionChange}
+          onCancel={closeEdit}
+          onSaved={(path, moved) => {
+            closeEdit()
+            if (moved) onMoved?.(path)
+          }}
+        />
+      ) : <QueryView query={query}>
         {(gipfel) => {
           if (!gipfel.ID) return <Empty>{t('gipfel.notFound')}</Empty>
           const items = metadataItems(gipfel, t, locale)

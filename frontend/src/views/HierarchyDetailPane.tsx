@@ -28,7 +28,8 @@ import { formatCount, qualityLabel } from '../domain/format.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
 import type { HierarchyLevel, ParsedNodeKey } from '../domain/search.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
-import { GipfelDetailPanel } from './GipfelDetailPanel.tsx'
+import { GipfelDetailPanel, type ShowOnMapTarget } from './GipfelDetailPanel.tsx'
+import type { MapPickSession } from './SummitMapView.tsx'
 import { WegDetailPanel } from './WegDetailPanel.tsx'
 import { entityLabel } from './HierarchyCreatePanel.tsx'
 import editStyles from '../components/EditControls.module.css'
@@ -45,6 +46,7 @@ function LandDetailPane({
   actions,
   onMoved,
   onDeleted,
+  onShowOnMap,
 }: {
   id: number
   mode: DetailPanelMode
@@ -53,6 +55,7 @@ function LandDetailPane({
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -64,7 +67,7 @@ function LandDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="land" id={d.ID} name={d.LAND} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'land', landId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="land" id={d.ID} name={d.LAND} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.LAND ?? (query.isPending ? t('state.loading') : t('land.title'))}
       subtitle={d?.ID && d.NKZ ? d.NKZ : undefined}
@@ -121,6 +124,7 @@ function RegionDetailPane({
   actions,
   onMoved,
   onDeleted,
+  onShowOnMap,
 }: {
   id: number
   mode: DetailPanelMode
@@ -129,6 +133,7 @@ function RegionDetailPane({
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -140,7 +145,7 @@ function RegionDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="region" id={d.ID} name={d.REGION} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'region', landId: d.LAND_ID, regionId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="region" id={d.ID} name={d.REGION} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.REGION ?? (query.isPending ? t('state.loading') : t('region.title'))}
       subtitle={d?.ID && d.LAND ? d.LAND : undefined}
@@ -247,6 +252,7 @@ function GebietDetailPane({
   actions,
   onMoved,
   onDeleted,
+  onShowOnMap,
 }: {
   id: number
   mode: DetailPanelMode
@@ -255,6 +261,7 @@ function GebietDetailPane({
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -267,7 +274,7 @@ function GebietDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gebiet" id={d.ID} name={d.GEBIET} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'gebiet', landId: d.LAND_ID, regionId: d.REGION_ID, gebietId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gebiet" id={d.ID} name={d.GEBIET} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.GEBIET ?? (query.isPending ? t('state.loading') : t('gebiet.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -344,6 +351,7 @@ function GruppeDetailPane({
   actions,
   onMoved,
   onDeleted,
+  onShowOnMap,
 }: {
   id: number
   mode: DetailPanelMode
@@ -352,6 +360,7 @@ function GruppeDetailPane({
   actions?: ReactNode
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
 }) {
   const { t, locale } = useI18n()
   const fmt = (n: number) => formatCount(n, locale)
@@ -364,7 +373,7 @@ function GruppeDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
-      actions={editing ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gruppe" id={d.ID} name={d.GRUPPE} onDeleted={onDeleted ?? onClose} /> : null}</div>}
+      actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'gruppe', landId: d.LAND_ID, regionId: d.REGION_ID, gebietId: d.GEBIET_ID, gruppeId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gruppe" id={d.ID} name={d.GRUPPE} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.GRUPPE ?? (query.isPending ? t('state.loading') : t('gruppe.title'))}
       subtitle={d?.ID && subtitleParts.length ? subtitleParts.join(' · ') : undefined}
@@ -415,6 +424,9 @@ export function HierarchyDetailPane({
   onCreateChild,
   onMoved,
   onDeleted,
+  onShowOnMap,
+  isMapView = false,
+  onMapPickSessionChange,
 }: {
   selected: ParsedNodeKey
   onClose: () => void
@@ -423,6 +435,9 @@ export function HierarchyDetailPane({
   onCreateChild?: (entity: HierarchyEntity) => void
   onMoved?: (path: HierarchyPathSource) => void
   onDeleted?: () => void
+  onShowOnMap?: (target: ShowOnMapTarget) => void
+  isMapView?: boolean
+  onMapPickSessionChange?: (session: MapPickSession | null) => void
 }) {
   const { t } = useI18n()
   const children: Record<HierarchyLevel, HierarchyEntity[]> = { land: ['region'], region: ['gebiet'], gebiet: ['gruppe', 'gipfel'], gruppe: ['gipfel'], gipfel: ['weg'], weg: [] }
@@ -431,19 +446,22 @@ export function HierarchyDetailPane({
   </fieldset> : undefined
   switch (selected.level) {
     case 'land':
-      return <LandDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} />
+      return <LandDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} onShowOnMap={onShowOnMap} />
     case 'region':
-      return <RegionDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} />
+      return <RegionDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} onShowOnMap={onShowOnMap} />
     case 'gebiet':
-      return <GebietDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} />
+      return <GebietDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} onShowOnMap={onShowOnMap} />
     case 'gruppe':
-      return <GruppeDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} />
+      return <GruppeDetailPane key={selected.id} id={selected.id} mode={mode} onClose={onClose} onSelect={onSelect} actions={actions} onMoved={onMoved} onDeleted={onDeleted} onShowOnMap={onShowOnMap} />
     case 'gipfel':
       return (
         <GipfelDetailPanel
           onDeleted={onDeleted}
           key={selected.id}
           onMoved={onMoved}
+          onShowOnMap={onShowOnMap}
+          isMapView={isMapView}
+          onMapPickSessionChange={onMapPickSessionChange}
           actions={actions}
           id={selected.id}
           mode={mode}
