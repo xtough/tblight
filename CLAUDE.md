@@ -15,7 +15,7 @@
 | `fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py` | Optional Tourenbuch VI Firebird 2.1 -> SQLite migration & fidelity gate (decoupled from `app.py`) |
 | `schema/` | Canonical 47-table `schema.sql` and 27-table `seed_reference.sql` |
 | `frontend/` | React 19 + TypeScript 7 + Vite 8 SPA (`openapi-typekit` contract codegen, TanStack Router/Query, React Aria) |
-| `docs/` | Isolated VitePress 1.6.4 + `markdownlint-cli2` bilingual end-user manual (`docs/en/`, `docs/de/`, `docs/assets/`) published to GitHub Pages |
+| `docs/` | Isolated VitePress 2 + `markdownlint-cli2` bilingual end-user manual (`docs/en/`, `docs/de/`, `docs/assets/`) published to GitHub Pages |
 | `scripts/` | Build/dev helpers (`export_openapi.py`, `build_windows_release.py`, `capture_doc_screenshots.py`, `setup_env.*`) |
 | `.github/workflows/` | CI (`ci.yml`), Docs & GitHub Pages (`docs.yml`), Windows release (`release.yml`) |
 | `openspec/` | OpenSpec config, active/archived changes, and durable capability specs |

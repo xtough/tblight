@@ -19,6 +19,11 @@
 
 ## Key Decisions
 
+- **Docs toolchain security upgrade (`docs/package.json`, `.github/dependabot.yml`, 2026-12-29)**:
+  - *VitePress `2.0.0-alpha.21` over `1.6.4` + Vite 6 override*: `vitepress@1.6.4` pinned EOL `vite@^5.4.14` (`vite@5.4.21` + `esbuild@0.21.5`), triggering 10 Dependabot alerts (`#1`–`#4`, `#6`–`#11`, including critical `CVE-2026-140097`). Upgrading to `vitepress@2.0.0-alpha.21` natively adopts `vite@8.4.6` (matching `frontend/`, using Rolldown and removing `esbuild` completely) without unsupported major-version `vite` overrides.
+  - *Temporary `katex` override (`0.19.4`)*: `markdownlint-cli2@0.25.0` → `markdownlint@0.42.2` → `micromark-extension-math@3.1.0` still declares `katex@^0.16.0` (triggering Dependabot `#5` / `CVE-2026-103923`, patched in `>=0.18.2`), even though `markdownlint` only imports `math` syntax and never invokes KaTeX HTML rendering. Pinning `"overrides": { "katex": "0.19.4" }` clears the advisory cleanly until `micromark-extension-math` bumps its range.
+  - *Dependabot coverage for `/docs`*: Added `npm` `/docs` to `.github/dependabot.yml` with grouped `docs-minor-patch` and `docs-security` PRs so documentation dependencies stay monitored alongside `/frontend`.
+
 - **Initial `v1.0.0` release & Semantic Versioning adoption (2026-12-29)**:
   - Adopted [Semantic Versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`) starting with `v1.0.0`, documented in `README.md`, `CHANGELOG.md`, `SECURITY.md` (`1.x` supported release line), `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE/bug_report.yml`. Pushing `v1.0.0` triggers `.github/workflows/release.yml` to build, smoke-test, and publish `tblight-v1.0.0-win64.zip` + `.sha256` with `CHANGELOG.md` notes.
 
