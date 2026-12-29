@@ -32,3 +32,4 @@ starter_build/
 coverage.json
 coverage.xml
 frontend/coverage/
+release_build/
