@@ -2,7 +2,7 @@
 
 ## 1. Backend Server Options & Validation Report Directory
 
-- [ ] 1.1 Add optional `--host`, `--port`, and `--no-reload` flags plus a programmatic `run_server()` helper to `app.py` (passing the `app` object directly when reload is disabled while preserving existing `py app.py`, `py app.py --api-only`, `--help`, and missing-DB fail-fast behavior), add unit tests in `test_app_api.py`, and verify `py -m pytest test_app_api.py -v` passes.
+- [x] 1.1 Add optional `--host`, `--port`, and `--no-reload` flags plus a programmatic `run_server()` helper to `app.py` (passing the `app` object directly when reload is disabled while preserving existing `py app.py`, `py app.py --api-only`, `--help`, and missing-DB fail-fast behavior), add unit tests in `test_app_api.py`, and verify `py -m pytest test_app_api.py -v` passes.
 - [x] 1.2 Honor optional `TB_REPORT_DIR` environment variable as the default `--report-dir` in `validate_migration_fidelity.py` (preserving `ROOT / "validation_reports"` when unset), add a unit test confirming env/flag precedence, and verify `py validate_migration_fidelity.py --help` exits 0 without modifying files.
 
 ## 2. Thin Subcommand CLI & Windows Launcher (`tblight.py` and `tblight.cmd`)

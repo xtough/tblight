@@ -4480,6 +4480,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Examples:\n"
             "  py app.py\n"
             "  py app.py --api-only\n"
+            "  py app.py --host 127.0.0.1 --port 8000 --no-reload\n"
             "  TB_DB_PATH=./TB6_fresh.sqlite py app.py"
         ),
     )
@@ -4488,7 +4489,36 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="serve only /api without requiring a frontend build (frontend development)",
     )
+    parser.add_argument(
+        "--host",
+        default="0.0.0.0",
+        help="host address to bind (default: 0.0.0.0)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="port to listen on (default: 8000)",
+    )
+    parser.add_argument(
+        "--no-reload",
+        action="store_true",
+        help="disable uvicorn auto-reload and pass the FastAPI app object directly",
+    )
     return parser
+
+
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    *,
+    reload: bool = False,
+) -> None:
+    """Start uvicorn serving the FastAPI app (directly when reload is disabled)."""
+    import uvicorn
+
+    target = "app:app" if reload else app
+    uvicorn.run(target, host=host, port=port, reload=reload)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -4507,8 +4537,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("Use 'py app.py --api-only' to serve the API without the web UI.", file=sys.stderr)
             return 1
 
-    import uvicorn
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+    run_server(host=args.host, port=args.port, reload=not args.no_reload)
     return 0
 
 

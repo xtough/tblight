@@ -1594,7 +1594,30 @@ def test_app_help_exits_zero_and_documents_db_env(capsys):
     out = capsys.readouterr().out
     assert "usage: app.py" in out
     assert "--api-only" in out
+    assert "--host" in out
+    assert "--port" in out
+    assert "--no-reload" in out
     assert "TB_DB_PATH" in out
+
+
+def test_app_cli_host_port_and_no_reload_options(tmp_path: Path, monkeypatch):
+    dummy_db = tmp_path / "present.sqlite"
+    dummy_db.write_bytes(b"")
+    monkeypatch.setattr(backend.app.state, "db_path", dummy_db, raising=False)
+
+    calls: list[tuple[tuple, dict]] = []
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: calls.append((a, k)))
+
+    assert backend.main(["--api-only"]) == 0
+    assert calls[-1] == (("app:app",), {"host": "0.0.0.0", "port": 8000, "reload": True})
+
+    assert backend.main(["--api-only", "--host", "127.0.0.1", "--port", "8123", "--no-reload"]) == 0
+    assert calls[-1] == ((backend.app,), {"host": "127.0.0.1", "port": 8123, "reload": False})
+
+    backend.run_server(host="127.0.0.1", port=9001, reload=False)
+    assert calls[-1] == ((backend.app,), {"host": "127.0.0.1", "port": 9001, "reload": False})
 
 
 def test_missing_db_returns_503_on_read_and_write_without_creating_file(tmp_path: Path):
