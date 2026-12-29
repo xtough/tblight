@@ -31,6 +31,7 @@ End users on Windows 11 do **not** need to install Python or Node.js (only **Fir
 3. On first start, `tblight.cmd` automatically initializes an empty canonical SQLite database, starts the local backend on `http://127.0.0.1:8000`, and opens your default web browser.
    - Keep the console window open while using the app; close it (or press `Ctrl+C`) to stop cleanly.
    - Double-clicking `tblight.cmd` again while Tourenbuch light is already running simply opens a new browser tab.
+   - To enable personal filters (*"Only my ascents"*), lead/follow statistics, summit progress, and day notes on a fresh database, open the **Persons** (`/personen`) tab (or follow the first-run notice) to create yourself with **Set as logbook owner** enabled or promote an existing person.
    - To start with pre-populated climbing areas (such as *Sächsische Schweiz*), download a standalone `.tblight.zip` starter package from GitHub Releases and import it on the **Database** (`/datenbank`) tab.
 
 ### Database Location & Safe Upgrades
@@ -76,6 +77,8 @@ py init_db.py --owner-first-name "Ada" --owner-last-name "Lovelace" --owner-nick
 # inspect all options
 py init_db.py --help
 ```
+
+If you initialize an empty database without `--owner-*` flags, you can set up the initial logbook owner (`NUTZER`) directly in the web UI under **Persons** (`/personen`) — either by checking **Set as logbook owner** when creating a person or by clicking **Set as logbook owner** on an existing person — or via the REST API (`POST /api/nutzer` with `{"PERSON": <person_id>}`, returning HTTP `201` on initial setup and HTTP `409` once a `NUTZER` record exists; `GET /api/owner` stays read-only). The **Database** (`/datenbank`) status card also displays the active logbook owner or links directly to `/personen` when unset.
 
 ## Pruning a Migrated Database (`clean_db.py`)
 

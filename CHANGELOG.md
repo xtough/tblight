@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Added initial logbook owner (`NUTZER`) setup flow for empty databases in the backend API (`POST /api/nutzer`) and web UI (#79):
+  - `POST /api/nutzer` (`{"PERSON": <person_id>}`) promotes an existing `PERSONEN` row to the initial `NUTZER` record (HTTP `201`, populating `AVATAR = 'F'` when present), guarded by `NUTZER`/`PERSONEN` schema integrity (`503`), single-owner conflict protection (`409`), and person existence (`404`), while keeping `GET /api/owner` read-only for future multi-user support (#34).
+  - The **Persons** (`/personen`) tab displays an inline setup notice when no owner is set, a **Set as logbook owner** action in person detail, and a **Set as logbook owner** checkbox in `+ Person` (pre-checked only when `PERSONEN` is empty), refreshing all owner-scoped views immediately without a reload.
+  - Added a compact, session-dismissible ownerless notice in the main layout (suppressed on `/personen`, during loading, and on errors) and an active owner row (or setup link) in the **Database** (`/datenbank`) status card in German and English.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
