@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for dry-run build (no GitHub Release is published)"
+        required: false
+        default: "v0.0.0-dryrun"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run unit tests
+        run: pytest -v
+
+      - name: Export OpenAPI schema
+        run: python scripts/export_openapi.py frontend/src/api/openapi.generated.json
+
+      - name: Upload OpenAPI schema artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: openapi-schema
+          path: frontend/src/api/openapi.generated.json
+          retention-days: 1
+
+  frontend:
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download OpenAPI schema artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: openapi-schema
+          path: frontend/src/api
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: Generate API types
+        run: npm run codegen
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
+      - name: No generated files outside .gitignore
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::Build or install produced untracked/modified files. Generated output must be git-ignored."
+            exit 1
+          fi
+
+      - name: Upload prebuilt frontend assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+
+  package-windows:
+    needs: [test, frontend]
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download prebuilt frontend assets
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Assemble and smoke-test Windows embeddable release
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || 'v0.0.0-dryrun' }}
+        run: |
+          python scripts/build_windows_release.py `
+            --version "$env:RELEASE_VERSION" `
+            --frontend-dist frontend/dist `
+            --output-dir release_build `
+            --smoke-test
+
+      - name: Verify working tree stays clean
+        shell: pwsh
+        run: |
+          $status = git status --porcelain
+          if ($status) {
+            Write-Output $status
+            Write-Error "Packaging left untracked or modified files outside .gitignore."
+            exit 1
+          }
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release-assets
+          path: |
+            release_build/tblight-*-win64.zip
+            release_build/tblight-*-win64.zip.sha256
+          retention-days: 7
+
+  release:
+    needs: package-windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download Windows release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-release-assets
+          path: release-assets
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python3 scripts/extract_changelog.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --changelog CHANGELOG.md \
+            --output release-notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "Tourenbuch light ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md
