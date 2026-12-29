@@ -29,8 +29,8 @@
 
 ## 6. Integration, Offline Boundary & Browser Smoke Verification
 
-- [ ] 6.1 Run full backend pytest, offline OpenAPI export, frontend codegen, `npm run typecheck`, `npm run lint` (`oxlint --deny-warnings`), bounded-worker Vitest suite, and production `npm run build` with zero tracked generated artifacts.
-- [ ] 6.2 Run isolated production-asset Chromium smoke checks verifying: (a) 100% same-origin zero-external-traffic on `Tree`/`List`/`Begehungen`/`Personen`/`Statistik`/`Datenbank`, (b) `/wege?view=map` clustering, 4-state markers, basemap switching, unpositioned summit selection, and offline tile-error degradation, (c) DD/DDM/DMS guidebook entry and click-to-place from both `Map` and `Tree` modes in DE and EN on an isolated temporary SQLite fixture; update `CHANGELOG.md` and `.github/development-journal.md`.
+- [x] 6.1 Run full backend pytest, offline OpenAPI export, frontend codegen, `npm run typecheck`, `npm run lint` (`oxlint --deny-warnings`), bounded-worker Vitest suite, and production `npm run build` with zero tracked generated artifacts.
+- [x] 6.2 Run isolated production-asset Chromium smoke checks verifying: (a) 100% same-origin zero-external-traffic on `Tree`/`List`/`Begehungen`/`Personen`/`Statistik`/`Datenbank`, (b) `/wege?view=map` clustering, 4-state markers, basemap switching, unpositioned summit selection, and offline tile-error degradation, (c) DD/DDM/DMS guidebook entry and click-to-place from both `Map` and `Tree` modes in DE and EN on an isolated temporary SQLite fixture; update `CHANGELOG.md` and `.github/development-journal.md`.
 
 ## Workflow follow-up
 

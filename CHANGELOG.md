@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Interactive summit map, configurable basemaps, guidebook DD/DDM/DMS coordinate input, and click-to-place coordinate picking (#6):
+  - Added a typed, non-paginated `GET /api/gipfel/map` endpoint reusing all `/wege` hierarchy and route-content filters (`land_id`, `region_id`, `gebiet_id`, `gruppe_id`, `grdmin`, `grdmax`, `search`, `only_mine`) with single-query set-based `owner_role_cte` live status classification (`led`, `follow`, `attempt`, `unclimbed`, plus owner-less `climbed`/`unclimbed` fallback), positioned/unpositioned coverage counts, unpositioned summit references, and legacy minimal-schema guards; enforced finite WGS84 bounds (`-90 <= GPS_B <= 90`, `-180 <= GPS_L <= 180`) on newly supplied non-null `POST`/`PUT /api/gipfel` coordinates while preserving untouched omitted fields, valid numeric `0`, and explicit `null` clears.
+  - Extended `/wege` from `Tree | List` to **`Tree | List | Map`** (`?view=map`) with a lazy-loaded MapLibre GL JS canvas (`maplibre-gl` + Web Worker isolated in on-demand chunks), GeoJSON marker clustering, live 4-state climbing status markers & legend, auto-fit bounding boxes, an unpositioned-summits popover, and localized **"Show on map"** shortcuts in `Land`, `Region`, `Gebiet`, `Gipfelgruppe`, and `Gipfel` detail panes.
+  - Defaults to zero-config global **OpenFreeMap** vector tiles (`liberty` / `bright` / `positron` / `fiord`) with a basemap switcher and settings modal supporting **BKG TopPlusOpen** (zero API key, DE/EU), optional user-supplied **Mapy.com `outdoor`** API keys (masked password input), and validated **custom XYZ tile URLs** (`https://` or local `http://localhost`/`127.0.0.1` with `{z}/{x}/{y}`). All map preferences and optional API keys stay strictly in browser `localStorage` (`tb.map.config`) and never enter `TB6.sqlite` or backups; non-map views make zero external requests, and map views degrade cleanly with a recoverable notice when offline.
+  - Upgraded `SummitEditor` with a unified **DD / DDM / DMS** guidebook coordinate parser (`N`/`S`/`E`/`W`/`O`, dot or comma decimals, longitude-first with explicit hemispheres, live normalized WGS84 preview, validation, explicit clear) and **click-to-place** coordinate picking directly on the main map (in `view=map`, preserving dirty drafts under `EditorGuard`) or via a lazy-loaded `MapCoordinatePickerModal` (in `Tree`/`List`, initialized to existing coordinates or geocoded sibling summits in the summit's area/region).
+
 ### Changed
 
 - Split documentation cleanly into bilingual end-user manuals on GitHub Pages vs. repo-only developer and technical migration docs (#42):
