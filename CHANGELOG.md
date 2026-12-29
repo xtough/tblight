@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 ### Added
 
 - Interactive summit map, configurable basemaps, guidebook DD/DDM/DMS coordinate input, and click-to-place coordinate picking (#6):
@@ -167,5 +169,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The legacy vanilla JS web page (`static/index.html`, `static/app.js`, `static/style.css`) and its `/static` URL.
 
-[Unreleased]: https://github.com/xtough/tblight/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/xtough/tblight/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/xtough/tblight/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/xtough/tblight/releases/tag/v1.0.0
