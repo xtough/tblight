@@ -143,7 +143,6 @@ def install_runtime_wheels(
         "-m",
         "pip",
         "install",
-        "--no-deps",
         "--only-binary=:all:",
         "--platform",
         "win_amd64",

@@ -24,8 +24,8 @@
 
 ## 5. End-to-End Verification
 
-- [ ] 5.1 Run full backend tests (`py -m pytest -v`) and frontend verification (`npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` in `frontend/`) and confirm all checks pass with zero regressions.
-- [ ] 5.2 Assemble a Windows embeddable release locally via `scripts/build_windows_release.py` using the fresh `frontend/dist/` and run its end-to-end smoke test against an isolated temporary `LOCALAPPDATA` with a conflicting `PYTHONPATH`, confirming first-run canonical DB creation, HTTP 200 on `/` and `/api/stats`, subcommand `--help` dispatch, running-instance detection, clean shutdown, and clean `git status`.
+- [x] 5.1 Run full backend tests (`py -m pytest -v`) and frontend verification (`npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` in `frontend/`) and confirm all checks pass with zero regressions.
+- [x] 5.2 Assemble a Windows embeddable release locally via `scripts/build_windows_release.py` using the fresh `frontend/dist/` and run its end-to-end smoke test against an isolated temporary `LOCALAPPDATA` with a conflicting `PYTHONPATH`, confirming first-run canonical DB creation, HTTP 200 on `/` and `/api/stats`, subcommand `--help` dispatch, running-instance detection, clean shutdown, and clean `git status`.
 
 ## Workflow follow-up
 

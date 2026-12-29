@@ -30,7 +30,7 @@ Existing architectural constraints remain strictly intact: `TB6.sqlite` is the s
 
 ### 1. Packaging Format: Official Python Windows Embeddable Package (`.zip`)
 
-- **Choice**: Assemble a portable archive around `python-3.12.x-embed-amd64.zip` downloaded directly from `python.org` (pinned version + SHA-256 checksum verified in `scripts/build_windows_release.py`), with `requirements.txt` installed via `pip install --no-deps --only-binary=:all: --target runtime/Lib/site-packages`.
+- **Choice**: Assemble a portable archive around `python-3.12.x-embed-amd64.zip` downloaded directly from `python.org` (pinned version + SHA-256 checksum verified in `scripts/build_windows_release.py`), with `requirements.txt` installed via `pip install --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp --target runtime/Lib/site-packages` (honoring pinned versions while also resolving newly required transitive binary wheels such as `opentelemetry-api` after Dependabot updates).
 - **Rationale**:
   - `python.exe` and `python312.dll` are digitally signed by the Python Software Foundation, avoiding the Windows Defender AV false positives and 1–3 s `%TEMP%` extraction lag that affect PyInstaller `--onefile`.
   - CI takes under a minute on `windows-latest` with zero C/Rust compilation or PyInstaller hidden-import maintenance.
