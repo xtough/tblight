@@ -1,0 +1,29 @@
+# Proposal
+
+## Why
+
+Tourenbuch light currently ships a prebuilt, self-contained release archive only for Windows 11 (`tblight-<tag>-win64.zip`). Users on macOS and Linux still have to clone the repository and install both Python and Node.js to build the frontend and run the app, even though the thin launcher (`tblight.py`) already resolves platform user-data directories for all three operating systems.
+
+## What Changes
+
+- **Portable macOS and Linux release archives (`.tar.gz` + `.sha256`)**: Extend the prebuilt release pipeline to assemble self-contained, offline-ready archives for `linux-x64`, `macos-arm64` (Apple Silicon), and an optional `macos-x64` (Intel) target using pinned, SHA-256-verified `astral-sh/python-build-standalone` (`install_only_stripped`) Python 3.12 runtimes and prebuilt binary wheels from `requirements.txt` (zero local compilation, no Node.js runtime, no pre-created `TB6.sqlite`).
+- **Unified POSIX CLI launcher (`tblight`)**: Ship a minimal POSIX shell launcher (`packaging/posix/tblight`, installed executable at the archive root) shared by Linux and macOS that sets `TB_LAUNCHER_DIR` and `TB_PACKAGED=1` and invokes the bundled Python runtime in isolated mode (`python3 -I`) so host `PYTHONPATH` and user site-packages cannot leak in.
+- **Subprocess isolation and POSIX UX polish in `tblight.py`**: Preserve Python `-I` isolation across dispatched maintenance/migration subcommands in packaged mode, use `./tblight` in POSIX port-conflict hints, and document Windows, macOS, and Linux default database paths in CLI `--help`.
+- **Cross-platform release assembler and smoke tests**: Consolidate release assembly and end-to-end smoke testing into a shared cross-platform builder (`scripts/build_release.py`, preserving `scripts/build_windows_release.py` compatibility) that creates deterministic `.zip` (Windows) and symlink/permission-preserving `.tar.gz` (Linux/macOS) archives and verifies isolated first-run startup, 47-table DB bootstrap, `/`, `/api/stats`, and running-instance detection on each target OS.
+- **Multi-OS GitHub Actions release workflow**: Extend `.github/workflows/release.yml` (triggered strictly on `v*` tags and manual `workflow_dispatch`, never on PRs) to build and smoke-test `win64`, `linux-x64`, and `macos-arm64` in parallel, plus an optional `macos-x64` job (opt-in on `workflow_dispatch` via `include_macos_x64` and included on `v*` tag releases), publishing all produced archives and `.sha256` checksums to the GitHub Release.
+- **End-user and developer documentation updates**: Update `README.md`, `docs/en/` and `docs/de/` installation/CLI pages (including macOS `com.apple.quarantine` handling for browser-downloaded archives), `DEVELOPMENT.md`, `CHANGELOG.md`, and `.github/development-journal.md`.
+
+## Capabilities
+
+### New Capabilities
+
+### Modified Capabilities
+- `prebuilt-release-package`: Expand self-contained prebuilt release packaging, isolated runtime guarantees, POSIX launcher behavior, and tag-triggered CI smoke verification from Windows-only to Windows (`win64`), Linux (`linux-x64`), and macOS (`macos-arm64`, plus optional `macos-x64`).
+
+## Impact
+
+- **Packaging & scripts**: New `packaging/posix/tblight` launcher and `scripts/build_release.py` cross-platform assembler; `scripts/build_windows_release.py` delegates to the shared assembler for backward compatibility.
+- **CLI (`tblight.py`)**: Isolated subprocess flags in packaged mode, POSIX `./tblight` conflict hint, and cross-platform `--help` database path text (no backend API or SQLite schema changes; `app.py` stays strictly decoupled from Firebird 2.1 migration modules).
+- **CI/CD (`.github/workflows/release.yml`)**: Adds `linux-x64` (`ubuntu-latest`), `macos-arm64` (`macos-latest`), and optional `macos-x64` (`macos-15-intel`) packaging + smoke-test jobs; `ci.yml` PR workflow remains unchanged.
+- **Tests**: Expands `test_release_packaging.py` and `test_tblight_cli.py` to cover `.tar.gz` assembly (symlinks, executable modes, `.pth` isolation, SHA-256 rejection, forbidden-file blocking), POSIX launcher/isolation behavior, and multi-OS workflow contracts.
+- **Documentation**: Updates `README.md`, `docs/en/installation.md`, `docs/de/installation.md`, `docs/en/backup-and-catalogs.md`, `docs/de/sicherung-und-kataloge.md`, `docs/en/index.md`, `docs/de/index.md`, `DEVELOPMENT.md`, `CHANGELOG.md`, and `.github/development-journal.md`.

@@ -1,0 +1,76 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Self-contained Linux and macOS release archives
+The release pipeline SHALL produce portable `.tar.gz` archives paired with `.sha256` checksum files for `linux-x64` and `macos-arm64` (and optionally `macos-x64`) that run offline without pre-installed Python or Node.js, containing an isolated prebuilt Python runtime, pinned runtime dependencies, prebuilt static web UI assets, canonical schema and reference seed files, application and migration CLIs, and an executable POSIX `tblight` launcher.
+
+#### Scenario: POSIX release archive omits Node.js runtime and pre-created database files and preserves permissions
+- **WHEN** a Linux or macOS release archive (`tblight-<tag>-<target>.tar.gz`) is assembled from a clean Git checkout
+- **THEN** the archive SHALL include the prebuilt static web UI assets, canonical SQL schema/seed files, and an executable `tblight` launcher (`0755`), SHALL preserve runtime symlinks and executable permissions, SHALL NOT include a Node.js runtime, SHALL NOT contain a pre-created `TB6.sqlite` file, and SHALL NOT contain personal logbook records or non-source region catalog data
+
+#### Scenario: Bundled POSIX Python runtime is isolated from host environment across server and subcommands
+- **WHEN** the packaged `./tblight` launcher or a dispatched subcommand (`./tblight init`, `./tblight backup`, `./tblight migrate`) runs on a Linux or macOS machine that has a different system Python installation, user site-packages, or a conflicting `PYTHONPATH` environment variable
+- **THEN** both the launcher process and its dispatched subprocesses SHALL resolve dependencies strictly from the bundled isolated runtime without failing or importing host or user site-packages
+
+## MODIFIED Requirements
+
+### Requirement: Default server launch and automatic browser opening
+Invoking the packaged launcher with no arguments or with the `serve` subcommand SHALL start the web backend on `127.0.0.1:8000` by default with auto-reload disabled, print the active database path and web UI URL, and open the default browser to the running URL once the server is accepting connections.
+
+#### Scenario: Double-click launch opens the web UI on localhost
+- **WHEN** a user invokes the Windows launcher (`tblight.cmd`) with no arguments on a machine where port `8000` is free
+- **THEN** the backend SHALL bind to `127.0.0.1:8000` with auto-reload disabled, print the resolved database path and `http://127.0.0.1:8000`, serve the prebuilt SPA and `/api/*` endpoints, and open `http://127.0.0.1:8000` in the default web browser
+
+#### Scenario: POSIX CLI launch opens the web UI on localhost
+- **WHEN** a user invokes the Linux or macOS launcher (`./tblight`) with no arguments on a machine where port `8000` is free
+- **THEN** the backend SHALL bind to `127.0.0.1:8000` with auto-reload disabled, print the resolved database path and `http://127.0.0.1:8000`, serve the prebuilt SPA and `/api/*` endpoints, and open `http://127.0.0.1:8000` in the default web browser
+
+#### Scenario: Browser auto-open can be suppressed and port overridden
+- **WHEN** a user invokes `tblight serve --port 8123 --no-browser`
+- **THEN** the backend SHALL bind to `127.0.0.1:8123` and SHALL NOT open a browser window
+
+### Requirement: Running-instance detection and port conflict handling
+When the target localhost port is already occupied during `serve` startup, the launcher SHALL distinguish an already-running Tourenbuch light instance from an unrelated process and respond cleanly without crashing silently.
+
+#### Scenario: Re-launching while Tourenbuch light is already running
+- **WHEN** Tourenbuch light is already serving on `127.0.0.1:8000` and the user launches `tblight.cmd`, `./tblight`, or `tblight serve` again
+- **THEN** the launcher SHALL detect the running Tourenbuch light instance, open `http://127.0.0.1:8000` in the default browser (unless `--no-browser` is passed), print an informational message, and exit with status 0
+
+#### Scenario: Unrelated process occupies the target port
+- **WHEN** an unrelated local process is already listening on `127.0.0.1:8000` and the user runs `tblight serve`
+- **THEN** the launcher SHALL exit non-zero with a clear error message naming the occupied port and recommending `tblight.cmd serve --port <port>` on Windows or `./tblight serve --port <port>` on Linux and macOS, and the Windows double-click launcher SHALL pause so the error remains readable before closing
+
+### Requirement: Upgrade-safe database path resolution
+The launcher SHALL resolve the runtime SQLite database path using a deterministic precedence order that preserves user logbook data across version-folder upgrades while supporting explicit overrides and portable folder installs.
+
+#### Scenario: Explicit override takes highest precedence
+- **WHEN** `--db <path>` or `TB_DB_PATH` is set
+- **THEN** the launcher SHALL use that exact database path regardless of whether `TB6.sqlite` exists next to the launcher or in the OS user-data directory
+
+#### Scenario: Portable database next to launcher overrides OS user-data default
+- **WHEN** neither `--db` nor `TB_DB_PATH` is set and a `TB6.sqlite` file exists next to the launcher (or in the repository root for a source checkout)
+- **THEN** the launcher SHALL use that local `TB6.sqlite` file
+
+#### Scenario: Packaged default uses OS user-data directory
+- **WHEN** running from a packaged release without `--db`, without `TB_DB_PATH`, and without a `TB6.sqlite` next to the launcher
+- **THEN** the launcher SHALL resolve the database path to `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` on Windows, `~/Library/Application Support/TourenbuchLight/TB6.sqlite` on macOS, and `$XDG_DATA_HOME/tourenbuch-light/TB6.sqlite` (defaulting to `~/.local/share/tourenbuch-light/TB6.sqlite`) on Linux so extracting a newer release into a new folder automatically reuses the user's existing logbook
+
+### Requirement: Reproducible tag-triggered GitHub Release pipeline with smoke verification
+The repository SHALL provide an automated release workflow triggered on `v*` version tags (and manual dry-run dispatch, never on pull requests) that gates publication on full backend/frontend checks, checksum-verifies every downloaded Python runtime, smoke-tests each assembled OS package natively end-to-end, and publishes the archives and checksums with release notes extracted from `CHANGELOG.md`.
+
+#### Scenario: Tag push publishes verified Windows release assets
+- **WHEN** a `v*` version tag is pushed and all backend tests, frontend checks, embeddable Python SHA-256 verification, and packaged Windows smoke tests (`GET /` and `GET /api/stats` returning HTTP 200 against a fresh temp database) pass
+- **THEN** the workflow SHALL publish `tblight-<tag>-win64.zip` and `tblight-<tag>-win64.zip.sha256` to the GitHub Release for `<tag>` with release notes extracted from `CHANGELOG.md`
+
+#### Scenario: Tag push publishes verified Linux and macOS release assets
+- **WHEN** a `v*` version tag is pushed and all backend tests, frontend checks, runtime SHA-256 verifications, and native Linux and macOS packaged smoke tests (`GET /` and `GET /api/stats` returning HTTP 200 against a fresh temp database, plus running-instance detection) pass
+- **THEN** the workflow SHALL publish `tblight-<tag>-linux-x64.tar.gz`, `tblight-<tag>-macos-arm64.tar.gz`, and (when enabled) `tblight-<tag>-macos-x64.tar.gz` together with their matching `.sha256` files to the GitHub Release for `<tag>` with release notes extracted from `CHANGELOG.md`
+
+#### Scenario: Failed verification blocks release publication
+- **WHEN** any test, runtime checksum check, or packaged OS smoke test fails on an enabled target
+- **THEN** the workflow SHALL fail without publishing a GitHub Release
+
+#### Scenario: Manual dry-run builds and verifies without publishing
+- **WHEN** a maintainer triggers the release workflow manually via `workflow_dispatch`
+- **THEN** the workflow SHALL build and smoke-test `win64`, `linux-x64`, and `macos-arm64` (plus `macos-x64` only when `include_macos_x64` is enabled) and upload them as workflow artifacts without creating or modifying a GitHub Release
