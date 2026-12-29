@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Split documentation cleanly into bilingual end-user manuals on GitHub Pages vs. repo-only developer and technical migration docs (#42):
+  - Added an isolated VitePress documentation site under `docs/` serving strictly separated English (`/`) and German (`/de/`) end-user guides with start-screen banner, anonymized DE/EN screenshots (fictional pioneers *Oscar Schuster* & *Oliver Perry-Smith* plus the anonymized statistics view), and acknowledgements for **Iven Eissner** (25+ years of original *Tourenbuch* versions) and **Jörg Brutscher** / `sandsteinklettern.de` (Elbsandstein summit geolocations).
+  - Consolidated documentation images under `docs/assets/` (retiring `screenshots/`), shortened `README.md` into a project overview, removed Firebird 2.1 from mandatory prerequisites in `SETUP.md`, and extracted all technical Firebird 2.1 migration instructions into `MIGRATION.md`.
+  - Added automated Markdown linting (`markdownlint-cli2`, excluding `openspec/**`), offline internal link/anchor verification, VitePress dead-link build checks, and GitHub Pages deployment in `.github/workflows/docs.yml`.
+
 ### Fixed
 
 - Added initial logbook owner (`NUTZER`) setup flow for empty databases in the backend API (`POST /api/nutzer`) and web UI (#79):
