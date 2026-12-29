@@ -20,7 +20,7 @@
 ## 4. GitHub Actions Release Workflow & Documentation
 
 - [x] 4.1 Add `.github/workflows/release.yml` triggered on `push: tags: ['v*']` and `workflow_dispatch`, gating `package-windows` (`windows-latest`) on backend `test` and `frontend` checks, running `scripts/build_windows_release.py` + packaged Windows smoke test (`GET /`, `GET /api/stats`, first-run DB bootstrap, running-instance detection, isolated `PYTHONPATH`), uploading artifacts on dry runs, and publishing `tblight-<tag>-win64.zip` + `.sha256` with extracted `CHANGELOG.md` notes on `v*` tags; add workflow validation tests in `test_release_packaging.py` and verify `py -m pytest test_release_packaging.py -v` passes.
-- [ ] 4.2 Update `README.md`, `SETUP.md`, `DEVELOPMENT.md`, `CHANGELOG.md`, and `.github/development-journal.md` to document Windows 11 prebuilt release usage, upgrade-safe `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` vs. portable override, one-time SmartScreen Mark-of-the-Web note, and `tblight.cmd` subcommands (including Firebird 2.1 migration) while keeping contributor source-checkout docs distinct; verify documented `tblight.py --help` and subcommand `--help` invocations match actual output.
+- [x] 4.2 Update `README.md`, `SETUP.md`, `DEVELOPMENT.md`, `CHANGELOG.md`, and `.github/development-journal.md` to document Windows 11 prebuilt release usage, upgrade-safe `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` vs. portable override, one-time SmartScreen Mark-of-the-Web note, and `tblight.cmd` subcommands (including Firebird 2.1 migration) while keeping contributor source-checkout docs distinct; verify documented `tblight.py --help` and subcommand `--help` invocations match actual output.
 
 ## 5. End-to-End Verification
 

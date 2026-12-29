@@ -491,7 +491,7 @@ def format_top_level_help() -> str:
     lines = [
         "usage: tblight [command] [options]",
         "",
-        "Tourenbuch light — SQLite climbing logbook server and CLI tools.",
+        "Tourenbuch light - SQLite climbing logbook server and CLI tools.",
         "",
         "Running without a command starts the local server on http://127.0.0.1:8000",
         "and opens your default web browser (equivalent to `tblight serve`).",

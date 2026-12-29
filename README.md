@@ -14,10 +14,52 @@ Reference source page:
 
 ## Project Scope
 
+- Self-contained prebuilt Windows 11 release package (`tblight-<tag>-win64.zip`, no Python or Node.js required; see Quick Start below) and thin subcommand CLI (`tblight.py` / `tblight.cmd`)
 - Firebird-free canonical SQLite database bootstrap (`init_db.py`), migrated-database cleanup (`clean_db.py`), and atomic SQLite backup & validated restore (`backup_db.py`, `/api/backup/*`, `/datenbank`)
 - Firebird 2.1 to SQLite migration tooling (`fdb_restore.py`, `migrate_to_sqlite.py`)
 - Read/write API and a web UI (React single-page app) for browsing and analysis
 - Migration fidelity validation and promotion gate
+
+## Quick Start (Windows 11 Prebuilt Release)
+
+End users on Windows 11 do **not** need to install Python or Node.js (only **Firebird 2.1** if migrating an existing Tourenbuch VI backup):
+
+1. Download `tblight-vX.Y.Z-win64.zip` (and optionally `tblight-vX.Y.Z-win64.zip.sha256`) from [GitHub Releases](https://github.com/xtough/tblight/releases).
+2. Extract the archive to any folder and double-click **`tblight.cmd`**.
+   - **First launch note (Windows SmartScreen)**: Downloaded `.cmd` archives carry Windows' Mark of the Web and may show a one-time SmartScreen prompt — choose **More info -> Run anyway**. The bundled `runtime\python.exe` is officially signed by the Python Software Foundation.
+3. On first start, `tblight.cmd` automatically initializes an empty canonical SQLite database, starts the local backend on `http://127.0.0.1:8000`, and opens your default web browser.
+   - Keep the console window open while using the app; close it (or press `Ctrl+C`) to stop cleanly.
+   - Double-clicking `tblight.cmd` again while Tourenbuch light is already running simply opens a new browser tab.
+   - To start with pre-populated climbing areas (such as *Sächsische Schweiz*), download a standalone `.tblight.zip` starter package from GitHub Releases and import it on the **Database** (`/datenbank`) tab.
+
+### Database Location & Safe Upgrades
+
+The release archive never includes a pre-created `TB6.sqlite` file, so extracting a new version never overwrites your logbook. Database path resolution follows this precedence:
+
+1. Explicit `--db <path>` flag or `TB_DB_PATH` environment variable (fails fast if missing; never silently creates a file at a typoed path).
+2. **Portable mode**: if a `TB6.sqlite` file exists directly next to `tblight.cmd`, that file is used.
+3. **Default (upgrade-safe)**: `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` — stays outside OneDrive-synced `Documents\` and is automatically reused when you extract a newer release into a new folder.
+
+### Packaged CLI Subcommands (`tblight.cmd`)
+
+Run `tblight.cmd` from PowerShell or Command Prompt to access maintenance and Firebird 2.1 migration tools using the bundled Python runtime:
+
+```powershell
+# Start server on a custom port without opening a browser
+.\tblight.cmd serve --port 8001 --no-browser
+
+# Inspect all commands and options
+.\tblight.cmd --help
+.\tblight.cmd serve --help
+.\tblight.cmd backup --help
+
+# Migrate an existing Tourenbuch VI backup (requires Firebird 2.1 installed)
+.\tblight.cmd restore-fdb "TB Sicherung.fbk.zip"
+.\tblight.cmd migrate --tbbackup .\TB6DATENBANK.FDB
+.\tblight.cmd clean --in-place
+```
+
+For contributor source builds (Windows, macOS, Linux), see [SETUP.md](SETUP.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Starting from Scratch (No Firebird Required)
 

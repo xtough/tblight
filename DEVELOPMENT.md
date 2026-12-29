@@ -65,6 +65,8 @@ Remember to remove temporary local test files (`TB6_fresh.sqlite`, `TB6_clean.sq
 All runtime and database CLIs provide self-describing `--help` output without touching any database:
 
 ```bash
+py tblight.py --help
+py tblight.py serve --help
 py init_db.py --help
 py clean_db.py --help
 py backup_db.py --help
@@ -72,6 +74,20 @@ py backup_db.py backup --help
 py backup_db.py restore --help
 py app.py --help
 ```
+
+## Local Windows Release Assembly & Smoke Test
+
+On Windows, you can assemble and end-to-end smoke-test the prebuilt Windows 11 embeddable archive locally (requires a current `frontend/dist/` build from `npm run build` in `frontend/`):
+
+```powershell
+# Assemble release_build/tblight-v0.0.0-dev-win64.zip (+ .sha256) and run the isolated smoke test
+py scripts/build_windows_release.py --version v0.0.0-dev --smoke-test
+
+# Preview GitHub Release notes extracted from CHANGELOG.md
+py scripts/extract_changelog.py --tag v0.1.0
+```
+
+`release_build/` is git-ignored and never committed. Automated GitHub Releases run in `.github/workflows/release.yml` on `v*` tags (and support manual `workflow_dispatch` dry runs without publishing).
 
 ## Running Tests & Checks
 

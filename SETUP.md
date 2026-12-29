@@ -50,13 +50,14 @@ After updating:
 
 Distribution options for the web UI:
 
-- **A (current):** local source build at setup time (requires Node.js).
+- **A (contributor source checkout):** local source build at setup time (requires Node.js).
 - **B (rejected):** committed build output.
-- **C (planned, issue #9):** prebuilt release package via GitHub Releases, without Node.js.
+- **C (prebuilt release, issue #9):** self-contained Windows 11 `.zip` via GitHub Releases (`tblight-<tag>-win64.zip`), bundling prebuilt static `frontend/dist/` assets and the official PSF-signed Python 3.12 Windows embeddable runtime — zero local Node.js or Python installation required (see [README.md](README.md)).
 
 ## Canonical Environment Variables
 
-- `TB_DB_PATH`: path to runtime SQLite database (`TB6.sqlite` in repo root by default); honored by `app.py`, `init_db.py`, and `clean_db.py`
+- `TB_DB_PATH`: path to runtime SQLite database (`TB6.sqlite` in repo root by default for source checkouts; overrides portable and `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` defaults in `tblight.py`)
+- `TB_REPORT_DIR`: directory for migration fidelity validation reports (`validation_reports/` in repo root by default)
 - `TBBACKUP`: path to Firebird input database/backup file (TB6 migration only)
 - `TB_FIREBIRD_HOST`: Firebird host (`localhost` default)
 - `TB_FIREBIRD_USER`: Firebird user (`SYSDBA` default)
