@@ -245,4 +245,76 @@ describe('Wege map integration and detail-pane shortcuts', () => {
       await waitFor(() => expect(currentUrl(history)).toBe(startUrl))
     },
   )
+
+  it('coordinates live click-to-place on the main map in view=map while preserving unsaved form edits', async () => {
+    const spy = setupApi({
+      '/gipfeltypen': [{ ID: 1, TYP: 'Gipfel' }],
+      '/gipfelgruppen': [],
+      '/q': [{ ID: 0, Q: '~' }],
+      '/status': [{ ID: 0, STATUS: 'keine' }],
+    })
+    // Intercept PUT /api/gipfel/88 cleanly
+    const origImpl = spy.getMockImplementation()
+    spy.mockImplementation(async (input, init) => {
+      if (input instanceof Request && input.method === 'PUT' && requestUrl(input).pathname === '/api/gipfel/88') {
+        const body = (await input.clone().json()) as Record<string, unknown>
+        return new Response(
+          JSON.stringify({ ...fx.gipfelDetail, ...body }),
+          { status: 200 },
+        )
+      }
+      return origImpl!(input, init)
+    })
+
+    const user = userEvent.setup()
+    renderApp('/wege?view=map&gebiet=12&sel=gipfel%3A88')
+
+    const canvas = await screen.findByTestId('mock-map-canvas')
+    const pane = await screen.findByRole('complementary', { name: 'Schrammtorwächter' })
+    await user.click(within(pane).getByRole('button', { name: 'Bearbeiten' }))
+
+    // Edit name first (dirty draft)
+    const nameInput = within(pane).getByRole('textbox', { name: 'Name' })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Schrammtorwächter (neu)')
+
+    // Activate live pick mode on main map
+    await user.click(within(pane).getByRole('button', { name: 'Auf Karte wählen' }))
+    await waitFor(() => expect(canvas).toHaveAttribute('data-pick-mode', 'true'))
+
+    // Click a point on the main map -> updates coordinates while preserving dirty name, zero PUTs yet
+    await user.click(within(canvas).getByRole('button', { name: 'pick-point' }))
+    expect(within(pane).getByRole('textbox', { name: 'Koordinaten (WGS84 — DD, DDM oder DMS)' })).toHaveValue(
+      '50.918123, 14.225456',
+    )
+    expect(nameInput).toHaveValue('Schrammtorwächter (neu)')
+    expect(
+      spy.mock.calls.filter(([input]) => input instanceof Request && input.method === 'PUT'),
+    ).toHaveLength(0)
+
+    // Save persists both name and picked coordinates and refreshes /api/gipfel/map
+    const mapCallsBefore = spy.mock.calls.filter(
+      ([input]) => requestUrl(input).pathname === '/api/gipfel/map',
+    ).length
+    await user.click(within(pane).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(
+        spy.mock.calls.filter(([input]) => input instanceof Request && input.method === 'PUT'),
+      ).toHaveLength(1),
+    )
+    const putReq = spy.mock.calls.find(
+      ([input]) => input instanceof Request && input.method === 'PUT',
+    )![0] as Request
+    expect(await putReq.json()).toEqual({
+      GIPFEL: 'Schrammtorwächter (neu)',
+      GEBIET_ID: 12,
+      GPS_B: 50.918123,
+      GPS_L: 14.225456,
+    })
+    await waitFor(() =>
+      expect(
+        spy.mock.calls.filter(([input]) => requestUrl(input).pathname === '/api/gipfel/map').length,
+      ).toBeGreaterThan(mapCallsBefore),
+    )
+  })
 })

@@ -24,8 +24,8 @@
 
 ## 5. Guidebook Coordinate Input & Click-to-Place Editing
 
-- [ ] 5.1 Upgrade `SummitEditor.tsx` to use the unified DD/DDM/DMS coordinate text input with live normalized WGS84 decimal-degree preview, validation feedback, explicit clear, and preserved dirty-diff / valid-zero semantics; verify with `SummitEditor.test.tsx` covering DD/DDM/DMS saves, invalid-input blocking, untouched `0`, and explicit clear to `null`.
-- [ ] 5.2 Add click-to-place coordinate picking to `SummitEditor.tsx`: coordinate live pick mode on the main map when `WegeView` is in `view=map` (preserving dirty drafts under `EditorGuard`), and open a lazy-loaded `MapCoordinatePickerModal` when editing from `Tree` or `List` mode (initialized to existing coordinates or geocoded sibling summits in the summit's `Gebiet`/`Region`); verify with Vitest tests covering both pick flows, cancellation without writes, and query cache invalidation on Save.
+- [x] 5.1 Upgrade `SummitEditor.tsx` to use the unified DD/DDM/DMS coordinate text input with live normalized WGS84 decimal-degree preview, validation feedback, explicit clear, and preserved dirty-diff / valid-zero semantics; verify with `SummitEditor.test.tsx` covering DD/DDM/DMS saves, invalid-input blocking, untouched `0`, and explicit clear to `null`.
+- [x] 5.2 Add click-to-place coordinate picking to `SummitEditor.tsx`: coordinate live pick mode on the main map when `WegeView` is in `view=map` (preserving dirty drafts under `EditorGuard`), and open a lazy-loaded `MapCoordinatePickerModal` when editing from `Tree` or `List` mode (initialized to existing coordinates or geocoded sibling summits in the summit's `Gebiet`/`Region`); verify with Vitest tests covering both pick flows, cancellation without writes, and query cache invalidation on Save.
 
 ## 6. Integration, Offline Boundary & Browser Smoke Verification
 
