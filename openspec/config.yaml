@@ -1,22 +1,26 @@
 schema: spec-driven
 
 context: |
-  Project: Tourenbuch light — an unofficial reverse-engineering and lightweight web successor
-  to Tourenbuch VI (2012), a German rock climbing logbook application by Iven Eissner
-  (http://www.gipfelbuch.de/tourenbuch/).
-  Goal: SQLite-backed web application (read and write) migrated from the original Firebird
-  database, enabling users to sunset Tourenbuch VI and maintain their climbing logbook
-  directly in SQLite.
+  Project: Tourenbuch light — a lightweight, offline-ready, SQLite-backed web climbing
+  logbook inspired by Tourenbuch VI (2012) by Iven Eissner (http://www.gipfelbuch.de/tourenbuch/).
+  Goal: Standalone SQLite-backed web application (read and write) that users can start
+  from scratch (prebuilt Windows 11 release or source bootstrap + optional catalog packages),
+  with an optional migration pipeline enabling existing Tourenbuch VI users to move their
+  Firebird history into SQLite.
 
-  Tech stack: Python, FastAPI, sqlite3; React 19 + TypeScript + Vite SPA
-  Source database: Firebird 2.1 (TB6DATENBANK.FDB, charset ISO8859_1)
-  Runtime database: SQLite (TB6.sqlite)
+  Runtime database: canonical 47-table SQLite (TB6.sqlite, bootstrapped via init_db.py)
+  Optional migration source: Firebird 2.1 (TB6DATENBANK.FDB, ODS 11.1, charset ISO8859_1)
   Python venv: tb/ (cross-platform) or .venv/
+  End-user docs: isolated VitePress site under docs/ (EN at '/', DE at '/de/', GitHub Pages);
+  developer/technical docs remain repo-only.
 
   Architectural constraint: TB6.sqlite is the sole contract between migration and the
   application/UI; backend and migration modules remain strictly decoupled.
   Fidelity gate: candidate SQLite must pass validate_migration_fidelity.py before promotion to TB6.sqlite.
-  Firebird tooling constraint: all Firebird tools (gbak, isql) must be version 2.1. The TB6 database format was created with Firebird 2.1; later versions use incompatible formats. Do not use or recommend Firebird 3, 4, or 5 tools.
+  Firebird tooling constraint: migration requires Firebird 2.1 (tested with 2.1.7 full Server
+  package — Superserver/Classic service + gbak + isql, not Embedded ZIP). TB6 databases use
+  ODS 11.1 and migration SQL uses TRIM(); neither Firebird 1.5 nor Firebird 3, 4, or 5 tools
+  are supported. Do not use or recommend Firebird versions other than 2.1.
 
   Domain glossary:
   - Gebiet / Gebiete: climbing area(s)
