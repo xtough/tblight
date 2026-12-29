@@ -47,8 +47,8 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Python version, and Node.js version (plus Firebird 2.1 version if migration-related).
-      placeholder: "e.g. Windows 11, Python 3.12, Node.js 24 LTS"
+      description: Tourenbuch light version (prebuilt release tag or source checkout), OS, and Python/Node.js versions if running from source (plus Firebird 2.1 version if migration-related).
+      placeholder: "e.g. v1.0.0 Windows release (or source checkout on Windows 11, Python 3.12, Node.js 24 LTS)"
     validations:
       required: true
   - type: textarea

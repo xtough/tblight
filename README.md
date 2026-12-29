@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/xtough/tblight/actions/workflows/ci.yml/badge.svg)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/xtough/tblight/badges/coverage.json)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/xtough/tblight)](https://github.com/xtough/tblight/releases/latest)
 [![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](LICENSE)
 
 **Tourenbuch light** is a lightweight, SQLite-backed web application and unofficial reverse-engineering / data-migration reimplementation of the 2012-era *Tourenbuch VI* climbing logbook application.
@@ -353,6 +354,10 @@ already-accepted `TB6.sqlite` without running a new migration.
 For environment variables, compatibility notes, and canonical commands on Windows/macOS/Linux, see [SETUP.md](SETUP.md).
 For developer workflows, non-destructive testing with `TB_DB_PATH`, and schema maintenance, see [DEVELOPMENT.md](DEVELOPMENT.md).
 For the fidelity gate, check classification, and validation report format, see [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md).
+
+## Versioning & Releases
+
+**Tourenbuch light** adheres to [Semantic Versioning (SemVer)](https://semver.org/) (`vMAJOR.MINOR.PATCH`). Release notes are maintained in [CHANGELOG.md](CHANGELOG.md), and prebuilt packages are published on [GitHub Releases](https://github.com/xtough/tblight/releases). For supported versions and security reporting, see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

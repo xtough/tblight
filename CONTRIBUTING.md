@@ -17,7 +17,7 @@ When creating a bug report, include:
 
 - A concise title and clear description of the problem.
 - Steps to reproduce the issue, including expected vs. actual behavior.
-- Environment details: operating system, Python version, Node.js version, and whether you are running against a fresh database (`init_db.py`) or a migrated Tourenbuch VI database.
+- Environment details: Tourenbuch light version (`v1.x.y` prebuilt release or source checkout), operating system, Python/Node.js versions (if running from source), and whether you are running against a fresh database (`tblight.cmd` / `init_db.py`) or a migrated Tourenbuch VI database.
 - Relevant error messages, logs, or API responses.
 
 **Privacy note:** Do not attach personal `TB6.sqlite` files, Firebird `.FDB`/`.fbk` backups, or exports containing private climbing notes or personal data to public issues.
