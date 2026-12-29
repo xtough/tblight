@@ -12,6 +12,7 @@ import {
   useDeleteWegMslDuplicate,
   useEditLookup,
   useGebietDetail,
+  useGipfelMap,
   useGradeUiaa,
   useGruppeDetail,
   useGruppen,
@@ -314,5 +315,53 @@ describe('query hooks', () => {
     expect(await (fetchSpy.mock.calls[4]![0] as Request).json()).toEqual({
       WEG: 'Memory', GIPFEL_ID: 1, msl: null,
     })
+  })
+
+  it('fetches typed summit map data with query filters and respects enabled flag', async () => {
+    const { fetchSpy, wrapper } = setup()
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          total: 2,
+          positioned: 1,
+          unpositioned: 1,
+          items: [
+            {
+              ID: 100,
+              GIPFEL: 'Falkenstein',
+              GPS_B: 50.91639,
+              GPS_L: 14.22167,
+              GEBIET_ID: 10,
+              GEBIET: 'Elbsandstein',
+              N_WEGE: 4,
+              N_BEGEHUNGEN: 2,
+              STATUS: 'led',
+            },
+          ],
+          unpositioned_items: [
+            { ID: 204, GIPFEL: 'Nebelturm', GEBIET_ID: 10, GEBIET: 'Elbsandstein', STATUS: 'unclimbed' },
+          ],
+        }),
+        { status: 200 },
+      ),
+    )
+
+    const disabled = renderHook(() => useGipfelMap({ gebiet_id: 10 }, false), { wrapper })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(disabled.result.current.data).toBeUndefined()
+
+    const { result } = renderHook(
+      () => useGipfelMap({ gebiet_id: 10, grdmin: 5, only_mine: true, search: 'Falk' }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    const url = new URL((fetchSpy.mock.calls[0]![0] as Request).url)
+    expect(url.pathname).toBe('/api/gipfel/map')
+    expect(url.searchParams.get('gebiet_id')).toBe('10')
+    expect(url.searchParams.get('grdmin')).toBe('5')
+    expect(url.searchParams.get('only_mine')).toBe('true')
+    expect(url.searchParams.get('search')).toBe('Falk')
+    expect(result.current.data?.positioned).toBe(1)
+    expect(result.current.data?.items[0]?.STATUS).toBe('led')
   })
 })

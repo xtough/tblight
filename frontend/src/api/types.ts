@@ -80,6 +80,11 @@ export type NutzerCreateInput = Schemas['NutzerCreatePayload']
 
 export type GipfelListItem = Schemas['GipfelListItem']
 export type GipfelParams = NonNullable<paths['/api/gipfel']['get']['parameters']['query']>
+export type GipfelMapParams = NonNullable<paths['/api/gipfel/map']['get']['parameters']['query']>
+export type SummitMapStatus = Schemas['SummitMapItem']['STATUS']
+export type SummitMapItem = Schemas['SummitMapItem']
+export type UnpositionedSummitItem = Schemas['UnpositionedSummitItem']
+export type SummitMapResponse = Schemas['SummitMapResponse']
 export type GipfelWeg = Schemas['GipfelWeg']
 export type GipfelDetail = Schemas['GipfelDetail']
 

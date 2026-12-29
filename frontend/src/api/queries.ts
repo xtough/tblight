@@ -5,6 +5,7 @@ import type {
   BegehungenTreeParams,
   BegehungInput,
   EditLookupName,
+  GipfelMapParams,
   GipfelParams,
   HierarchyDeleteRequest,
   HierarchySaveRequest,
@@ -61,6 +62,12 @@ export const queries = {
     }),
   gipfel: (params: GipfelParams) =>
     queryOptions({ queryKey: ['gipfel', params], queryFn: ({ signal }) => api.fetchGipfel(params, signal) }),
+  gipfelMap: (params: GipfelMapParams) =>
+    queryOptions({
+      queryKey: ['gipfel', 'map', params],
+      queryFn: ({ signal }) => api.fetchGipfelMap(params, signal),
+      placeholderData: keepPreviousData,
+    }),
   gipfelDetail: (id: number) =>
     queryOptions({ queryKey: ['gipfel', 'detail', id], queryFn: ({ signal }) => api.fetchGipfelDetail(id, signal) }),
   wege: (params: WegeParams) =>
@@ -127,6 +134,8 @@ export const useGradeUiaa = () => useQuery(queries.gradeUiaa())
 export const usePersonen = () => useQuery(queries.personen())
 export const usePersonDetail = (id: number) => useQuery(queries.personDetail(id))
 export const useGipfel = (params: GipfelParams) => useQuery(queries.gipfel(params))
+export const useGipfelMap = (params: GipfelMapParams, enabled = true) =>
+  useQuery({ ...queries.gipfelMap(params), enabled })
 export const useGipfelDetail = (id: number) => useQuery(queries.gipfelDetail(id))
 export const useWege = (params: WegeParams) => useQuery(queries.wege(params))
 export const useWegDetail = (id: number) => useQuery(queries.wegDetail(id))

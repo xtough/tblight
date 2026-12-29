@@ -30,7 +30,8 @@ export interface GebietSearch {
   weg?: number
 }
 
-export type WegeViewMode = 'tree' | 'list'
+export type WegeViewMode = 'tree' | 'list' | 'map'
+export type BegehungenViewMode = 'tree' | 'list'
 
 export type HierarchyLevel = 'land' | 'region' | 'gebiet' | 'gruppe' | 'gipfel' | 'weg'
 
@@ -76,7 +77,12 @@ export function optFlag(value: unknown): 1 | undefined {
 }
 
 /** View mode for /wege; 'tree' is the default and is omitted from the URL. */
-export function optWegeView(value: unknown): 'list' | undefined {
+export function optWegeView(value: unknown): 'list' | 'map' | undefined {
+  return value === 'list' || value === 'map' ? value : undefined
+}
+
+/** View mode for /begehungen; 'tree' is the default and is omitted from the URL. */
+export function optBegehungenView(value: unknown): 'list' | undefined {
   return value === 'list' ? 'list' : undefined
 }
 
@@ -90,7 +96,7 @@ export interface WegeSearch {
   grdmax?: number
   q?: string
   mine?: 1
-  view?: 'list'
+  view?: 'list' | 'map'
   page?: number
   sel?: HierarchyNodeKey
   /** Legacy deep-link param; always normalized into `sel` and cleared. */
@@ -154,7 +160,7 @@ export const parseBegehungenSearch = (s: Raw): BegehungenSearch => ({
   person: optInt(s.person),
   jahr: optInt(s.jahr),
   all: optFlag(s.all),
-  view: optWegeView(s.view),
+  view: optBegehungenView(s.view),
   page: optPage(s.page),
   beg: optInt(s.beg),
 })

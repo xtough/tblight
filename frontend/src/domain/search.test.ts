@@ -37,8 +37,9 @@ describe('primitive parsers', () => {
     expect(optPage(3)).toBe(3)
     expect(optPage('x')).toBeUndefined()
   })
-  it('optWegeView keeps list and omits tree/invalid values', () => {
+  it('optWegeView keeps list and map and omits tree/invalid values', () => {
     expect(optWegeView('list')).toBe('list')
+    expect(optWegeView('map')).toBe('map')
     expect(optWegeView('tree')).toBeUndefined()
     expect(optWegeView('other')).toBeUndefined()
     expect(optWegeView(null)).toBeUndefined()
@@ -103,6 +104,11 @@ describe('view search parsers', () => {
   })
   it('omits default tree view mode and invalid hierarchy ids', () => {
     expect(parseWegeSearch({ land: 0, region: 'bad', view: 'tree' })).toEqual({})
+    expect(parseWegeSearch({ view: 'map', gebiet: '10', sel: 'gipfel:100' })).toEqual({
+      view: 'map',
+      gebiet: 10,
+      sel: 'gipfel:100',
+    })
   })
   it('returns an empty object for empty input', () => {
     expect(parseWegeSearch({})).toEqual({})
@@ -117,6 +123,7 @@ describe('view search parsers', () => {
       beg: 5,
     })
     expect(parseBegehungenSearch({ all: '0', view: 'tree' })).toEqual({})
+    expect(parseBegehungenSearch({ view: 'map' })).toEqual({})
   })
   it('parses personen search with q, partners, sort, person and beg', () => {
     expect(optPersonenSort('count')).toBe('count')

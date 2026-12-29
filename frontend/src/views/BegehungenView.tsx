@@ -11,7 +11,7 @@ import breadcrumbStyles from '../components/HierarchyBreadcrumb.module.css'
 import { Paginator } from '../components/Paginator.tsx'
 import { QueryView } from '../components/StateViews.tsx'
 import { orDash, personName } from '../domain/format.ts'
-import type { BegehungenSearch, WegeViewMode } from '../domain/search.ts'
+import type { BegehungenSearch, BegehungenViewMode } from '../domain/search.ts'
 import {
   buildTemporalBreadcrumb,
   parseTemporalParams,
@@ -84,12 +84,12 @@ function BegehungenFilters({
   onViewChange,
 }: {
   initial: BegehungenFilter
-  viewMode: WegeViewMode
+  viewMode: BegehungenViewMode
   onlyMine: boolean
   hasOwner: boolean
   onApply: (f: BegehungenFilter) => void
   onToggleMine: (next: boolean) => void
-  onViewChange: (mode: WegeViewMode) => void
+  onViewChange: (mode: BegehungenViewMode) => void
 }) {
   const { t } = useI18n()
   const [filter, setFilter] = useState(initial)
@@ -227,7 +227,7 @@ export function BegehungenView() {
   const parsedRoute = parseTemporalParams(params)
   const selection = parsedRoute.valid ? parsedRoute.selection : undefined
   const hasPathSelection = params.year !== undefined
-  const viewMode: WegeViewMode =
+  const viewMode: BegehungenViewMode =
     !hasPathSelection && (search.view === 'list' || search.page !== undefined) ? 'list' : 'tree'
   const onlyMine = search.all !== 1
   const hasOwner = Boolean(owner.data?.owner)

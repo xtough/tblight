@@ -10,6 +10,7 @@ import type {
   CatalogImportResult,
   EditLookup,
   EditLookupName,
+  GipfelMapParams,
   GipfelParams,
   HierarchyDeleteRequest,
   HierarchySaveRequest,
@@ -183,6 +184,9 @@ export const createNutzer = async (payload: NutzerCreateInput, signal?: Signal) 
 
 export const fetchGipfel = async (params: GipfelParams, signal?: Signal) =>
   unwrap(await apiClient.GET('/api/gipfel', { params: { query: cleanQuery(params) }, signal }))
+
+export const fetchGipfelMap = async (params: GipfelMapParams, signal?: Signal) =>
+  unwrap(await apiClient.GET('/api/gipfel/map', { params: { query: cleanQuery(params) }, signal }))
 
 export const fetchGipfelDetail = async (id: number, signal?: Signal) =>
   unwrap(
