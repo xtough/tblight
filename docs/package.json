@@ -15,6 +15,9 @@
   },
   "devDependencies": {
     "markdownlint-cli2": "0.25.0",
-    "vitepress": "1.6.4"
+    "vitepress": "2.0.0-alpha.21"
+  },
+  "overrides": {
+    "katex": "0.19.4"
   }
 }
