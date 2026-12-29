@@ -269,17 +269,27 @@ class CheckResult:
         }
 
 
-def parse_args() -> argparse.Namespace:
+def default_report_dir() -> Path:
+    env_dir = os.getenv("TB_REPORT_DIR")
+    return Path(env_dir) if env_dir else DEFAULT_REPORT_DIR
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-db", default=str(DEFAULT_TARGET_DB), help="SQLite database to validate")
     parser.add_argument("--accepted-db", default=str(DEFAULT_ACCEPTED_DB), help="Accepted production SQLite path for metadata")
     parser.add_argument("--report", help="Explicit JSON report path")
+    parser.add_argument(
+        "--report-dir",
+        default=str(default_report_dir()),
+        help="Directory for timestamped JSON validation reports (TB_REPORT_DIR)",
+    )
     parser.add_argument("--tbbackup", default=os.getenv("TBBACKUP", str(DEFAULT_TBBACKUP)), help="Firebird backup/database file path (TBBACKUP)")
     parser.add_argument("--fb-host", default=os.getenv("TB_FIREBIRD_HOST", DEFAULT_FB_HOST), help="Firebird host used to build DSN")
     parser.add_argument("--fb-user", default=os.getenv("TB_FIREBIRD_USER", DEFAULT_FB_USER), help="Firebird user name")
     parser.add_argument("--fb-pass", default=os.getenv("TB_FIREBIRD_PASS", DEFAULT_FB_PASS), help="Firebird password")
     parser.add_argument("--isql", default=os.getenv("TB_ISQL_PATH"), help="Path to Firebird isql executable")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def apply_runtime(args: argparse.Namespace) -> None:
@@ -624,9 +634,10 @@ def write_report(report_path: Path, report: dict[str, Any]) -> None:
         latest_path.write_text(json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
 
 
-def default_report_path() -> Path:
+def default_report_path(report_dir: Path | None = None) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    return DEFAULT_REPORT_DIR / f"migration-fidelity-{stamp}.json"
+    base = report_dir if report_dir is not None else default_report_dir()
+    return base / f"migration-fidelity-{stamp}.json"
 
 
 def validate(target_db: Path, accepted_db: Path, report_path: Path) -> int:
@@ -670,7 +681,7 @@ def main() -> int:
     apply_runtime(args)
     target_db = Path(args.target_db)
     accepted_db = Path(args.accepted_db)
-    report_path = Path(args.report) if args.report else default_report_path()
+    report_path = Path(args.report) if args.report else default_report_path(Path(args.report_dir))
 
     if not preflight_diagnostics(target_db):
         return 2

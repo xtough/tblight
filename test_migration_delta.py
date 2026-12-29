@@ -447,3 +447,25 @@ def test_prompt_delta_acknowledgment_conflict_requires_overwrite(monkeypatch, ca
     assert "WARNING: Potential local-write conflict" in out
     assert "overwrite" in prompts[0]
 
+
+def test_validate_migration_fidelity_report_dir_env_and_flag_precedence(monkeypatch, tmp_path):
+    from pathlib import Path
+    import validate_migration_fidelity as vmf
+
+    monkeypatch.delenv("TB_REPORT_DIR", raising=False)
+    args_default = vmf.parse_args([])
+    assert Path(args_default.report_dir) == vmf.DEFAULT_REPORT_DIR
+    assert vmf.default_report_path().parent == vmf.DEFAULT_REPORT_DIR
+
+    env_dir = tmp_path / "env_reports"
+    monkeypatch.setenv("TB_REPORT_DIR", str(env_dir))
+    args_env = vmf.parse_args([])
+    assert Path(args_env.report_dir) == env_dir
+    assert vmf.default_report_path().parent == env_dir
+
+    flag_dir = tmp_path / "flag_reports"
+    args_flag = vmf.parse_args(["--report-dir", str(flag_dir)])
+    assert Path(args_flag.report_dir) == flag_dir
+    assert vmf.default_report_path(Path(args_flag.report_dir)).parent == flag_dir
+
+
