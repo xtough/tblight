@@ -125,6 +125,23 @@
   resize: vertical;
 }
 
+.checkboxField {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkboxInput {
+  accent-color: var(--accent);
+  width: 0.95rem;
+  height: 0.95rem;
+  cursor: pointer;
+}
+
 .error {
   margin: 0;
   font-size: 0.82rem;

@@ -114,3 +114,49 @@ describe('Language switch', () => {
     expect(document.documentElement.lang).toBe('en')
   })
 })
+
+describe('Ownerless first-run notice', () => {
+  it('renders a dismissible ownerless banner outside /personen and suppresses it on /personen', async () => {
+    mockApi({
+      '/owner': { owner: null },
+      '/personen': [],
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/wege', { lang: 'en' })
+
+    const setupLink = await screen.findByRole('link', { name: 'Set up in Persons' })
+    expect(screen.getByText(/No logbook owner configured yet/)).toBeInTheDocument()
+
+    // Navigating to /personen suppresses the global banner in favor of the inline notice
+    await user.click(setupLink)
+    await waitFor(() => expect(currentUrl(history)).toBe('/personen'))
+    expect(screen.queryByText(/No logbook owner configured yet/)).not.toBeInTheDocument()
+
+    // Returning to /wege shows the banner again until dismissed
+    await user.click(screen.getByRole('link', { name: 'Areas & routes' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/wege'))
+    expect(await screen.findByText(/No logbook owner configured yet/)).toBeInTheDocument()
+
+    // Dismiss hides it for the rest of the session across tabs
+    await user.click(screen.getByRole('button', { name: 'Dismiss notice' }))
+    expect(screen.queryByText(/No logbook owner configured yet/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Ascents' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/begehungen'))
+    expect(screen.queryByText(/No logbook owner configured yet/)).not.toBeInTheDocument()
+  })
+
+  it('does not show the ownerless banner when an owner exists or when /owner fails', async () => {
+    wegeApi()
+    renderApp('/wege', { lang: 'en' })
+    await screen.findByRole('link', { name: 'Areas & routes' })
+    expect(screen.queryByText(/No logbook owner configured yet/)).not.toBeInTheDocument()
+
+    vi.unstubAllGlobals()
+    mockApi({
+      '/owner': () => new Response(JSON.stringify({ detail: 'DB missing' }), { status: 503 }),
+    })
+    renderApp('/wege', { lang: 'en' })
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Areas & routes' }).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/No logbook owner configured yet/)).not.toBeInTheDocument()
+  })
+})

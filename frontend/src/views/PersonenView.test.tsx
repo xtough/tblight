@@ -14,6 +14,7 @@ interface StatefulPersonenMockOptions {
   initialPersonen?: Person[]
   initialDetails?: Record<number, PersonDetail>
   seilschaftCounts?: Record<number, number>
+  nutzerError?: { status: number; detail: string }
 }
 
 function jsonResponse(payload: unknown, status = 200) {
@@ -24,8 +25,15 @@ function jsonResponse(payload: unknown, status = 200) {
 }
 
 function setupPersonenApi(opts: StatefulPersonenMockOptions = {}) {
-  const { withOwner = true, seilschaftCounts = { 5: 12 } } = opts
-  let list: Person[] = (opts.initialPersonen ?? fx.personen).map((p) => ({ ...p }))
+  const { withOwner = true, seilschaftCounts = { 5: 12 }, nutzerError } = opts
+  let owner: { ID: number; NAME: string | null; VORNAME: string | null; SPITZNAME: string | null } | null = withOwner
+    ? { ...fx.owner.owner! }
+    : null
+  let list: Person[] = (opts.initialPersonen ?? fx.personen).map((p) => ({
+    ...p,
+    IS_OWNER: owner !== null && p.ID === owner.ID,
+    IS_NUTZER: owner !== null && p.ID === owner.ID ? true : withOwner ? p.IS_NUTZER : false,
+  }))
   const details: Record<number, PersonDetail> = {
     5: { ...fx.personDetail, summary: { ...fx.personDetail.summary }, begehungen: [...fx.personDetail.begehungen] },
     83: {
@@ -37,9 +45,9 @@ function setupPersonenApi(opts: StatefulPersonenMockOptions = {}) {
       GEST: null,
       NOTIZ: null,
       PRIOR: null,
-      IS_OWNER: true,
+      IS_OWNER: withOwner,
       IS_SEILPARTNER: false,
-      IS_NUTZER: true,
+      IS_NUTZER: withOwner,
       summary: {
         N_BEGEHUNGEN: 2987,
         N_LEAD: 2000,
@@ -98,7 +106,28 @@ function setupPersonenApi(opts: StatefulPersonenMockOptions = {}) {
     }
     calls.push({ method, path, search: url.search, body })
 
-    if (path === '/owner') return jsonResponse(withOwner ? fx.owner : { owner: null })
+    if (path === '/owner') return jsonResponse({ owner })
+    if (path === '/nutzer' && method === 'POST') {
+      if (nutzerError) return jsonResponse({ detail: nutzerError.detail }, nutzerError.status)
+      if (owner !== null) return jsonResponse({ detail: 'A logbook owner (NUTZER) already exists.' }, 409)
+      const payload = body as { PERSON: number }
+      const target = details[payload.PERSON]
+      if (!target) return jsonResponse({ detail: `Person ${payload.PERSON} not found` }, 404)
+      owner = { ID: target.ID, NAME: target.NAME, VORNAME: target.VORNAME, SPITZNAME: target.SPITZNAME }
+      details[target.ID] = { ...target, IS_OWNER: true, IS_NUTZER: true }
+      list = list.map((p) => (p.ID === target.ID ? { ...p, IS_OWNER: true, IS_NUTZER: true } : p))
+      return jsonResponse(
+        {
+          ID: 1,
+          PERSON: target.ID,
+          NAME: target.NAME,
+          VORNAME: target.VORNAME,
+          SPITZNAME: target.SPITZNAME,
+          IS_OWNER: true,
+        },
+        201,
+      )
+    }
     if (path === '/begehungen/501') return jsonResponse(fx.begehungDetail)
     if (path === '/personen' && method === 'GET') return jsonResponse(list)
 
@@ -334,5 +363,98 @@ describe('PersonenView', () => {
     await screen.findByRole('table', { name: 'Persons' })
     expect(screen.queryByRole('checkbox', { name: 'Only my rope partners' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '+ Person' })).toBeInTheDocument()
+    expect(screen.getByText(/No logbook owner is configured yet/)).toBeInTheDocument()
+  })
+
+  it('promotes an existing person to logbook owner via POST /api/nutzer and refreshes UI', async () => {
+    const { calls } = setupPersonenApi({ withOwner: false })
+    const user = userEvent.setup()
+    renderApp('/personen?person=99', { lang: 'en' })
+
+    const panel = await screen.findByRole('complementary', { name: 'Anton Kletter' })
+    expect(screen.getByText(/No logbook owner is configured yet/)).toBeInTheDocument()
+
+    const promoteBtn = within(panel).getByRole('button', { name: 'Set as logbook owner' })
+    await user.click(promoteBtn)
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/nutzer' && JSON.stringify(c.body) === '{"PERSON":99}')).toBe(true),
+    )
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: 'Set as logbook owner' })).not.toBeInTheDocument())
+    expect(within(panel).getByText('Me')).toBeInTheDocument()
+    expect(within(panel).getByText('User')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Delete' })).toBeDisabled()
+    expect(screen.queryByText(/No logbook owner is configured yet/)).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Only my rope partners' })).toBeInTheDocument()
+  })
+
+  it('pre-checks Set as logbook owner on an empty DB and chains create + promote', async () => {
+    const { calls } = setupPersonenApi({ withOwner: false, initialPersonen: [], initialDetails: {} })
+    const user = userEvent.setup()
+    const { history } = renderApp('/personen', { lang: 'en' })
+
+    await screen.findByText('No persons found.')
+    await user.click(screen.getByRole('button', { name: '+ Person' }))
+
+    const panel = await screen.findByRole('complementary', { name: 'New person' })
+    const checkbox = within(panel).getByRole('checkbox', { name: 'Set as logbook owner' })
+    expect(checkbox).toBeChecked()
+
+    await user.type(within(panel).getByLabelText('First name'), 'Ada')
+    await user.type(within(panel).getByLabelText('Last name'), 'Lovelace')
+    await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(currentUrl(history)).toBe('/personen?person=200'))
+    const createdPanel = await screen.findByRole('complementary', { name: 'Ada Lovelace' })
+    await waitFor(() => expect(within(createdPanel).getByText('Me')).toBeInTheDocument())
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/personen')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/nutzer' && JSON.stringify(c.body) === '{"PERSON":200}')).toBe(true)
+    expect(screen.queryByText(/No logbook owner is configured yet/)).not.toBeInTheDocument()
+  })
+
+  it('defaults Set as logbook owner unchecked when persons already exist in an ownerless DB', async () => {
+    const { calls } = setupPersonenApi({ withOwner: false })
+    const user = userEvent.setup()
+    renderApp('/personen', { lang: 'en' })
+
+    await screen.findByRole('table', { name: 'Persons' })
+    await user.click(screen.getByRole('button', { name: '+ Person' }))
+
+    const panel = await screen.findByRole('complementary', { name: 'New person' })
+    const checkbox = within(panel).getByRole('checkbox', { name: 'Set as logbook owner' })
+    expect(checkbox).not.toBeChecked()
+
+    await user.type(within(panel).getByLabelText('First name'), 'Grace')
+    await user.type(within(panel).getByLabelText('Last name'), 'Hopper')
+    await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+    await screen.findByRole('complementary', { name: 'Grace Hopper' })
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/personen')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/nutzer')).toBe(false)
+  })
+
+  it('surfaces promotion errors clearly while keeping a newly created person saved', async () => {
+    setupPersonenApi({
+      withOwner: false,
+      initialPersonen: [],
+      initialDetails: {},
+      nutzerError: { status: 409, detail: 'A logbook owner (NUTZER) already exists.' },
+    })
+    const user = userEvent.setup()
+    renderApp('/personen', { lang: 'en' })
+
+    await screen.findByText('No persons found.')
+    await user.click(screen.getByRole('button', { name: '+ Person' }))
+
+    const panel = await screen.findByRole('complementary', { name: 'New person' })
+    await user.type(within(panel).getByLabelText('First name'), 'Ada')
+    await user.type(within(panel).getByLabelText('Last name'), 'Lovelace')
+    await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+    const createdPanel = await screen.findByRole('complementary', { name: 'Ada Lovelace' })
+    expect(within(createdPanel).getByRole('alert')).toHaveTextContent(
+      'Logbook owner could not be set (A logbook owner (NUTZER) already exists.).',
+    )
+    expect(screen.getByText('Lovelace, Ada')).toBeInTheDocument()
   })
 })

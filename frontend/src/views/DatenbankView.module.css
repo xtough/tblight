@@ -49,6 +49,17 @@
   word-break: break-word;
 }
 
+.inlineLink {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inlineLink:hover {
+  opacity: 0.85;
+}
+
 .divider {
   border: none;
   border-top: 1px solid var(--border);

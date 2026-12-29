@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import {
@@ -7,7 +8,7 @@ import {
   previewCatalogImport,
   restoreBackup,
 } from '../api/endpoints.ts'
-import { useBackupStatus } from '../api/queries.ts'
+import { useBackupStatus, useOwner } from '../api/queries.ts'
 import type {
   BackupFormat,
   BackupRestoreResult,
@@ -18,7 +19,7 @@ import type {
   CatalogImportResult,
 } from '../api/types.ts'
 import { describeError, QueryView } from '../components/StateViews.tsx'
-import { formatBytes, formatCount, formatTimestamp } from '../domain/format.ts'
+import { formatBytes, formatCount, formatTimestamp, personName } from '../domain/format.ts'
 import type { MessageKey } from '../i18n/de.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './DatenbankView.module.css'
@@ -39,6 +40,8 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
 
 function StatusCard({ status }: { status: BackupStatus }) {
   const { t, locale } = useI18n()
+  const ownerQuery = useOwner()
+  const owner = ownerQuery.data?.owner ?? null
 
   return (
     <section className={styles.card}>
@@ -73,6 +76,23 @@ function StatusCard({ status }: { status: BackupStatus }) {
                     wege: formatCount(status.counts.wege, locale),
                     begehungen: formatCount(status.counts.begehungen, locale),
                   })}
+                </dd>
+              </>
+            ) : null}
+            {ownerQuery.isSuccess ? (
+              <>
+                <dt>{t('db.owner')}</dt>
+                <dd>
+                  {owner ? (
+                    personName(owner.VORNAME, owner.NAME) || owner.SPITZNAME || `#${owner.ID}`
+                  ) : (
+                    <>
+                      {t('db.ownerUnset')}{' '}
+                      <Link to="/personen" className={styles.inlineLink}>
+                        {t('db.ownerSetupLink')}
+                      </Link>
+                    </>
+                  )}
                 </dd>
               </>
             ) : null}

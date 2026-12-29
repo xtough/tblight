@@ -290,4 +290,33 @@ describe('DatenbankView', () => {
     expect(screen.getByRole('button', { name: 'Katalog jetzt importieren' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Vorschau prüfen' })).toBeEnabled()
   })
+
+  it('displays the active logbook owner in the status card when resolved', async () => {
+    mockApi({
+      '/backup/status': STATUS_PRESENT,
+      '/owner': { owner: { ID: 83, VORNAME: 'Max', NAME: 'Muster', SPITZNAME: null } },
+    })
+    renderApp('/datenbank', { lang: 'en' })
+
+    expect(await screen.findByText('Logbook owner')).toBeInTheDocument()
+    expect(screen.getByText('Max Muster')).toBeInTheDocument()
+  })
+
+  it('displays an unset owner indicator with a link to /personen when no owner exists', async () => {
+    mockApi({
+      '/backup/status': STATUS_PRESENT,
+      '/owner': { owner: null },
+      '/personen': [],
+    })
+    const user = userEvent.setup()
+    const { history } = renderApp('/datenbank', { lang: 'de' })
+
+    const statusHeading = await screen.findByRole('heading', { level: 3, name: 'Aktive Datenbank' })
+    const statusCard = statusHeading.closest('section')!
+    expect(within(statusCard).getByText('Logbuch-Inhaber')).toBeInTheDocument()
+    expect(within(statusCard).getByText(/Nicht festgelegt/)).toBeInTheDocument()
+
+    await user.click(within(statusCard).getByRole('link', { name: 'Unter Personen einrichten' }))
+    await waitFor(() => expect(currentUrl(history)).toBe('/personen'))
+  })
 })

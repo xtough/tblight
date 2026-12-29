@@ -32,9 +32,11 @@ export function PersonenView() {
 
   const ownerQuery = useOwner()
   const hasOwner = Boolean(ownerQuery.data?.owner)
+  const needsOwnerSetup = ownerQuery.isSuccess && !hasOwner
   const personenQuery = usePersonen()
 
   const [creating, setCreating] = useState(false)
+  const [promoteError, setPromoteError] = useState<string | null>(null)
 
   const updateSearch = (patch: Partial<PersonenSearch>, replace = true) => {
     void navigate({
@@ -54,8 +56,9 @@ export function PersonenView() {
 
   const hasDetailOpen = creating || search.person !== undefined
 
-  const handleCreated = (created: PersonDetail) => {
+  const handleCreated = (created: PersonDetail, error?: string) => {
     setCreating(false)
+    setPromoteError(error ?? null)
     const keepQuery = search.q && personMatchesQuery(created, search.q) ? search.q : undefined
     updateSearch({ person: created.ID, partners: undefined, q: keepQuery, beg: undefined }, false)
   }
@@ -110,6 +113,7 @@ export function PersonenView() {
         <div className={styles.addWrap}>
           <PrimaryButton
             onPress={() => {
+              setPromoteError(null)
               setCreating(true)
               if (search.beg !== undefined) updateSearch({ beg: undefined })
             }}
@@ -118,6 +122,8 @@ export function PersonenView() {
           </PrimaryButton>
         </div>
       </FilterBar>
+
+      {needsOwnerSetup ? <output className={styles.ownerNotice}>{t('personen.ownerSetupNotice')}</output> : null}
 
       <div className={hasDetailOpen ? `${styles.workspace} ${styles.workspaceSplit}` : styles.workspace}>
         <div className={styles.master}>
@@ -139,6 +145,7 @@ export function PersonenView() {
                     rowKey={(p) => p.ID}
                     rowClassName={(p) => (p.ID === search.person && !creating ? styles.selectedRow : undefined)}
                     onRowClick={(p) => {
+                      setPromoteError(null)
                       setCreating(false)
                       updateSearch({ person: p.ID, beg: undefined }, false)
                     }}
@@ -177,14 +184,27 @@ export function PersonenView() {
         </div>
 
         {creating ? (
-          <PersonCreatePanel onClose={() => setCreating(false)} onCreated={handleCreated} />
+          <PersonCreatePanel
+            canSetOwner={needsOwnerSetup}
+            defaultSetOwner={needsOwnerSetup && (personenQuery.data?.length ?? 0) === 0}
+            onClose={() => setCreating(false)}
+            onCreated={handleCreated}
+          />
         ) : search.person !== undefined ? (
           <PersonDetailPanel
             key={search.person}
             id={search.person}
-            onClose={() => updateSearch({ person: undefined, beg: undefined }, false)}
+            canPromoteOwner={needsOwnerSetup}
+            initialError={promoteError}
+            onClose={() => {
+              setPromoteError(null)
+              updateSearch({ person: undefined, beg: undefined }, false)
+            }}
             onOpenBegehung={(begId) => updateSearch({ beg: begId }, false)}
-            onDeleted={() => updateSearch({ person: undefined, beg: undefined })}
+            onDeleted={() => {
+              setPromoteError(null)
+              updateSearch({ person: undefined, beg: undefined })
+            }}
           />
         ) : null}
       </div>

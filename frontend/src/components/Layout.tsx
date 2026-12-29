@@ -1,5 +1,7 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
+import { useState } from 'react'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
+import { useOwner } from '../api/queries.ts'
 import type { MessageKey } from '../i18n/de.ts'
 import { isLang, type Lang } from '../i18n/lang.ts'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
@@ -62,6 +64,16 @@ export function NavTabs() {
 
 export function Layout() {
   const { t } = useI18n()
+  const ownerQuery = useOwner()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [ownerBannerDismissed, setOwnerBannerDismissed] = useState(false)
+
+  const showOwnerBanner =
+    ownerQuery.isSuccess &&
+    ownerQuery.data.owner === null &&
+    !ownerBannerDismissed &&
+    pathname !== '/personen'
+
   return (
     <AscentSessionProvider><EditorGuardProvider>
       <header className={styles.header}>
@@ -72,6 +84,24 @@ export function Layout() {
         <LanguageSwitch />
       </header>
       <main className={styles.main}>
+        {showOwnerBanner ? (
+          <output className={styles.ownerBanner}>
+            <span className={styles.ownerBannerText}>
+              {t('owner.setupBanner')}{' '}
+              <Link to="/personen" className={styles.ownerBannerLink}>
+                {t('owner.setupLink')}
+              </Link>
+            </span>
+            <button
+              type="button"
+              className={styles.ownerBannerDismiss}
+              aria-label={t('owner.dismiss')}
+              onClick={() => setOwnerBannerDismissed(true)}
+            >
+              ×
+            </button>
+          </output>
+        ) : null}
         <Outlet />
       </main>
     </EditorGuardProvider></AscentSessionProvider>

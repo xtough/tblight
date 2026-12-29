@@ -336,6 +336,12 @@ export const en: Record<MessageKey, string> = {
     'This person appears in {count} rope-team entries. Deleting removes only those entries — ascents remain intact. Delete anyway?',
   'personen.confirmDeleteForce': 'Delete permanently',
   'personen.cannotDeleteUser': 'Logbook users cannot be deleted.',
+  'personen.ownerSetupNotice':
+    'No logbook owner is configured yet. Create yourself as a new person or select an existing person to set as the logbook owner.',
+  'personen.setOwner': 'Set as logbook owner',
+  'personen.settingOwner': 'Setting owner…',
+  'personen.setOwnerCheckbox': 'Set as logbook owner',
+  'personen.setOwnerFailed': 'Logbook owner could not be set ({reason}).',
   'personen.saveFailed': 'Person could not be saved ({reason}).',
   'personen.deleteFailed': 'Person could not be deleted ({reason}).',
   'personen.summaryHeading': 'Shared climbing',
@@ -362,8 +368,16 @@ export const en: Record<MessageKey, string> = {
   'stats.partners': 'Top rope partners',
   'stats.areasVisited': 'Most visited areas',
 
+  'owner.setupBanner':
+    'No logbook owner configured yet — personal filters, statistics, and day notes activate once an owner is set.',
+  'owner.setupLink': 'Set up in Persons',
+  'owner.dismiss': 'Dismiss notice',
+
   'db.title': 'Database — Backup & Restore',
   'db.statusHeading': 'Active database',
+  'db.owner': 'Logbook owner',
+  'db.ownerUnset': 'Not configured',
+  'db.ownerSetupLink': 'Set up in Persons',
   'db.file': 'File',
   'db.size': 'Size',
   'db.modified': 'Last modified',

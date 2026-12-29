@@ -334,6 +334,12 @@ export const de = {
     'Diese Person ist in {count} Seilschafts-Einträgen verknüpft. Beim Löschen werden nur diese Einträge entfernt — die Begehungen bleiben erhalten. Trotzdem löschen?',
   'personen.confirmDeleteForce': 'Endgültig löschen',
   'personen.cannotDeleteUser': 'Logbuch-Nutzer können nicht gelöscht werden.',
+  'personen.ownerSetupNotice':
+    'Noch kein Logbuch-Inhaber festgelegt. Lege dich als neue Person an oder wähle eine vorhandene Person aus, um sie als Logbuch-Inhaber festzulegen.',
+  'personen.setOwner': 'Als Logbuch-Inhaber festlegen',
+  'personen.settingOwner': 'Lege Inhaber fest…',
+  'personen.setOwnerCheckbox': 'Als Logbuch-Inhaber festlegen',
+  'personen.setOwnerFailed': 'Logbuch-Inhaber konnte nicht festgelegt werden ({reason}).',
   'personen.saveFailed': 'Person konnte nicht gespeichert werden ({reason}).',
   'personen.deleteFailed': 'Person konnte nicht gelöscht werden ({reason}).',
   'personen.summaryHeading': 'Gemeinsame Begehungen',
@@ -360,8 +366,16 @@ export const de = {
   'stats.partners': 'Top Seilpartner',
   'stats.areasVisited': 'Meistbesuchte Gebiete',
 
+  'owner.setupBanner':
+    'Noch kein Logbuch-Inhaber festgelegt — persönliche Filter, Statistiken und Tagesnotizen sind erst nach der Einrichtung aktiv.',
+  'owner.setupLink': 'Unter Personen einrichten',
+  'owner.dismiss': 'Hinweis ausblenden',
+
   'db.title': 'Datenbank — Sicherung & Wiederherstellung',
   'db.statusHeading': 'Aktive Datenbank',
+  'db.owner': 'Logbuch-Inhaber',
+  'db.ownerUnset': 'Nicht festgelegt',
+  'db.ownerSetupLink': 'Unter Personen einrichten',
   'db.file': 'Datei',
   'db.size': 'Größe',
   'db.modified': 'Zuletzt geändert',

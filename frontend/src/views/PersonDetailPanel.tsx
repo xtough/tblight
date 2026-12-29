@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
-import { useCreatePerson, useDeletePerson, usePersonDetail, useUpdatePerson } from '../api/queries.ts'
+import { useCreateNutzer, useCreatePerson, useDeletePerson, usePersonDetail, useUpdatePerson } from '../api/queries.ts'
 import type { PersonBegehung, PersonDetail, PersonInput } from '../api/types.ts'
 import { Grade, Tag } from '../components/Badges.tsx'
 import { DataTable } from '../components/DataTable.tsx'
@@ -63,12 +63,14 @@ export function PersonForm({
   initial,
   isPending,
   error,
+  extraFields,
   onSubmit,
   onCancel,
 }: {
   initial: PersonFormValues
   isPending: boolean
   error: string | null
+  extraFields?: ReactNode
   onSubmit: (payload: PersonInput) => void
   onCancel: () => void
 }) {
@@ -188,6 +190,8 @@ export function PersonForm({
         />
       </label>
 
+      {extraFields}
+
       {validationError ? (
         <p className={styles.error} role="alert">
           {validationError}
@@ -213,32 +217,66 @@ export function PersonForm({
 
 export function PersonCreatePanel({
   mode = 'responsive',
+  canSetOwner = false,
+  defaultSetOwner = false,
   onClose,
   onCreated,
 }: {
   mode?: DetailPanelMode
+  canSetOwner?: boolean
+  defaultSetOwner?: boolean
   onClose: () => void
-  onCreated: (created: PersonDetail) => void
+  onCreated: (created: PersonDetail, promoteError?: string) => void
 }) {
   const { t } = useI18n()
+  const ownerCheckId = useId()
   const createMutation = useCreatePerson()
+  const createNutzerMutation = useCreateNutzer()
+  const [setAsOwner, setSetAsOwner] = useState(canSetOwner && defaultSetOwner)
   const [error, setError] = useState<string | null>(null)
 
-  const handleSubmit = (payload: PersonInput) => {
+  const isPending = createMutation.isPending || createNutzerMutation.isPending
+
+  const handleSubmit = async (payload: PersonInput) => {
     setError(null)
-    createMutation.mutate(payload, {
-      onSuccess: (created) => onCreated(created),
-      onError: (err) => setError(t('personen.saveFailed', { reason: errorReason(err, t) })),
-    })
+    try {
+      const created = await createMutation.mutateAsync(payload)
+      if (canSetOwner && setAsOwner) {
+        try {
+          await createNutzerMutation.mutateAsync({ PERSON: created.ID })
+        } catch (err) {
+          onCreated(created, t('personen.setOwnerFailed', { reason: errorReason(err, t) }))
+          return
+        }
+      }
+      onCreated(created)
+    } catch (err) {
+      setError(t('personen.saveFailed', { reason: errorReason(err, t) }))
+    }
   }
 
   return (
     <DetailPanel isOpen mode={mode} onClose={onClose} title={t('personen.newTitle')}>
       <PersonForm
         initial={{ VORNAME: '', NAME: '', SPITZNAME: '', GEB: '', GEST: '', PRIOR: '', NOTIZ: '' }}
-        isPending={createMutation.isPending}
+        isPending={isPending}
         error={error}
-        onSubmit={handleSubmit}
+        extraFields={
+          canSetOwner ? (
+            <label className={styles.checkboxField} htmlFor={ownerCheckId}>
+              <input
+                id={ownerCheckId}
+                type="checkbox"
+                className={styles.checkboxInput}
+                checked={setAsOwner}
+                disabled={isPending}
+                onChange={(e) => setSetAsOwner(e.target.checked)}
+              />
+              <span>{t('personen.setOwnerCheckbox')}</span>
+            </label>
+          ) : null
+        }
+        onSubmit={(payload) => void handleSubmit(payload)}
         onCancel={onClose}
       />
     </DetailPanel>
@@ -253,12 +291,16 @@ type DeleteStage =
 export function PersonDetailPanel({
   id,
   mode = 'responsive',
+  canPromoteOwner = false,
+  initialError = null,
   onClose,
   onOpenBegehung,
   onDeleted,
 }: {
   id: number
   mode?: DetailPanelMode
+  canPromoteOwner?: boolean
+  initialError?: string | null
   onClose: () => void
   onOpenBegehung: (begId: number) => void
   onDeleted: () => void
@@ -268,10 +310,11 @@ export function PersonDetailPanel({
   const query = usePersonDetail(id)
   const updateMutation = useUpdatePerson()
   const deleteMutation = useDeletePerson()
+  const createNutzerMutation = useCreateNutzer()
 
   const [editing, setEditing] = useState(false)
   const [deleteStage, setDeleteStage] = useState<DeleteStage>({ kind: 'idle' })
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(initialError)
   const [showAllAscents, setShowAllAscents] = useState(false)
 
   const d = query.data
@@ -321,6 +364,17 @@ export function PersonDetailPanel({
     }
   }
 
+  const handlePromoteOwner = (personId: number) => {
+    setActionError(null)
+    setDeleteStage({ kind: 'idle' })
+    createNutzerMutation.mutate(
+      { PERSON: personId },
+      {
+        onError: (err) => setActionError(t('personen.setOwnerFailed', { reason: errorReason(err, t) })),
+      },
+    )
+  }
+
   return (
     <DetailPanel isOpen mode={mode} onClose={onClose} title={title} subtitle={subtitle}>
       <QueryView query={query}>
@@ -350,6 +404,16 @@ export function PersonDetailPanel({
           ) : (
             <>
               <div className={styles.toolbar}>
+                {canPromoteOwner && !person.IS_NUTZER ? (
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnPrimary}`}
+                    disabled={createNutzerMutation.isPending || deleteMutation.isPending}
+                    onClick={() => handlePromoteOwner(person.ID)}
+                  >
+                    {createNutzerMutation.isPending ? t('personen.settingOwner') : t('personen.setOwner')}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={styles.btn}
