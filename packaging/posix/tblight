@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+set -eu
+
+SOURCE=$0
+while [ -L "$SOURCE" ]; do
+    DIR=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
+    TARGET=$(readlink "$SOURCE")
+    case "$TARGET" in
+        /*) SOURCE=$TARGET ;;
+        *)  SOURCE=$DIR/$TARGET ;;
+    esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
+export TB_LAUNCHER_DIR="$SCRIPT_DIR"
+export TB_PACKAGED=1
+exec "$SCRIPT_DIR/runtime/bin/python3" -I "$SCRIPT_DIR/app/tblight.py" "$@"

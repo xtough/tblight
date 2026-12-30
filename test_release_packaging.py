@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -227,3 +230,128 @@ def test_release_workflow_triggers_gates_and_permissions():
     # Verify release_build/ is gitignored
     gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "release_build/" in gitignore
+
+
+# ── Task 1.1: Native POSIX & Windows Launcher Contracts ────────────────────────
+
+
+def test_posix_launcher_script_contract_and_lf_endings():
+    launcher = REPO_ROOT / "packaging" / "posix" / "tblight"
+    assert launcher.is_file()
+    raw = launcher.read_bytes()
+    assert b"\r\n" not in raw, "POSIX launcher must use LF line endings"
+    text = raw.decode("utf-8")
+    assert text.startswith("#!/usr/bin/env sh\n")
+    assert 'export TB_LAUNCHER_DIR="$SCRIPT_DIR"' in text
+    assert "export TB_PACKAGED=1" in text
+    assert 'exec "$SCRIPT_DIR/runtime/bin/python3" -I "$SCRIPT_DIR/app/tblight.py" "$@"' in text
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX sh launcher test runs on Linux/macOS")
+def test_posix_launcher_native_symlink_and_isolated_execution(tmp_path: Path):
+    launcher_src = REPO_ROOT / "packaging" / "posix" / "tblight"
+    syntax = subprocess.run(["sh", "-n", str(launcher_src)], capture_output=True, text=True, check=False)
+    assert syntax.returncode == 0, f"POSIX syntax error: {syntax.stderr}"
+
+    pkg_dir = tmp_path / "dir with spaces" / "tblight-pkg"
+    (pkg_dir / "runtime" / "bin").mkdir(parents=True)
+    (pkg_dir / "app").mkdir(parents=True)
+
+    launcher_dst = pkg_dir / "tblight"
+    shutil.copy2(launcher_src, launcher_dst)
+    launcher_dst.chmod(0o755)
+    os.symlink(sys.executable, pkg_dir / "runtime" / "bin" / "python3")
+
+    (pkg_dir / "app" / "tblight.py").write_text(
+        "import json, os, sys\n"
+        "print(json.dumps({\n"
+        "  'launcher_dir': os.environ.get('TB_LAUNCHER_DIR'),\n"
+        "  'packaged': os.environ.get('TB_PACKAGED'),\n"
+        "  'isolated': sys.flags.isolated,\n"
+        "  'args': sys.argv[1:],\n"
+        "  'sys_path': sys.path,\n"
+        "}))\n",
+        encoding="utf-8",
+    )
+
+    hostile = tmp_path / "hostile_pp"
+    hostile.mkdir()
+    (hostile / "fastapi.py").write_text("raise RuntimeError('hostile leaked')\n", encoding="utf-8")
+
+    bin_dir = tmp_path / "user bin"
+    bin_dir.mkdir()
+    symlink_entry = bin_dir / "tblight"
+    os.symlink(launcher_dst, symlink_entry)
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(hostile)
+    res = subprocess.run(
+        [str(symlink_entry), "serve", "--port", "8123"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert res.returncode == 0, f"Launcher failed: stdout={res.stdout}\nstderr={res.stderr}"
+    import json
+
+    payload = json.loads(res.stdout.strip())
+    assert Path(payload["launcher_dir"]).resolve() == pkg_dir.resolve()
+    assert payload["packaged"] == "1"
+    assert payload["isolated"] == 1
+    assert payload["args"] == ["serve", "--port", "8123"]
+    assert str(hostile) not in payload["sys_path"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows cmd launcher test runs on Windows")
+def test_windows_launcher_native_cmd_execution(tmp_path: Path):
+    launcher_src = REPO_ROOT / "packaging" / "windows" / "tblight.cmd"
+    pkg_dir = tmp_path / "tblight pkg"
+    (pkg_dir / "runtime").mkdir(parents=True)
+    (pkg_dir / "app").mkdir(parents=True)
+
+    launcher_dst = pkg_dir / "tblight.cmd"
+    shutil.copy2(launcher_src, launcher_dst)
+
+    # Create a tiny runtime/python.exe stub via a shim? Windows cmd invokes runtime\python.exe directly.
+    # Copy the host venv python.exe? A venv python.exe relies on pyvenv.cfg; use sys.executable via a small
+    # symlink/copy only if runnable, or copy python.exe + pyvenv.cfg to verify real cmd.exe forwarding!
+    py_exe = Path(sys.executable)
+    shutil.copy2(py_exe, pkg_dir / "runtime" / "python.exe")
+    venv_cfg = py_exe.parent.parent / "pyvenv.cfg"
+    if venv_cfg.is_file():
+        shutil.copy2(venv_cfg, pkg_dir / "pyvenv.cfg")
+    else:
+        for dll in py_exe.parent.glob("python*.dll"):
+            shutil.copy2(dll, pkg_dir / "runtime" / dll.name)
+
+    (pkg_dir / "app" / "tblight.py").write_text(
+        "import json, os, sys\n"
+        "print(json.dumps({\n"
+        "  'launcher_dir': os.environ.get('TB_LAUNCHER_DIR'),\n"
+        "  'packaged': os.environ.get('TB_PACKAGED'),\n"
+        "  'args': sys.argv[1:],\n"
+        "}))\n",
+        encoding="utf-8",
+    )
+
+    env = dict(os.environ)
+    if not venv_cfg.is_file():
+        env["PYTHONHOME"] = sys.base_prefix
+
+    res = subprocess.run(
+        ["cmd", "/c", str(launcher_dst), "serve", "--port", "8123"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert res.returncode == 0, f"tblight.cmd failed: stdout={res.stdout}\nstderr={res.stderr}"
+    import json
+
+    payload = json.loads(res.stdout.strip())
+    assert Path(payload["launcher_dir"]).resolve() == pkg_dir.resolve()
+    assert payload["packaged"] == "1"
+    assert payload["args"] == ["serve", "--port", "8123"]
