@@ -265,7 +265,10 @@ def build_serve_parser(prog: str = "tblight serve") -> argparse.ArgumentParser:
             "Database path precedence:\n"
             "  1. --db <path> or TB_DB_PATH environment variable\n"
             "  2. Existing TB6.sqlite next to the launcher (portable mode)\n"
-            "  3. OS user-data directory in packaged releases (%LOCALAPPDATA%\\TourenbuchLight\\TB6.sqlite)\n\n"
+            "  3. OS user-data directory in packaged releases:\n"
+            "     - Windows: %LOCALAPPDATA%\\TourenbuchLight\\TB6.sqlite\n"
+            "     - macOS:   ~/Library/Application Support/TourenbuchLight/TB6.sqlite\n"
+            "     - Linux:   ~/.local/share/tourenbuch-light/TB6.sqlite (or $XDG_DATA_HOME)\n\n"
             "Examples:\n"
             "  tblight\n"
             "  tblight serve --port 8001\n"
@@ -314,7 +317,7 @@ def run_serve(
                 browser_opener(url)
             return 0
         next_port = args.port + 1 if args.port < 65535 else 8001
-        cmd_hint = "tblight.cmd" if (platform or sys.platform).startswith("win") else "tblight"
+        cmd_hint = "tblight.cmd" if (platform or sys.platform).startswith("win") else "./tblight"
         print(
             f"ERROR: Port {args.port} on {args.host} is already in use by another program.\n"
             f"Close the conflicting program or start on another port:\n"
@@ -459,7 +462,13 @@ def prepare_subcommand_invocation(
         if not _has_flag(forwarded, "--report-dir") and not child_env.get("TB_REPORT_DIR"):
             child_env["TB_REPORT_DIR"] = str(resolved.path.parent / "validation_reports")
 
-    command = [sys.executable, str(script_path), *forwarded]
+    plat = sys.platform if platform is None else platform
+    packaged = is_packaged(environ)
+    if packaged:
+        child_env.pop("PYTHONPATH", None)
+
+    py_flags = ["-I"] if (packaged and not plat.startswith("win")) else []
+    command = [sys.executable, *py_flags, str(script_path), *forwarded]
     return command, child_env, ensure_dir
 
 
@@ -511,7 +520,10 @@ def format_top_level_help() -> str:
             "Database Path Resolution:",
             "  1. --db <path> or TB_DB_PATH environment variable",
             "  2. Existing TB6.sqlite next to the launcher (portable override)",
-            "  3. Packaged default: %LOCALAPPDATA%\\TourenbuchLight\\TB6.sqlite (Windows)",
+            "  3. Packaged default (OS user-data directory):",
+            "     - Windows: %LOCALAPPDATA%\\TourenbuchLight\\TB6.sqlite",
+            "     - macOS:   ~/Library/Application Support/TourenbuchLight/TB6.sqlite",
+            "     - Linux:   ~/.local/share/tourenbuch-light/TB6.sqlite (or $XDG_DATA_HOME)",
             "",
             "Run `tblight <command> --help` for command-specific options.",
         ]

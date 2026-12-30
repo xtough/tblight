@@ -239,7 +239,20 @@ def test_serve_reports_actionable_error_when_unrelated_process_owns_port(tmp_pat
         assert opened == []
         err = capsys.readouterr().err
         assert f"Port {port}" in err
-        assert "--port" in err
+        assert "tblight.cmd serve --port" in err
+
+        # On POSIX (Linux/macOS), port conflict hint recommends ./tblight serve --port <n>
+        rc_posix = tblight.main(
+            ["serve", "--port", str(port)],
+            env={"TB_PACKAGED": "1", "XDG_DATA_HOME": str(tmp_path)},
+            platform="linux",
+            app_dir=REPO_ROOT,
+            browser_opener=opened.append,
+            server_runner=lambda **kw: started.append(kw),
+        )
+        assert rc_posix == 1
+        err_posix = capsys.readouterr().err
+        assert "./tblight serve --port" in err_posix
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -350,6 +363,9 @@ def test_top_level_and_serve_help_and_unknown_command(capsys):
     for cmd in ("serve", "init", "backup", "catalog", "clean", "restore-fdb", "migrate", "validate"):
         assert cmd in out
     assert "Firebird 2.1" in out
+    assert "TourenbuchLight" in out
+    assert "Library/Application Support/TourenbuchLight" in out
+    assert ".local/share/tourenbuch-light" in out
 
     with pytest.raises(SystemExit) as exc:
         tblight.main(["serve", "--help"])
@@ -357,6 +373,8 @@ def test_top_level_and_serve_help_and_unknown_command(capsys):
     serve_out = capsys.readouterr().out
     assert "--no-browser" in serve_out
     assert "--port" in serve_out
+    assert "Library/Application Support/TourenbuchLight" in serve_out
+    assert ".local/share/tourenbuch-light" in serve_out
 
     assert tblight.main(["does-not-exist"]) == 2
     assert "Unknown command" in capsys.readouterr().err
@@ -386,6 +404,42 @@ def test_maintenance_subcommands_inherit_resolved_db_and_return_exit_code(tmp_pa
     assert cmd[1] == str(REPO_ROOT / "backup_db.py")
     assert cmd[2:] == ["backup", "--output", "out.sqlite.zip"]
     assert child_env["TB_DB_PATH"] == str(local_app / "TourenbuchLight" / "TB6.sqlite")
+
+
+def test_packaged_posix_subcommand_enforces_isolated_flag_and_strips_pythonpath(tmp_path: Path):
+    pkg_dir = tmp_path / "pkg"
+    pkg_dir.mkdir()
+    xdg = tmp_path / "xdg"
+
+    for plat in ("linux", "darwin"):
+        env = {
+            "TB_PACKAGED": "1",
+            "TB_LAUNCHER_DIR": str(pkg_dir),
+            "XDG_DATA_HOME": str(xdg),
+            "PYTHONPATH": "/hostile/site-packages",
+        }
+        cmd, child_env, _ = tblight.prepare_subcommand_invocation(
+            "init",
+            ["--help"],
+            env=env,
+            platform=plat,
+            app_dir=REPO_ROOT,
+        )
+        assert cmd[1] == "-I"
+        assert cmd[2] == str(REPO_ROOT / "init_db.py")
+        assert cmd[3:] == ["--help"]
+        assert "PYTHONPATH" not in child_env
+
+    # Unpackaged source checkout on POSIX does NOT force -I or strip developer PYTHONPATH
+    cmd_dev, env_dev, _ = tblight.prepare_subcommand_invocation(
+        "init",
+        ["--help"],
+        env={"PYTHONPATH": "/dev/extra"},
+        platform="linux",
+        app_dir=REPO_ROOT,
+    )
+    assert cmd_dev[1] == str(REPO_ROOT / "init_db.py")
+    assert env_dev["PYTHONPATH"] == "/dev/extra"
 
 
 def test_migration_subcommands_forward_paths_report_dir_and_cwd_tbbackup(tmp_path: Path):
