@@ -207,7 +207,21 @@ def test_extract_changelog_cli_writes_output_file(tmp_path: Path):
     assert "Windows 11 prebuilt release package." in out.read_text(encoding="utf-8")
 
 
-# ── Task 4.1: GitHub Actions Release Workflow Contract ───────────────────────
+# ── Task 3.1 & 3.2: GitHub Actions CI & Release Workflow Contracts ───────────
+
+
+def test_ci_workflow_runs_wheel_check_and_lightweight_platform_tests():
+    ci_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    assert ci_path.is_file()
+    text = ci_path.read_text(encoding="utf-8")
+
+    assert "scripts/build_release.py --check-wheels" in text
+    assert "platform-test:" in text
+    assert "windows-latest" in text
+    assert "macos-latest" in text
+    assert "pytest test_tblight_cli.py test_release_packaging.py -v" in text
+    # CI must NOT assemble release packages or download standalone runtimes
+    assert "--smoke-test" not in text
 
 
 def test_release_workflow_triggers_gates_and_permissions():
@@ -218,15 +232,26 @@ def test_release_workflow_triggers_gates_and_permissions():
     # Strict v* tag trigger (never matches catalog-* tags) + manual workflow_dispatch dry run
     assert '- "v*"' in text
     assert "workflow_dispatch:" in text
+    assert "include_macos_x64:" in text
 
-    # Job dependency chain: test -> frontend -> package-windows -> release
+    # Multi-OS parallel package matrix + dedicated optional macos-x64 job
     assert "needs: test" in text
     assert "needs: [test, frontend]" in text
-    assert "runs-on: windows-latest" in text
-    assert "scripts/build_windows_release.py" in text
+    assert "target: win64" in text
+    assert "os: windows-latest" in text
+    assert "target: linux-x64" in text
+    assert "os: ubuntu-latest" in text
+    assert "target: macos-arm64" in text
+    assert "os: macos-latest" in text
+    assert "package-macos-x64:" in text
+    assert "runs-on: macos-15-intel" in text
+    assert "scripts/build_release.py" in text
     assert "--smoke-test" in text
-    assert "needs: package-windows" in text
-    assert "if: startsWith(github.ref, 'refs/tags/v')" in text
+    assert "pattern: release-assets-*" in text
+    assert "merge-multiple: true" in text
+    assert "packaging/posix/install.sh release-assets/install.sh" in text
+    assert "needs: [package, package-macos-x64]" in text
+    assert "startsWith(github.ref, 'refs/tags/v')" in text
     assert "contents: write" in text
     assert "scripts/extract_changelog.py" in text
     assert "gh release create" in text

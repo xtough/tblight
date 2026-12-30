@@ -11,6 +11,11 @@ on:
         required: false
         default: "v0.0.0-dryrun"
         type: string
+      include_macos_x64:
+        description: "Also build and smoke-test the Intel macOS (macos-x64) target during dry run"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -105,9 +110,19 @@ jobs:
           path: frontend/dist
           retention-days: 1
 
-  package-windows:
+  package:
     needs: [test, frontend]
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win64
+            os: windows-latest
+          - target: linux-x64
+            os: ubuntu-latest
+          - target: macos-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -123,39 +138,90 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Assemble and smoke-test Windows embeddable release
-        shell: pwsh
+      - name: Assemble and smoke-test ${{ matrix.target }} release
+        shell: bash
         env:
           RELEASE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || 'v0.0.0-dryrun' }}
         run: |
-          python scripts/build_windows_release.py `
-            --version "$env:RELEASE_VERSION" `
-            --frontend-dist frontend/dist `
-            --output-dir release_build `
+          python scripts/build_release.py \
+            --target "${{ matrix.target }}" \
+            --version "${RELEASE_VERSION}" \
+            --frontend-dist frontend/dist \
+            --output-dir release_build \
             --smoke-test
 
       - name: Verify working tree stays clean
-        shell: pwsh
+        shell: bash
         run: |
-          $status = git status --porcelain
-          if ($status) {
-            Write-Output $status
-            Write-Error "Packaging left untracked or modified files outside .gitignore."
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::Packaging left untracked or modified files outside .gitignore."
             exit 1
-          }
+          fi
 
-      - name: Upload Windows release artifacts
+      - name: Upload ${{ matrix.target }} release artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: windows-release-assets
+          name: release-assets-${{ matrix.target }}
           path: |
-            release_build/tblight-*-win64.zip
-            release_build/tblight-*-win64.zip.sha256
+            release_build/tblight-*-${{ matrix.target }}.zip
+            release_build/tblight-*-${{ matrix.target }}.zip.sha256
+            release_build/tblight-*-${{ matrix.target }}.tar.gz
+            release_build/tblight-*-${{ matrix.target }}.tar.gz.sha256
+          retention-days: 7
+
+  package-macos-x64:
+    needs: [test, frontend]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.include_macos_x64 == true
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download prebuilt frontend assets
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Assemble and smoke-test macos-x64 release
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version || 'v0.0.0-dryrun' }}
+        run: |
+          python scripts/build_release.py \
+            --target macos-x64 \
+            --version "${RELEASE_VERSION}" \
+            --frontend-dist frontend/dist \
+            --output-dir release_build \
+            --smoke-test
+
+      - name: Verify working tree stays clean
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::Packaging left untracked or modified files outside .gitignore."
+            exit 1
+          fi
+
+      - name: Upload macos-x64 release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets-macos-x64
+          path: |
+            release_build/tblight-*-macos-x64.tar.gz
+            release_build/tblight-*-macos-x64.tar.gz.sha256
           retention-days: 7
 
   release:
-    needs: package-windows
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package, package-macos-x64]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' && (needs.package-macos-x64.result == 'success' || needs.package-macos-x64.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,11 +229,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Download Windows release artifacts
+      - name: Download all platform release artifacts
         uses: actions/download-artifact@v8
         with:
-          name: windows-release-assets
+          pattern: release-assets-*
           path: release-assets
+          merge-multiple: true
+
+      - name: Stage POSIX installer script
+        run: cp packaging/posix/install.sh release-assets/install.sh
 
       - name: Extract release notes from CHANGELOG.md
         run: |
