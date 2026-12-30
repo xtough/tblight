@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
 ### Added
 
 - Prebuilt, offline-ready release packages for **Linux** (`linux-x64`) and **macOS** (`macos-arm64` Apple Silicon and `macos-x64` Intel) plus a zero-quarantine one-line POSIX installer (`install.sh`):
@@ -177,6 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The legacy vanilla JS web page (`static/index.html`, `static/app.js`, `static/style.css`) and its `/static` URL.
 
-[Unreleased]: https://github.com/xtough/tblight/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/xtough/tblight/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/xtough/tblight/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/xtough/tblight/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/xtough/tblight/releases/tag/v1.0.0
