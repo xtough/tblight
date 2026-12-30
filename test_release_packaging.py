@@ -18,6 +18,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import build_release as br
 import build_windows_release as bwr
 import extract_changelog as ec
 
@@ -478,3 +479,227 @@ def test_posix_installer_end_to_end_install_upgrade_and_checksum_guard(tmp_path:
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ── Task 2.1 & 2.2: Cross-Platform Release Assembler & Smoke Isolation ───────
+
+
+def _make_fake_pbs_tar_gz(path: Path, lib_ext: str = "so") -> str:
+    import io
+
+    with tarfile.open(path, "w:gz") as tf:
+        py_bin = tarfile.TarInfo("python/bin/python3.12")
+        py_bytes = b"#!/fake-elf-or-macho-python3.12\n"
+        py_bin.size = len(py_bytes)
+        py_bin.mode = 0o755
+        tf.addfile(py_bin, io.BytesIO(py_bytes))
+
+        py_link = tarfile.TarInfo("python/bin/python3")
+        py_link.type = tarfile.SYMTYPE
+        py_link.linkname = "python3.12"
+        py_link.mode = 0o777
+        tf.addfile(py_link)
+
+        lib_real = tarfile.TarInfo(f"python/lib/libpython3.12.{lib_ext}.1.0")
+        lib_bytes = b"fake-libpython"
+        lib_real.size = len(lib_bytes)
+        lib_real.mode = 0o755
+        tf.addfile(lib_real, io.BytesIO(lib_bytes))
+
+        lib_link = tarfile.TarInfo(f"python/lib/libpython3.12.{lib_ext}")
+        lib_link.type = tarfile.SYMTYPE
+        lib_link.linkname = f"libpython3.12.{lib_ext}.1.0"
+        lib_link.mode = 0o777
+        tf.addfile(lib_link)
+
+        sp_dir = tarfile.TarInfo("python/lib/python3.12/site-packages")
+        sp_dir.type = tarfile.DIRTYPE
+        sp_dir.mode = 0o755
+        tf.addfile(sp_dir)
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("target", "lib_ext"),
+    [
+        ("linux-x64", "so"),
+        ("macos-arm64", "dylib"),
+        ("macos-x64", "dylib"),
+    ],
+)
+def test_build_posix_release_tar_gz_preserves_symlinks_modes_pth_and_sha256(
+    tmp_path: Path, target: str, lib_ext: str
+):
+    fake_pbs = tmp_path / f"pbs-{target}.tar.gz"
+    pbs_sha = _make_fake_pbs_tar_gz(fake_pbs, lib_ext=lib_ext)
+    fake_dist = _make_fake_frontend_dist(tmp_path / f"dist-{target}")
+    out_dir = tmp_path / f"out-{target}"
+
+    tar_path, sha_path = br.build_release(
+        target=target,
+        version="1.2.0",
+        output_dir=out_dir,
+        repo_root=REPO_ROOT,
+        frontend_dist=fake_dist,
+        runtime_archive=fake_pbs,
+        runtime_sha256=pbs_sha,
+        skip_pip=True,
+    )
+
+    assert tar_path == out_dir / f"tblight-v1.2.0-{target}.tar.gz"
+    assert sha_path == out_dir / f"tblight-v1.2.0-{target}.tar.gz.sha256"
+    assert tar_path.is_file()
+    assert sha_path.is_file()
+
+    digest_hex, filename = sha_path.read_text(encoding="utf-8").strip().split()
+    assert filename == tar_path.name
+    assert digest_hex == br.compute_sha256(tar_path)
+
+    prefix = f"tblight-v1.2.0-{target}/"
+    with tarfile.open(tar_path, "r:gz") as tf:
+        members = {m.name: m for m in tf.getmembers()}
+
+        # Launcher present, executable (0755), pure LF
+        launcher = members[f"{prefix}tblight"]
+        assert launcher.isfile()
+        assert (launcher.mode & 0o777) == 0o755
+        launcher_bytes = tf.extractfile(launcher).read()
+        assert b"\r\n" not in launcher_bytes
+        assert b"python3" in launcher_bytes
+
+        # Runtime unwrapped from python/ into runtime/ with symlinks & executable bits preserved
+        py_bin = members[f"{prefix}runtime/bin/python3.12"]
+        assert py_bin.isfile()
+        assert (py_bin.mode & 0o777) == 0o755
+
+        py_link = members[f"{prefix}runtime/bin/python3"]
+        assert py_link.issym()
+        assert py_link.linkname == "python3.12"
+
+        lib_link = members[f"{prefix}runtime/lib/libpython3.12.{lib_ext}"]
+        assert lib_link.issym()
+        assert lib_link.linkname == f"libpython3.12.{lib_ext}.1.0"
+
+        # Isolated -I .pth file pointing to ../../../../app
+        pth_member = members[f"{prefix}runtime/lib/python3.12/site-packages/tblight_app.pth"]
+        assert tf.extractfile(pth_member).read().decode("utf-8") == "../../../../app\n"
+
+        # App, schema, frontend assets, LICENSE included
+        assert f"{prefix}LICENSE" in members
+        assert f"{prefix}app/tblight.py" in members
+        assert f"{prefix}app/app.py" in members
+        assert f"{prefix}app/migrate_to_sqlite.py" in members
+        assert f"{prefix}app/schema/schema.sql" in members
+        assert f"{prefix}app/schema/seed_reference.sql" in members
+        assert f"{prefix}app/frontend/dist/index.html" in members
+
+        # No TB6.sqlite, no Node.js, no __pycache__, no tests
+        for name in members:
+            low = name.lower()
+            assert not low.endswith("tb6.sqlite")
+            assert "/bin/node" not in low
+            assert "node.exe" not in low
+            assert "__pycache__" not in low
+            assert "/test_" not in low
+
+
+def test_build_posix_release_rejects_sha256_mismatch(tmp_path: Path):
+    fake_pbs = tmp_path / "pbs.tar.gz"
+    _make_fake_pbs_tar_gz(fake_pbs)
+    fake_dist = _make_fake_frontend_dist(tmp_path / "dist")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        br.build_release(
+            target="linux-x64",
+            version="v1.2.0",
+            output_dir=tmp_path / "out",
+            repo_root=REPO_ROOT,
+            frontend_dist=fake_dist,
+            runtime_archive=fake_pbs,
+            runtime_sha256="0" * 64,
+            skip_pip=True,
+        )
+
+
+def test_create_deterministic_tar_gz_blocks_forbidden_files(tmp_path: Path):
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "TB6.sqlite").write_bytes(b"SQLite format 3\x00")
+    with pytest.raises(RuntimeError, match="Forbidden file"):
+        br.create_deterministic_tar_gz(stage, tmp_path / "bad.tar.gz", root_prefix="tblight-v1.2.0-linux-x64")
+
+    stage2 = tmp_path / "stage2"
+    (stage2 / "runtime" / "bin").mkdir(parents=True)
+    (stage2 / "runtime" / "bin" / "node").write_bytes(b"elf")
+    with pytest.raises(RuntimeError, match="Forbidden file"):
+        br.create_deterministic_tar_gz(stage2, tmp_path / "bad2.tar.gz", root_prefix="tblight-v1.2.0-linux-x64")
+
+
+def test_extract_tar_safely_rejects_traversal_and_escaping_symlink(tmp_path: Path):
+    import io
+
+    bad_traversal = tmp_path / "traversal.tar.gz"
+    with tarfile.open(bad_traversal, "w:gz") as tf:
+        ti = tarfile.TarInfo("../escape.txt")
+        ti.size = 3
+        tf.addfile(ti, io.BytesIO(b"bad"))
+    with pytest.raises(ValueError, match="Unsafe tar member"):
+        br._extract_tar_safely(bad_traversal, tmp_path / "dest1")
+
+    bad_symlink = tmp_path / "symlink.tar.gz"
+    with tarfile.open(bad_symlink, "w:gz") as tf:
+        ti = tarfile.TarInfo("python/bin/evil")
+        ti.type = tarfile.SYMTYPE
+        ti.linkname = "../../../../etc/passwd"
+        tf.addfile(ti)
+    with pytest.raises(ValueError, match="Escaping symlink"):
+        br._extract_tar_safely(bad_symlink, tmp_path / "dest2", strip_prefix="python")
+
+
+def test_check_target_wheels_runs_dry_run_for_all_targets_and_reports_failing_target(tmp_path: Path):
+    req = REPO_ROOT / "requirements.txt"
+    calls: list[list[str]] = []
+
+    def ok_runner(cmd, *, check):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, returncode=0)
+
+    checked = br.check_target_wheels(req, runner=ok_runner)
+    assert checked == ["win64", "linux-x64", "macos-arm64", "macos-x64"]
+    assert len(calls) == 4
+    platforms = [c[c.index("--platform") + 1] for c in calls]
+    assert platforms == ["win_amd64", "manylinux2014_x86_64", "macosx_11_0_arm64", "macosx_10_12_x86_64"]
+    for c in calls:
+        assert "--dry-run" in c
+        assert "--ignore-installed" in c
+        assert "--only-binary=:all:" in c
+
+    def fail_on_macos(cmd, *, check):
+        plat = cmd[cmd.index("--platform") + 1]
+        rc = 1 if plat == "macosx_10_12_x86_64" else 0
+        return subprocess.CompletedProcess(cmd, returncode=rc)
+
+    with pytest.raises(RuntimeError, match="macos-x64"):
+        br.check_target_wheels(req, runner=fail_on_macos)
+
+
+def test_detect_host_target_and_isolated_smoke_env(tmp_path: Path):
+    assert br.detect_host_target(platform="win32", machine="AMD64") == "win64"
+    assert br.detect_host_target(platform="linux", machine="x86_64") == "linux-x64"
+    assert br.detect_host_target(platform="darwin", machine="arm64") == "macos-arm64"
+    assert br.detect_host_target(platform="darwin", machine="x86_64") == "macos-x64"
+
+    hostile = tmp_path / "hostile"
+    base = {"TB_DB_PATH": "/should/be/cleared", "PATH": "/usr/bin"}
+
+    env_win, db_win = br.isolated_smoke_env(base, isolated_root=tmp_path / "w", hostile_pythonpath=hostile, platform="win32")
+    assert "TB_DB_PATH" not in env_win and env_win["PYTHONPATH"] == str(hostile)
+    assert db_win == tmp_path / "w" / "LocalAppData" / "TourenbuchLight" / "TB6.sqlite"
+
+    env_mac, db_mac = br.isolated_smoke_env(base, isolated_root=tmp_path / "m", hostile_pythonpath=hostile, platform="darwin")
+    assert env_mac["HOME"] == str(tmp_path / "m" / "home")
+    assert db_mac == tmp_path / "m" / "home" / "Library" / "Application Support" / "TourenbuchLight" / "TB6.sqlite"
+
+    env_lin, db_lin = br.isolated_smoke_env(base, isolated_root=tmp_path / "l", hostile_pythonpath=hostile, platform="linux")
+    assert env_lin["XDG_DATA_HOME"] == str(tmp_path / "l" / "xdg_data")
+    assert db_lin == tmp_path / "l" / "xdg_data" / "tourenbuch-light" / "TB6.sqlite"
