@@ -188,8 +188,8 @@ def is_port_in_use(host: str, port: int, *, timeout: float = 0.4) -> bool:
         return False
 
 
-def is_tblight_instance(host: str, port: int, *, timeout: float = 1.0) -> bool:
-    """Return True if the HTTP server on (host, port) identifies as Tourenbuch light."""
+def is_tblight_instance(host: str, port: int, *, timeout: float = 5.0) -> bool:
+    """Identify a running server, allowing time for lazy OpenAPI schema generation."""
     url = f"http://{_probe_host(host)}:{port}/openapi.json"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:

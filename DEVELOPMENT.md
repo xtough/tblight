@@ -95,6 +95,10 @@ py scripts/extract_changelog.py --tag v1.2.0
 
 `release_build/` is git-ignored and never committed. Automated GitHub Releases run in `.github/workflows/release.yml` on `v*` tags (and support manual `workflow_dispatch` dry runs without publishing, with an optional `include_macos_x64` toggle). Pull-request CI (`.github/workflows/ci.yml`) runs `--check-wheels` plus lightweight native `platform-test` jobs (`windows-latest`, `macos-latest`) without assembling release archives.
 
+The native smoke test selects a free loopback port and keeps the first server running while checking a second launch on the **same port**. Running-instance identification allows up to five seconds for the first `/openapi.json` request, since FastAPI generates that schema lazily; API readiness alone does not warm the schema.
+
+To validate a release fix centrally before publishing, dispatch the Release workflow on the fix branch with `version=v1.2.0` and `include_macos_x64=true`. This builds and smoke-tests all four targets without publishing. Rerunning a failed tag-triggered job still checks out the original tagged commit, not a subsequently merged fix. If a version has never been published, explicitly authorize moving its tag to the verified merged commit before triggering a new tag-based release; do not move tags for published releases.
+
 ## Running Tests & Checks
 
 ### Backend (`pytest`)

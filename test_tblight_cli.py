@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import threading
+import time
 
 import pytest
 
@@ -163,10 +164,11 @@ def test_ensure_serve_database_refuses_explicit_or_unpackaged_missing(tmp_path: 
 # ── Task 2.2: Serve Startup, Browser Launch & Running-Instance Detection ─────
 
 
-def _start_test_http_server(openapi_payload: dict | None, status_code: int = 200):
+def _start_test_http_server(openapi_payload: dict | None, status_code: int = 200, *, delay: float = 0.0):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/openapi.json" and openapi_payload is not None:
+                time.sleep(delay)
                 body = json.dumps(openapi_payload).encode("utf-8")
                 self.send_response(status_code)
                 self.send_header("Content-Type", "application/json")
@@ -184,6 +186,25 @@ def _start_test_http_server(openapi_payload: dict | None, status_code: int = 200
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     return httpd, httpd.server_address[1]
+
+
+def test_serve_detects_instance_with_slow_cold_openapi_response(tmp_path: Path, capsys):
+    httpd, port = _start_test_http_server({"info": {"title": "Tourenbuch light"}}, delay=1.25)
+    started: list[dict] = []
+    try:
+        rc = tblight.main(
+            ["serve", "--port", str(port), "--no-browser"],
+            env={"TB_PACKAGED": "1", "LOCALAPPDATA": str(tmp_path)},
+            platform="win32",
+            app_dir=REPO_ROOT,
+            server_runner=lambda **kw: started.append(kw),
+        )
+        assert rc == 0, capsys.readouterr().err
+        assert started == []
+        assert "already running" in capsys.readouterr().out
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_serve_detects_running_tblight_instance_and_opens_browser(tmp_path: Path, capsys):

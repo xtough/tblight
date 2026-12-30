@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Publishes `install.sh` (`packaging/posix/install.sh`) alongside release archives for one-line `curl | sh` installation and safe upgrades on macOS and Linux — verifying `.sha256` checksums, avoiding macOS browser `com.apple.quarantine`, symlinking `~/.local/bin/tblight`, preserving portable `TB6.sqlite` files, and creating a clickable non-quarantined `~/Applications/Tourenbuch light.command` launcher on macOS.
   - Consolidates Windows, Linux, and macOS packaging and native smoke tests into `scripts/build_release.py` (with `scripts/build_windows_release.py` kept as a backward-compatible wrapper), adds continuous cross-platform PR CI checks (`--check-wheels` + parallel `windows-latest`/`macos-latest` `platform-test` jobs in `.github/workflows/ci.yml`) while deferring `package-*` assembly strictly to `.github/workflows/release.yml` on `v*` tag promotion, and updates the bilingual end-user installation documentation.
 
+### Fixed
+
+- Allow up to five seconds for running-instance identification on a second launch, avoiding false port-conflict errors while a slower host generates the OpenAPI schema for the first time.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
