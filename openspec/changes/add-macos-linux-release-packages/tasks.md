@@ -23,4 +23,4 @@
 
 ## 5. Final Integration Verification
 
-- [ ] 5.1 Run full backend test suite (`py -m pytest -v`), `openspec validate add-macos-linux-release-packages --strict`, and confirm `git status` contains no generated artifacts (`release_build/`, `frontend/dist/`, `TB6.sqlite`).
+- [x] 5.1 Run full backend test suite (`py -m pytest -v`), `openspec validate add-macos-linux-release-packages --strict`, and confirm `git status` contains no generated artifacts (`release_build/`, `frontend/dist/`, `TB6.sqlite`).
