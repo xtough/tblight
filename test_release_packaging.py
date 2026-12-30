@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
+import threading
 import zipfile
 
 import pytest
@@ -355,3 +358,123 @@ def test_windows_launcher_native_cmd_execution(tmp_path: Path):
     assert Path(payload["launcher_dir"]).resolve() == pkg_dir.resolve()
     assert payload["packaged"] == "1"
     assert payload["args"] == ["serve", "--port", "8123"]
+
+
+# ── Task 1.2: Zero-Quarantine POSIX Installer (install.sh) ───────────────────
+
+
+def test_posix_installer_script_contract_and_lf_endings():
+    installer = REPO_ROOT / "packaging" / "posix" / "install.sh"
+    assert installer.is_file()
+    raw = installer.read_bytes()
+    assert b"\r\n" not in raw, "POSIX installer must use LF line endings"
+    text = raw.decode("utf-8")
+    assert text.startswith("#!/usr/bin/env sh\n")
+    assert "macos-arm64|macos-x64|linux-x64" in text
+    assert "SHA-256 checksum mismatch" in text
+    assert "Tourenbuch light.command" in text
+    assert "TB6.sqlite" in text
+
+
+def _serve_directory_over_http(directory: Path):
+    class QuietHandler(SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(directory), **kwargs)
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, server.server_address[1]
+
+
+def _make_fake_posix_release_tarball(dest_dir: Path, version: str, target: str, marker: str) -> tuple[Path, Path]:
+    root = f"tblight-{version}-{target}"
+    tar_path = dest_dir / f"{root}.tar.gz"
+    stage = dest_dir / f"stage-{version}-{target}-{marker}"
+    stage.mkdir(parents=True)
+    launcher = stage / "tblight"
+    launcher.write_text(f"#!/usr/bin/env sh\necho '{marker}'\n", encoding="utf-8", newline="\n")
+    launcher.chmod(0o755)
+    (stage / "marker.txt").write_text(marker, encoding="utf-8")
+
+    with tarfile.open(tar_path, "w:gz") as tf:
+        tf.add(stage, arcname=root)
+
+    digest = hashlib.sha256(tar_path.read_bytes()).hexdigest()
+    sha_path = Path(f"{tar_path}.sha256")
+    sha_path.write_text(f"{digest}  {tar_path.name}\n", encoding="utf-8")
+    return tar_path, sha_path
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX install.sh end-to-end test runs on Linux/macOS")
+def test_posix_installer_end_to_end_install_upgrade_and_checksum_guard(tmp_path: Path):
+    installer = REPO_ROOT / "packaging" / "posix" / "install.sh"
+    syntax = subprocess.run(["sh", "-n", str(installer)], capture_output=True, text=True, check=False)
+    assert syntax.returncode == 0, f"POSIX syntax error in install.sh: {syntax.stderr}"
+
+    http_dir = tmp_path / "http"
+    http_dir.mkdir()
+    _make_fake_posix_release_tarball(http_dir, "v1.2.0", "macos-arm64", "release-v1.2.0")
+    _make_fake_posix_release_tarball(http_dir, "v1.2.1", "macos-arm64", "release-v1.2.1")
+    _, bad_sha = _make_fake_posix_release_tarball(http_dir, "v1.2.2", "macos-arm64", "release-bad")
+    bad_sha.write_text(f"{'0' * 64}  tblight-v1.2.2-macos-arm64.tar.gz\n", encoding="utf-8")
+
+    server, port = _serve_directory_over_http(http_dir)
+    try:
+        fake_home = tmp_path / "user home"
+        install_dir = fake_home / "Applications" / "TourenbuchLight"
+        bin_dir = fake_home / ".local" / "bin"
+        apps_dir = fake_home / "Applications"
+
+        base_env = dict(os.environ)
+        base_env.update(
+            {
+                "HOME": str(fake_home),
+                "TB_OS": "Darwin",
+                "TB_ARCH": "arm64",
+                "TB_BASE_URL": f"http://127.0.0.1:{port}",
+                "TB_INSTALL_DIR": str(install_dir),
+                "TB_BIN_DIR": str(bin_dir),
+                "TB_APPLICATIONS_DIR": str(apps_dir),
+            }
+        )
+
+        # 1. Fresh install on macOS creates install_dir, ~/.local/bin/tblight symlink, and clickable .command
+        env1 = {**base_env, "TB_VERSION": "v1.2.0"}
+        r1 = subprocess.run(["sh", str(installer)], env=env1, capture_output=True, text=True, timeout=20, check=False)
+        assert r1.returncode == 0, f"Install failed:\n{r1.stdout}\n{r1.stderr}"
+        assert (install_dir / "marker.txt").read_text(encoding="utf-8") == "release-v1.2.0"
+        assert (bin_dir / "tblight").is_symlink()
+        cmd_file = apps_dir / "Tourenbuch light.command"
+        assert cmd_file.is_file()
+        assert os.access(cmd_file, os.X_OK)
+        run_cmd = subprocess.run([str(cmd_file)], capture_output=True, text=True, timeout=10, check=False)
+        assert run_cmd.returncode == 0
+        assert run_cmd.stdout.strip() == "release-v1.2.0"
+
+        # Place a portable TB6.sqlite inside install_dir to verify upgrade preserves it
+        portable_db = install_dir / "TB6.sqlite"
+        portable_db.write_bytes(b"PORTABLE-USER-LOGBOOK")
+
+        # 2. Bad SHA-256 aborts non-zero without touching the existing installation or portable DB
+        env_bad = {**base_env, "TB_VERSION": "v1.2.2"}
+        r_bad = subprocess.run(
+            ["sh", str(installer)], env=env_bad, capture_output=True, text=True, timeout=20, check=False
+        )
+        assert r_bad.returncode != 0
+        assert "checksum mismatch" in r_bad.stderr.lower()
+        assert (install_dir / "marker.txt").read_text(encoding="utf-8") == "release-v1.2.0"
+        assert portable_db.read_bytes() == b"PORTABLE-USER-LOGBOOK"
+
+        # 3. Valid upgrade replaces app files while preserving portable TB6.sqlite
+        env2 = {**base_env, "TB_VERSION": "v1.2.1"}
+        r2 = subprocess.run(["sh", str(installer)], env=env2, capture_output=True, text=True, timeout=20, check=False)
+        assert r2.returncode == 0, f"Upgrade failed:\n{r2.stdout}\n{r2.stderr}"
+        assert (install_dir / "marker.txt").read_text(encoding="utf-8") == "release-v1.2.1"
+        assert portable_db.read_bytes() == b"PORTABLE-USER-LOGBOOK"
+    finally:
+        server.shutdown()
+        server.server_close()
