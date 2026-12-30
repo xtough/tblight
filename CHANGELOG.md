@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Prebuilt, offline-ready release packages for **Linux** (`linux-x64`) and **macOS** (`macos-arm64` Apple Silicon and `macos-x64` Intel) plus a zero-quarantine one-line POSIX installer (`install.sh`):
+  - Assembles self-contained `.tar.gz` + `.sha256` archives (`tblight-<tag>-linux-x64.tar.gz`, `tblight-<tag>-macos-arm64.tar.gz`, `tblight-<tag>-macos-x64.tar.gz`) backed by pinned, SHA-256-verified `astral-sh/python-build-standalone` CPython 3.12 runtimes, prebuilt binary wheels from `requirements.txt`, static `frontend/dist/` assets, canonical SQL schema/seed files, and a unified symlink-aware POSIX launcher (`packaging/posix/tblight`).
+  - Isolates the bundled POSIX runtime via `python3 -I` + `tblight_app.pth` across both `serve` and dispatched maintenance/migration subcommands (`tblight.py`), updates POSIX port-conflict hints to `./tblight serve --port <port>`, and documents Windows, macOS, and Linux user-data database paths in `--help`.
+  - Publishes `install.sh` (`packaging/posix/install.sh`) alongside release archives for one-line `curl | sh` installation and safe upgrades on macOS and Linux — verifying `.sha256` checksums, avoiding macOS browser `com.apple.quarantine`, symlinking `~/.local/bin/tblight`, preserving portable `TB6.sqlite` files, and creating a clickable non-quarantined `~/Applications/Tourenbuch light.command` launcher on macOS.
+  - Consolidates Windows, Linux, and macOS packaging and native smoke tests into `scripts/build_release.py` (with `scripts/build_windows_release.py` kept as a backward-compatible wrapper), adds continuous cross-platform PR CI checks (`--check-wheels` + parallel `windows-latest`/`macos-latest` `platform-test` jobs in `.github/workflows/ci.yml`) while deferring `package-*` assembly strictly to `.github/workflows/release.yml` on `v*` tag promotion, and updates the bilingual end-user installation documentation.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

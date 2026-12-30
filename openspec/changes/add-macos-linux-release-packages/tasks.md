@@ -18,8 +18,8 @@
 
 ## 4. End-User & Developer Documentation
 
-- [ ] 4.1 Update `README.md`, `docs/en/index.md`, `docs/de/index.md`, `docs/en/installation.md`, `docs/de/installation.md`, `docs/en/getting-started.md`, `docs/de/erste-schritte.md`, `docs/en/backup-and-catalogs.md`, and `docs/de/sicherung-und-kataloge.md` to document Windows 11, macOS (`macos-arm64` / `macos-x64`), and Linux (`linux-x64`) installation — leading with the one-line `curl | sh` installer (`install.sh` + clickable macOS `~/Applications/Tourenbuch light.command`), OS user-data paths, safe upgrades, CLI usage, and manual `.tar.gz` + `xattr` fallback; verify with `npm run docs:lint`, `npm run docs:check-links`, and `npm run docs:build` in `docs/`.
-- [ ] 4.2 Update `DEVELOPMENT.md` (local `scripts/build_release.py` usage), `CHANGELOG.md` (`[Unreleased]` summary), and `.github/development-journal.md` (key decision on `python-build-standalone` + `.tar.gz` + POSIX `-I` isolation); verify docs linting passes cleanly.
+- [x] 4.1 Update `README.md`, `docs/en/index.md`, `docs/de/index.md`, `docs/en/installation.md`, `docs/de/installation.md`, `docs/en/getting-started.md`, `docs/de/erste-schritte.md`, `docs/en/backup-and-catalogs.md`, and `docs/de/sicherung-und-kataloge.md` to document Windows 11, macOS (`macos-arm64` / `macos-x64`), and Linux (`linux-x64`) installation — leading with the one-line `curl | sh` installer (`install.sh` + clickable macOS `~/Applications/Tourenbuch light.command`), OS user-data paths, safe upgrades, CLI usage, and manual `.tar.gz` + `xattr` fallback; verify with `npm run docs:lint`, `npm run docs:check-links`, and `npm run docs:build` in `docs/`.
+- [x] 4.2 Update `DEVELOPMENT.md` (local `scripts/build_release.py` usage), `CHANGELOG.md` (`[Unreleased]` summary), and `.github/development-journal.md` (key decision on `python-build-standalone` + `.tar.gz` + POSIX `-I` isolation); verify docs linting passes cleanly.
 
 ## 5. Final Integration Verification
 

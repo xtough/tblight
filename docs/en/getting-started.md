@@ -1,6 +1,6 @@
 # Getting Started
 
-After launching `tblight.cmd` for the first time, you start with a clean, empty climbing logbook. Two quick steps unlock the full experience.
+After launching Tourenbuch light (`tblight.cmd` on Windows, `Tourenbuch light.command` on macOS, or `tblight` in Terminal on macOS/Linux) for the first time, you start with a clean, empty climbing logbook. Two quick steps unlock the full experience.
 
 ## 1. Set Up Your Logbook Owner
 

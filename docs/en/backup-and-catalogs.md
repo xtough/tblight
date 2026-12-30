@@ -40,20 +40,20 @@ Catalog import is **additive** — it merges climbing regions, areas, summit gro
 
 > **Attribution**: Curated Elbsandstein (*Sächsische Schweiz*) starter catalog packages include summit geolocations sourced from [db-sandsteinklettern.gipfelbuch.de](http://db-sandsteinklettern.gipfelbuch.de/) with attribution to **Jörg Brutscher** and `sandsteinklettern.de`.
 
-## Optional Command-Line Subcommands (`tblight.cmd`)
+## Optional Command-Line Subcommands (`tblight` / `tblight.cmd`)
 
-Power users on Windows can invoke maintenance and migration subcommands from PowerShell or Command Prompt using the bundled runtime — no separate Python installation required:
+Power users on Windows, macOS, and Linux can invoke maintenance and migration subcommands from the command line using the bundled runtime — no separate Python installation required (use `.\tblight.cmd` on Windows or `tblight` / `./tblight` on macOS and Linux):
 
-```powershell
+```sh
 # Start the server on a custom port without opening a browser
-.\tblight.cmd serve --port 8001 --no-browser
+tblight serve --port 8001 --no-browser
 
 # Create an online backup from the command line
-.\tblight.cmd backup backup --output .\TB6-backup.sqlite.zip
+tblight backup backup --output ./TB6-backup.sqlite.zip
 
 # Inspect all available subcommands and options
-.\tblight.cmd --help
-.\tblight.cmd serve --help
-.\tblight.cmd backup --help
-.\tblight.cmd catalog --help
+tblight --help
+tblight serve --help
+tblight backup --help
+tblight catalog --help
 ```

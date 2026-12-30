@@ -7,7 +7,7 @@ hero:
   tagline: Fast, offline-ready climbing logbook stored in a single SQLite file — start fresh in seconds or bring your legacy Tourenbuch VI history along.
   actions:
     - theme: brand
-      text: Install on Windows 11
+      text: Installation
       link: /installation
     - theme: alt
       text: Getting Started
@@ -20,8 +20,8 @@ hero:
       link: /de/
 
 features:
-  - title: Zero-Setup Windows Package
-    details: Download, extract, and double-click tblight.cmd. No Python, Node.js, or database server installation required.
+  - title: Zero-Setup Desktop Packages
+    details: Self-contained releases for Windows 11, macOS, and Linux — no Python, Node.js, or database server installation required.
   - title: Completely Local & Offline
     details: Your climbing logbook lives in one SQLite file on your machine with built-in online backups and validated restores.
   - title: Ready-to-Import Area Catalogs
@@ -40,7 +40,7 @@ features:
 
 You can start a brand-new logbook from scratch without any legacy software, import curated area catalogs (such as *Sächsische Schweiz*), and back up your entire logbook with one click. If you previously used the classic 2012 *Tourenbuch VI* desktop software, an optional migration workflow lets you bring decades of historical climbs into SQLite as well.
 
-- [Install on Windows 11 and learn how upgrades work](./installation.md)
+- [Install on Windows 11, macOS, or Linux and learn how upgrades work](./installation.md)
 - [Set up your logbook owner and import starter areas](./getting-started.md)
 - [Browse every view in the User Guide](./user-guide.md)
 - [Back up, restore, and import catalog packages](./backup-and-catalogs.md)

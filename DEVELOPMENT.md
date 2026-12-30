@@ -75,19 +75,25 @@ py backup_db.py restore --help
 py app.py --help
 ```
 
-## Local Windows Release Assembly & Smoke Test
+## Local Release Assembly, Wheel Check & Smoke Test
 
-On Windows, you can assemble and end-to-end smoke-test the prebuilt Windows 11 embeddable archive locally (requires a current `frontend/dist/` build from `npm run build` in `frontend/`):
+You can verify PyPI binary wheel availability across all four release targets (`win64`, `linux-x64`, `macos-arm64`, `macos-x64`) from any OS, or assemble and end-to-end smoke-test the native prebuilt release archive locally (requires a current `frontend/dist/` build from `npm run build` in `frontend/`):
 
 ```powershell
-# Assemble release_build/tblight-v0.0.0-dev-win64.zip (+ .sha256) and run the isolated smoke test
-py scripts/build_windows_release.py --version v0.0.0-dev --smoke-test
+# Dry-run binary wheel availability check across all 4 release targets (~3 seconds)
+py scripts/build_release.py --check-wheels
+
+# Assemble and natively smoke-test the archive for your host OS/architecture
+py scripts/build_release.py --version v0.0.0-dev --smoke-test
+
+# Explicit target override (e.g. win64, linux-x64, macos-arm64, macos-x64)
+py scripts/build_release.py --target win64 --version v0.0.0-dev --smoke-test
 
 # Preview GitHub Release notes extracted from CHANGELOG.md
-py scripts/extract_changelog.py --tag v0.1.0
+py scripts/extract_changelog.py --tag v1.2.0
 ```
 
-`release_build/` is git-ignored and never committed. Automated GitHub Releases run in `.github/workflows/release.yml` on `v*` tags (and support manual `workflow_dispatch` dry runs without publishing).
+`release_build/` is git-ignored and never committed. Automated GitHub Releases run in `.github/workflows/release.yml` on `v*` tags (and support manual `workflow_dispatch` dry runs without publishing, with an optional `include_macos_x64` toggle). Pull-request CI (`.github/workflows/ci.yml`) runs `--check-wheels` plus lightweight native `platform-test` jobs (`windows-latest`, `macos-latest`) without assembling release archives.
 
 ## Running Tests & Checks
 

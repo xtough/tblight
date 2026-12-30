@@ -17,13 +17,20 @@ Read the bilingual end-user manual on GitHub Pages (or browse the Markdown sourc
 - **English Manual**: [https://xtough.github.io/tblight/](https://xtough.github.io/tblight/) ([source](docs/en/index.md))
 - **Deutsches Handbuch**: [https://xtough.github.io/tblight/de/](https://xtough.github.io/tblight/de/) ([Quelle](docs/de/index.md))
 
-## Quick Start (Windows 11 Prebuilt Release)
+## Quick Start (Prebuilt Releases — Windows, macOS & Linux)
 
-End users on Windows 11 do **not** need Python, Node.js, or Firebird:
+End users do **not** need Python, Node.js, or Firebird:
 
-1. Download `tblight-vX.Y.Z-win64.zip` from [GitHub Releases](https://github.com/xtough/tblight/releases), extract it to any folder, and double-click **`tblight.cmd`** (on the one-time Windows SmartScreen prompt, choose **More info -> Run anyway**).
-2. On first launch, `tblight.cmd` initializes an upgrade-safe SQLite database at `%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite`, starts the local server on `http://127.0.0.1:8000`, and opens your browser.
-3. Open **Persons** (`/personen`) to create yourself with **Set as logbook owner** checked, and optionally import a `.tblight.zip` starter catalog package on the **Database** (`/datenbank`) tab.
+- **Windows 11**: Download `tblight-vX.Y.Z-win64.zip` from [GitHub Releases](https://github.com/xtough/tblight/releases), extract it to any folder, and double-click **`tblight.cmd`** (on the one-time Windows SmartScreen prompt, choose **More info -> Run anyway**).
+- **macOS (Apple Silicon & Intel) & Linux (`x86_64`)**: Run the one-line installer in Terminal (downloads and SHA-256-verifies the prebuilt `.tar.gz` via `curl` without macOS browser quarantine):
+
+  ```sh
+  curl -fsSL https://github.com/xtough/tblight/releases/latest/download/install.sh | sh
+  ```
+
+  Then double-click **`~/Applications/Tourenbuch light.command`** in Finder on macOS, or run **`tblight`** in Terminal on macOS and Linux.
+
+On first launch, Tourenbuch light initializes an upgrade-safe SQLite database in your OS user-data directory (`%LOCALAPPDATA%\TourenbuchLight\TB6.sqlite` on Windows, `~/Library/Application Support/TourenbuchLight/TB6.sqlite` on macOS, `~/.local/share/tourenbuch-light/TB6.sqlite` on Linux), starts the local server on `http://127.0.0.1:8000`, and opens your browser. Open **Persons** (`/personen`) to create yourself with **Set as logbook owner** checked, and optionally import a `.tblight.zip` starter catalog package on the **Database** (`/datenbank`) tab.
 
 See the full [Installation & Safe Upgrades guide](docs/en/installation.md) and [Getting Started guide](docs/en/getting-started.md) for details.
 
@@ -33,8 +40,8 @@ See the full [Installation & Safe Upgrades guide](docs/en/installation.md) and [
 
 | Audience | Document | Contents |
 | --- | --- | --- |
-| End users (English) | [User Documentation (EN)](docs/en/index.md) | Windows 11 install, first-run owner setup, UI guide, backups, starter catalogs, Windows TB6 migration |
-| End users (Deutsch) | [Benutzerhandbuch (DE)](docs/de/index.md) | Windows-11-Installation, Erste Schritte, Handbuch, Sicherung, Katalogpakete, TB6-Umstieg |
+| End users (English) | [User Documentation (EN)](docs/en/index.md) | Windows, macOS & Linux install, first-run owner setup, UI guide, backups, starter catalogs, TB6 migration |
+| End users (Deutsch) | [Benutzerhandbuch (DE)](docs/de/index.md) | Installation (Windows, macOS, Linux), Erste Schritte, Handbuch, Sicherung, Katalogpakete, TB6-Umstieg |
 | Contributors | [SETUP.md](SETUP.md) | Source-checkout setup (Python 3.11+, Node.js 24 LTS+), obtaining `TB6.sqlite`, running `app.py` |
 | Developers | [DEVELOPMENT.md](DEVELOPMENT.md) | `TB_DB_PATH` testing, `pytest`/`vitest`, OpenAPI codegen, docs linting, local release builds |
 | TB6 migration (technical) | [MIGRATION.md](MIGRATION.md) | Optional Firebird 2.1 source migration (`fdb_restore.py`, `migrate_to_sqlite.py`, `clean_db.py`) |

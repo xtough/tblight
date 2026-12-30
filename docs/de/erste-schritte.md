@@ -1,6 +1,6 @@
 # Erste Schritte
 
-Nach dem ersten Start von `tblight.cmd` beginnst du mit einem sauberen, leeren Klettertagebuch. Mit zwei kurzen Schritten schaltest du alle persönlichen Funktionen frei.
+Nach dem ersten Start von Tourenbuch light (`tblight.cmd` unter Windows, `Tourenbuch light.command` unter macOS oder `tblight` im Terminal unter macOS/Linux) beginnst du mit einem sauberen, leeren Klettertagebuch. Mit zwei kurzen Schritten schaltest du alle persönlichen Funktionen frei.
 
 ## 1. Logbuch-Inhaber einrichten
 

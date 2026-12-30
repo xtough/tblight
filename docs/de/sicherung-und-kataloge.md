@@ -40,20 +40,20 @@ Der Katalogimport arbeitet **ergänzend**: Er übernimmt Regionen, Gebiete, Gipf
 
 > **Quellenangabe**: Das kuratierte Starterkatalogpaket für die *Sächsische Schweiz* enthält Gipfelkoordinaten von [db-sandsteinklettern.gipfelbuch.de](http://db-sandsteinklettern.gipfelbuch.de/) mit freundlicher Nennung von **Jörg Brutscher** und `sandsteinklettern.de`.
 
-## Optionale Kommandozeilenbefehle (`tblight.cmd`)
+## Optionale Kommandozeilenbefehle (`tblight` / `tblight.cmd`)
 
-Fortgeschrittene Windows-Nutzer können Wartungs- und Migrationsbefehle direkt aus PowerShell oder der Eingabeaufforderung über die mitgelieferte Laufzeit ausführen — ganz ohne separate Python-Installation:
+Fortgeschrittene Nutzer unter Windows, macOS und Linux können Wartungs- und Migrationsbefehle direkt auf der Kommandozeile über die mitgelieferte Laufzeit ausführen — ganz ohne separate Python-Installation (unter Windows `.\tblight.cmd`, unter macOS und Linux `tblight` bzw. `./tblight`):
 
-```powershell
+```sh
 # Server auf eigenem Port starten, ohne automatisch den Browser zu öffnen
-.\tblight.cmd serve --port 8001 --no-browser
+tblight serve --port 8001 --no-browser
 
 # Online-Sicherung über die Kommandozeile erstellen
-.\tblight.cmd backup backup --output .\TB6-backup.sqlite.zip
+tblight backup backup --output ./TB6-backup.sqlite.zip
 
 # Alle verfügbaren Unterbefehle und Optionen anzeigen
-.\tblight.cmd --help
-.\tblight.cmd serve --help
-.\tblight.cmd backup --help
-.\tblight.cmd catalog --help
+tblight --help
+tblight serve --help
+tblight backup --help
+tblight catalog --help
 ```
