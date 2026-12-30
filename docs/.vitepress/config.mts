@@ -6,7 +6,12 @@ export default defineConfig({
   description: 'Lightweight SQLite-backed web climbing logbook',
   cleanUrls: true,
   ignoreDeadLinks: false,
-
+  head: [
+    ['meta', { name: 'google-site-verification', content: 'jmZNgmg7HTnJ2YQwWPlQ41M7I0vyV949Ke7DC1lqiAM' }]
+  ],
+  sitemap: {
+    hostname: 'https://github.io'
+  },
   rewrites: {
     'en/:rest*': ':rest*',
   },
