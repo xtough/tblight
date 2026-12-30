@@ -13,17 +13,19 @@ The Windows 11 MVP release pipeline (`scripts/build_windows_release.py`, `packag
 ## Goals / Non-Goals
 
 **Goals:**
-- Deliver self-contained, offline-capable `.tar.gz` + `.sha256` releases for `linux-x64`, `macos-arm64`, and an optional `macos-x64` target using the same `app/` + `runtime/` + launcher layout as Windows (`win64`).
-- Keep POSIX launch UX minimal and uniform: a single executable POSIX `sh` launcher (`./tblight`) for both Linux and macOS.
+- Deliver self-contained, offline-capable `.tar.gz` + `.sha256` releases for `linux-x64`, `macos-arm64`, and `macos-x64` using the same `app/` + `runtime/` + launcher layout as Windows (`win64`).
+- Provide a smooth, zero-Gatekeeper macOS & Linux install/upgrade experience via a one-line `curl | sh` installer (`packaging/posix/install.sh`, published as a GitHub Release asset `install.sh`) that verifies SHA-256, links `~/.local/bin/tblight`, and creates a locally generated, non-quarantined clickable `~/Applications/Tourenbuch light.command` on macOS.
+- Keep the archive internal launcher minimal and uniform: a single executable POSIX `sh` launcher (`./tblight`) for both Linux and macOS.
 - Guarantee strict host-Python isolation (`python3 -I` + bundled `.pth`) across both `serve` and every dispatched maintenance/migration subcommand.
 - Consolidate Windows, Linux, and macOS assembly and native smoke testing into one maintainable script (`scripts/build_release.py`) with zero CI compilation.
 - Test the small platform-specific surfaces continuously on every PR in `ci.yml` (native Windows/macOS/Linux CLI & launcher tests plus cross-target binary wheel dry-run checks) while deferring all `package-*` runtime downloads, archive assembly, and full packaged smoke tests strictly to `release.yml` on `v*` tag promotion and manual `workflow_dispatch`.
 
 **Non-Goals:**
-- macOS `.app` bundle, `.dmg` disk image, `.command` Finder double-click wrapper, or Apple Developer ID signing/notarization.
+- Signed/notarized macOS `.app` bundle or `.dmg` disk image ($99/yr Apple Developer ID).
+- Homebrew Formula tap (`brew install xtough/tap/tblight` — deferred as a follow-up that can reuse the exact same `.tar.gz` + `.sha256` release assets).
 - Linux desktop integration packages (`.deb`, `.rpm`, AppImage, Flatpak, Snap) or `linux-arm64` in this change (easy to add later via a single `TARGET_SPECS` entry).
 - Single-file binary bundlers (PyInstaller, Nuitka) or wheel/`uvx` distribution.
-- iOS packaging (out of scope for desktop Python/FastAPI releases; requires a distinct architecture).
+- iOS packaging (tracked separately in #90).
 - Bundling Firebird 2.1 binaries or non-source region catalog datasets.
 
 ## Decisions
@@ -98,6 +100,23 @@ tblight-<tag>-<target>/
   - Update `run_serve()`'s port-conflict hint to show `./tblight serve --port <next_port>` on POSIX (since `.` is not on `PATH`) and `tblight.cmd serve --port <next_port>` on Windows.
   - Update `format_top_level_help()` and `build_serve_parser()` epilog to list the default packaged database locations for Windows, macOS, and Linux.
 
+### 3b. One-Line Zero-Quarantine POSIX Installer (`packaging/posix/install.sh`)
+
+- **Why over browser-downloaded unsigned `.tar.gz`**: On macOS 15+ (Sequoia and newer), Safari/Chrome attaches `com.apple.quarantine` to downloaded archives and Finder propagates it to every extracted binary (`runtime/bin/python3.12`, `libpython3.12.dylib`, `_pydantic_core.*.so`), forcing casual users through multiple System Settings → Privacy & Security approvals or manual `xattr` commands. Downloading via `curl` never sets `com.apple.quarantine`.
+- **Behavior**:
+  - Published as a GitHub Release asset `install.sh` (from `packaging/posix/install.sh`), invoked via:
+    `curl -fsSL https://github.com/xtough/tblight/releases/latest/download/install.sh | sh`
+  - Auto-detects OS (`Darwin` → `macos`, `Linux` → `linux`) and architecture (`arm64`/`aarch64` → `arm64`, `x86_64`/`amd64` → `x64`).
+  - Resolves version from `TB_VERSION` (if set) or the `https://github.com/xtough/tblight/releases/latest` redirect tag (with `TB_BASE_URL` override for offline unit testing in CI).
+  - Downloads `tblight-<tag>-<target>.tar.gz` and `.sha256`, verifies SHA-256 via `shasum -a 256` (macOS) or `sha256sum` (Linux) before touching any existing files, extracts into a temp staging dir, preserves any portable `TB6.sqlite` from an existing install dir, and atomically replaces the install directory:
+    - macOS default (`TB_INSTALL_DIR`): `$HOME/Applications/TourenbuchLight`
+    - Linux default (`TB_INSTALL_DIR`): `${XDG_DATA_HOME:-$HOME/.local/share}/tblight` (intentionally distinct from `tourenbuch-light/TB6.sqlite`!)
+  - Creates symlink `${TB_BIN_DIR:-$HOME/.local/bin}/tblight -> <install_dir>/tblight` (printing a `PATH` hint if needed).
+  - On macOS, generates a local non-quarantined clickable `$HOME/Applications/Tourenbuch light.command` (`0755`) that launches `"$INSTALL_DIR/tblight"` in Terminal and pauses on non-zero exit — giving casual Mac users a familiar double-click icon in `~/Applications` with zero Gatekeeper prompts and zero AppleScript permission dialogs.
+- **Alternatives considered**:
+  - *Signed & notarized `.app`/`.dmg`*: Best zero-Terminal Safari UX, but requires a $99/yr Apple Developer account + CI certificate/notarization secrets.
+  - *Homebrew Formula (`brew install xtough/tap/tblight`)*: Clean zero-quarantine upgrade UX for Homebrew users; deferred as a follow-up reusing the exact same `.tar.gz` + `.sha256` release assets.
+
 ### 4. Wheel Installation Across Targets
 
 - `install_runtime_wheels()` uses `pip install --only-binary=:all: --platform <pip_platform> --python-version 3.12 --implementation cp --target <site_packages_dir> -r requirements.txt` with target-specific platform tags:
@@ -139,12 +158,12 @@ tblight-<tag>-<target>/
     4. `package-macos-x64` (`needs: [test, frontend]`, `runs-on: macos-15-intel`, `if: startsWith(github.ref, 'refs/tags/v') || inputs.include_macos_x64 == true`):
        - Runs `scripts/build_release.py --target macos-x64 ... --smoke-test` and uploads `release-assets-macos-x64`.
     5. `release` (`ubuntu-latest`, `needs: [package, package-macos-x64]`, `if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' && (needs.package-macos-x64.result == 'success' || needs.package-macos-x64.result == 'skipped') }}`):
-       - Downloads all `release-assets-*` artifacts (`merge-multiple: true`), extracts notes from `CHANGELOG.md`, and publishes all archives + `.sha256` files via `gh release create`.
+       - Downloads all `release-assets-*` artifacts (`merge-multiple: true`), copies `packaging/posix/install.sh` into `release-assets/install.sh`, extracts notes from `CHANGELOG.md`, and publishes all archives, `.sha256` files, and `install.sh` via `gh release create`.
        - Using explicit `needs.*.result` checks ensures any failure in `package` or `package-macos-x64` blocks release publication, while still allowing `release` to evaluate cleanly if `package-macos-x64` is ever skipped.
 
 ## Risks / Trade-offs
 
-- **[Risk] macOS Gatekeeper / `com.apple.quarantine` on browser-downloaded archives** -> Downloading a `.tar.gz` through Safari/Chrome attaches `com.apple.quarantine`, which Finder propagates to extracted unsigned Mach-O binaries (`runtime/bin/python3.12` and `pydantic_core` `.so`), causing macOS to block execution even when launched via `./tblight` in Terminal. Mitigation: document clearly in `docs/en/installation.md`, `docs/de/installation.md`, and `README.md` that users can either clear quarantine once with `xattr -dr com.apple.quarantine tblight-vX.Y.Z-macos-arm64` or download via `curl -LO ...` (which does not set quarantine).
+- **[Risk] macOS Gatekeeper / `com.apple.quarantine` on manual browser-downloaded archives** -> Downloading a `.tar.gz` directly in Safari/Chrome attaches `com.apple.quarantine`, which Finder propagates to extracted unsigned Mach-O binaries (`runtime/bin/python3.12`, `libpython3.12.dylib`, and `pydantic_core` `.so`). Mitigation: recommend the one-line `curl | sh` installer (`install.sh`, which never sets `com.apple.quarantine` and creates a non-quarantined clickable `~/Applications/Tourenbuch light.command`) as the primary install method in `docs/en/installation.md`, `docs/de/installation.md`, and `README.md`, and document `xattr -dr com.apple.quarantine <folder>` for users who choose manual browser downloads.
 - **[Risk] GitHub Actions `macos-15-intel` runner availability or future deprecation** -> GitHub has progressively retired Intel macOS runners (`macos-13`, `macos-14` was arm64-only). Mitigation: isolate `macos-x64` in its own dedicated optional job (`package-macos-x64`) rather than the core matrix so adjusting or disabling Intel macOS builds later is a single-job change that never disturbs `win64`, `linux-x64`, or `macos-arm64`.
 - **[Risk] Linux glibc version compatibility** -> `x86_64-unknown-linux-gnu` from `python-build-standalone` targets glibc 2.17+ (`manylinux2014` baseline), covering Ubuntu 20.04+, Debian 10+, Fedora, Arch, and openSUSE, but not musl-based distros like Alpine Linux. Mitigation: document glibc-based Linux desktop support; Alpine/musl users can run from source.
 - **[Risk] Headless Linux or missing `xdg-open` during browser auto-open** -> `webbrowser.open()` fails harmlessly or opens a text browser if no GUI session exists. Mitigation: `_wait_and_open_browser()` already catches browser-open exceptions and prints `Web UI: http://127.0.0.1:8000`; users on headless hosts can pass `--no-browser`.

@@ -13,6 +13,17 @@ The release pipeline SHALL produce portable `.tar.gz` archives paired with `.sha
 - **WHEN** the packaged `./tblight` launcher or a dispatched subcommand (`./tblight init`, `./tblight backup`, `./tblight migrate`) runs on a Linux or macOS machine that has a different system Python installation, user site-packages, or a conflicting `PYTHONPATH` environment variable
 - **THEN** both the launcher process and its dispatched subprocesses SHALL resolve dependencies strictly from the bundled isolated runtime without failing or importing host or user site-packages
 
+### Requirement: One-line POSIX installer without macOS browser quarantine
+The release pipeline SHALL provide a POSIX `install.sh` script (published alongside release archives) that detects macOS (`arm64`/`x64`) and Linux (`x64`), downloads and SHA-256-verifies the matching `.tar.gz` archive without setting macOS browser quarantine attributes, installs or upgrades the application atomically without modifying user logbook databases, exposes a `tblight` command symlink, and creates a clickable macOS launcher in `~/Applications`.
+
+#### Scenario: Installer downloads, verifies SHA-256, and installs cleanly on macOS and Linux
+- **WHEN** a user runs `install.sh` on supported macOS (`arm64` or `x86_64`) or Linux (`x86_64`)
+- **THEN** the installer SHALL resolve the target archive, verify its `.sha256` digest before extracting, install the extracted application into the user's install directory, link `tblight` into the user binary directory, and on macOS create an executable `~/Applications/Tourenbuch light.command` launcher that starts the app cleanly
+
+#### Scenario: Checksum mismatch or upgrade preserves existing installation and user data
+- **WHEN** `install.sh` encounters a SHA-256 mismatch or upgrades an existing installation
+- **THEN** a SHA-256 mismatch SHALL abort non-zero without replacing an existing installation, and a valid upgrade SHALL replace the application directory while leaving the user's OS user-data `TB6.sqlite` and any portable `TB6.sqlite` intact
+
 ### Requirement: Continuous cross-platform launcher and wheel verification in CI
 Pull-request CI SHALL continuously verify native launcher scripts, CLI platform behavior, archive assembly logic, and PyPI binary wheel availability across supported Windows, Linux, and macOS targets without assembling release archives or downloading standalone Python runtimes.
 
@@ -76,7 +87,7 @@ The repository SHALL provide an automated release workflow triggered on `v*` ver
 
 #### Scenario: Tag push publishes verified Linux and macOS release assets
 - **WHEN** a `v*` version tag is pushed and all backend tests, frontend checks, runtime SHA-256 verifications, and native Linux and macOS packaged smoke tests (`GET /` and `GET /api/stats` returning HTTP 200 against a fresh temp database, plus running-instance detection) pass
-- **THEN** the workflow SHALL publish `tblight-<tag>-linux-x64.tar.gz`, `tblight-<tag>-macos-arm64.tar.gz`, and (when enabled) `tblight-<tag>-macos-x64.tar.gz` together with their matching `.sha256` files to the GitHub Release for `<tag>` with release notes extracted from `CHANGELOG.md`
+- **THEN** the workflow SHALL publish `tblight-<tag>-linux-x64.tar.gz`, `tblight-<tag>-macos-arm64.tar.gz`, (when enabled) `tblight-<tag>-macos-x64.tar.gz`, their matching `.sha256` files, and `install.sh` to the GitHub Release for `<tag>` with release notes extracted from `CHANGELOG.md`
 
 #### Scenario: Failed verification blocks release publication
 - **WHEN** any test, runtime checksum check, or packaged OS smoke test fails on an enabled target
