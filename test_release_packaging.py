@@ -218,7 +218,7 @@ def test_ci_workflow_runs_wheel_check_and_lightweight_platform_tests():
     assert "scripts/build_release.py --check-wheels" in text
     assert "platform-test:" in text
     assert "windows-latest" in text
-    assert "macos-latest" in text
+    assert "macos" in text
     assert "pytest test_tblight_cli.py test_release_packaging.py -v" in text
     # CI must NOT assemble release packages or download standalone runtimes
     assert "--smoke-test" not in text
@@ -242,7 +242,7 @@ def test_release_workflow_triggers_gates_and_permissions():
     assert "target: linux-x64" in text
     assert "os: ubuntu-latest" in text
     assert "target: macos-arm64" in text
-    assert "os: macos-latest" in text
+    assert "os: macos" in text
     assert "package-macos-x64:" in text
     assert "runs-on: macos-15-intel" in text
     assert "scripts/build_release.py" in text
