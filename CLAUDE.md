@@ -9,9 +9,10 @@
 | Path | Responsibility |
 | --- | --- |
 | `app.py`, `api_models.py` | FastAPI backend (read/write `/api/*`, OpenAPI source of truth, SPA static serving) |
-| `tblight.py` | Unified subcommand CLI (`serve`, `init`, `backup`, `catalog`, `clean`, migration wrappers) |
+| `tblight.py` | Unified subcommand CLI (`serve`, `init`, `backup`, `catalog`, `bdb`, `clean`, migration wrappers) |
 | `init_db.py`, `clean_db.py`, `backup_db.py` | Canonical SQLite bootstrap, legacy-table pruning, atomic online backup & validated restore |
 | `catalog_pkg.py`, `starter_pkg.py` | Versioned `.tblight.json`/`.tblight.zip` catalog export/import and starter-package builder |
+| `bdb_klf.py` | Shared offline Brutscher DB Format 2 parser/mapper, conditional KLF cache, `tblight bdb` CLI; primary source for starter enrichment and direct `--from-bdb` bundles |
 | `fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py` | Optional Tourenbuch VI Firebird 2.1 -> SQLite migration & fidelity gate (decoupled from `app.py`) |
 | `schema/` | Canonical 47-table `schema.sql` and 27-table `seed_reference.sql` |
 | `frontend/` | React 19 + TypeScript 7 + Vite 8 SPA (`openapi-typekit` contract codegen, TanStack Router/Query, React Aria) |

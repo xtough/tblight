@@ -3,13 +3,14 @@ Tourenbuch light — Maintainer Starter Catalog Package Builder & Coordinate Enr
 
 Standalone, zero-extra-dependency maintainer tool (decoupled from app.py and Firebird
 migration) that:
-  1. Politely fetches and caches sector-level summit geolocations from Brutscher DB
-     (http://db-sandsteinklettern.gipfelbuch.de/) using jsongebiet/jsonteilgebiet/jsongipfel.
+  1. Caches the static Brutscher DB Format 2 KLF dump (primary source), or optionally
+     fetches sector-level JSON via jsongebiet/jsonteilgebiet/jsongipfel.
   2. Exports a strict `public`-profile catalog slice via catalog_pkg.py, deterministically
      matches and validates WGS84 summit coordinates, emits per-area coverage/review reports,
      builds a deterministic .tblight.zip + .sha256 archive, and optionally writes a minimal
      summit-only .tblight.json coordinate overlay for local backfill.
-  3. Verifies a built .tblight.zip end-to-end (SHA-256, public allowlist, coordinate
+  3. Builds direct BDB share bundles without SQLite, preserving attributed public prose.
+  4. Verifies a built .tblight.zip end-to-end (SHA-256, profile/privacy allowlists, coordinate
      plausibility, and clean import into a fresh init_db.py canonical SQLite database).
 """
 
@@ -1642,9 +1643,8 @@ def build_parser() -> argparse.ArgumentParser:
         "fetch",
         help="Cache the static KLF dump (default) or optional throttled sector JSON.",
         description=(
-            "Fetch country regions (jsongebiet.php), region sectors (jsonteilgebiet.php), "
-            "and sector summits (jsongipfel.php) into a local gitignored cache directory. "
-            "Never fetches routes (jsonwege.php) or comments (jsonkomment.php)."
+            "Conditionally fetch the static klefue.klf dump into a gitignored cache, or read --klf offline. "
+            "--source-mode json retains optional throttled sector JSON fetching."
         ),
     )
     p_fetch.add_argument(
@@ -1685,7 +1685,7 @@ def build_parser() -> argparse.ArgumentParser:
         "build",
         help="Export public starter slice, enrich coordinates from local cache, and build .tblight.zip.",
         description=(
-            "Export a strict public-profile catalog slice from SQLite, match and validate "
+            "Build an attributed BDB share bundle directly with --from-bdb, or export a strict public-profile catalog slice from SQLite, match and validate "
             "summit WGS84 coordinates from cached Brutscher DB payloads, emit per-area "
             "coverage reports, and write a deterministic .tblight.zip + .sha256 archive."
         ),
@@ -1769,7 +1769,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Verify .tblight.zip privacy, coordinates, checksum, and clean fresh-DB import.",
         description=(
             "Run automated release-readiness checks on a built starter .tblight.zip: "
-            "SHA-256 sidecar, strict public allowlist, coordinate plausibility, and "
+            "SHA-256 sidecar, public/BDB-share privacy allowlists, coordinate plausibility, and "
             "end-to-end import into a fresh init_db.py canonical SQLite database."
         ),
     )

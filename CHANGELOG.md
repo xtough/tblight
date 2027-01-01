@@ -9,13 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Safe conditional caching of the Brutscher DB `klefue.klf` catalog source, protecting existing multi-region caches from partial downloads.
-- Streaming Format 2 catalog parsing with text decoding and climbing-object filtering; comments and user records are excluded.
-- Deterministic BDB catalog conversion with canonical countries, climbing grades, validated GPS, stable route IDs, and attributed public descriptions and first-ascent facts.
-- Offline BDB discovery, deterministic export, dry-run import and additive refresh CLI with automatic rolling backups and preserved personal ascents/notes.
-- Direct-from-BDB starter bundles for any cached region, without a SQLite source database, including deterministic archives/checksums and per-area GPS coverage reports.
-- Fresh-database verification of BDB starter bundles, allowing attributed public prose while rejecting private notes, guidebook data, invalid GPS, manifest mismatches, and non-idempotent imports.
-- `tblight bdb` in source and all prebuilt release targets, using the resolved active database path and the isolated bundled runtime.
+- Brutscher DB CLI connector (`tblight bdb`) in source and all prebuilt releases: conditional `klefue.klf` caching with partial-dump protection, offline discovery/export/import, canonical countries, climbing grades, validated GPS, stable route IDs, and attributed public descriptions/first-ascent facts. Additive refreshes preserve ascents and local notes with automatic rolling backups; comments and users are excluded.
+- Direct-from-BDB starter bundles for any cached region without a SQLite source: deterministic archives/checksums and per-area GPS coverage reports, with fresh-database privacy, coordinate, manifest, foreign-key, and idempotency verification. Public SQLite exports retain their existing prose restrictions.
 
 ### Fixed
 
@@ -24,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Starter catalog fetching and SQLite-slice GPS enrichment now use cached `klefue.klf` by default; legacy sector JSON remains available via `--source-mode json`.
-
 - Expand English/German migration guides with step-by-step macOS/Linux instructions, Firebird tool and permission checks, and accurate active database locations. Clearly distinguish the tested Windows/Firebird 2.1.7 path from untested POSIX migration and Tourenbuch VI's original Firebird 1.5 backend, whose full migration remains unsupported by the current SQL/ODS requirements.
 
 ## [1.2.0] - 2026-12-30

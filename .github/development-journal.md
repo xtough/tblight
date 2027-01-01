@@ -6,6 +6,7 @@
 |---|---|
 | Migration | Python, Firebird 2.1 tools (`gbak`, `isql`) — never later versions |
 | Runtime database | SQLite (`TB6.sqlite`) — sole contract between migration and app |
+| BDB catalogs | Python stdlib Format 2 KLF parser/cache (`bdb_klf.py`), existing `catalog_pkg` v1 merge engine; no additional runtime dependencies |
 | Backend | Python, FastAPI, Pydantic v2 (`api_models.py`), `sqlite3`, uvicorn (`app.py`) |
 | API contract | OpenAPI 3.1 (`scripts/export_openapi.py`) → `openapi-typekit` (codegen) + `openapi-typekit-fetch` (typed client) |
 | Frontend | React 19, TypeScript 7 (native compiler), Vite 8, React Compiler (Babel preset) |
@@ -19,6 +20,12 @@
 | CI | GitHub Actions: `test` (pytest + coverage + single OpenAPI export artifact) → `frontend` (`needs: test`; codegen, typecheck, lint, test:coverage, build) → `coverage` (combined summary + badge JSON) → `update-badges` (main/schedule/dispatch only, orphan `badges` branch) |
 
 ## Key Decisions
+
+- **Brutscher DB CLI and starter source (`bdb_klf.py`, `starter_pkg.py`, #46, 2027-01-01)**:
+  - *Static KLF over sector PHP*: Operator guidance favors `daten/klefue.klf`; conditional GET validators and atomic promotion avoid repeated PHP/MySQL requests and protect multi-region caches against single-region regeneration. Local inspection/export/import are strictly offline; packaged caches live under OS user-data. No frontend, backend, schema, or Firebird coupling was added.
+  - *Public prose without weakening public exports*: BDB packages use the existing v1 `share` profile for contributor-authored descriptions and first-ascent facts with `sandsteinklettern.de` attribution. Legacy SQLite slices remain strict `public`; comments/users, notes, crux/tips, GUIDs, and guidebook ratings are blocked by the starter verification gate. Mandatory canonical `A_HEINI`/`A_KKF` flags must remain their empty-data default `F`; rating columns must be null.
+  - *Stable refresh contract*: Routes retain `WEGID` as `KEY_BDB` and reuse existing transactional preview/import, conflict modes, personal-data preservation, and rolling `.previous` backups. KLF is the starter fetch/enrichment default; explicit JSON source remains available. Direct `--from-bdb` builds need no source DB, use configured regional bounds or global finite WGS84 bounds, and emit deterministic archives/checksums plus coverage reports.
+  - *Shared packaging*: Following the main-branch release consolidation, the connector is staged by `scripts/build_release.py` for Windows/Linux/macOS and checked via isolated native help smoke tests; the Windows compatibility wrapper remains unchanged. Catalog Release-asset publication and `/datenbank` BDB UI (#88) remain separate work.
 
 - **Firebird restore credential default (`fdb_restore.py`, 2027-01-01)**:
   - *Intentional vanilla-installation default*: Restore now falls back to `SYSDBA/masterkey` without a password prompt, matching migration/validation. Nonempty `ISC_PASSWORD` still takes precedence over `ISQL_PASSWORD`; empty overrides fall through, and supplied values are not normalized. Backup selection and pre-restore backup prompts are unchanged.
