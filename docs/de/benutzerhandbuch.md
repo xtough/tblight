@@ -42,6 +42,12 @@ Der Reiter **Begehungen** zeigt deine Kletterhistorie chronologisch als Baum (`J
 - **Komfortables Eintragen**: Begehungen lassen sich direkt aus dem Weg- oder Tagesdetail anlegen, bearbeiten und löschen. Die Hilfen **Heute**, **Zuletzt verwendetes Datum** und **Letzte Seilschaft wiederholen** beschleunigen das Erfassen während deiner Sitzung, und der Begehungsgrad wird automatisch aus Weg und Stil abgeleitet, sofern kein eigener Grad gesetzt ist.
 - **Inhaber-Filter**: Standardmäßig sind deine eigenen Begehungen aktiv (Versuche werden klar gekennzeichnet). Deaktiviere **Nur meine Begehungen**, um auch historische oder fremde Einträge einzublenden.
 
+### Begehungen bearbeiten
+
+Wegwahl, Datumshilfen sowie Person, Art, Stil und Versuch jedes Seilschaftsmitglieds bleiben sichtbar. Öffne **Notiz und historische Nummerierung** für die Begehungsnotiz und historische Wegbegehungsnummer oder beim jeweiligen Mitglied **Notiz und manueller Grad** für dessen Notiz und gespeicherten/manuellen Grad. Geschlossene Abschnitte behalten ihre Eingaben beim Sortieren der Mitglieder. Aus Weg- und Tagesdetails öffnest du dasselbe Formular.
+
+![Kompaktes Begehungsformular mit zwei Seilschaftsmitgliedern und aufklappbaren weiteren Angaben](../assets/de/ascent-editor.png)
+
 ## Personen
 
 Im Reiter **Personen** verwaltest du alle Personen im Logbuch — dich selbst sowie deine Seilpartner.
@@ -51,6 +57,8 @@ Im Reiter **Personen** verwaltest du alle Personen im Logbuch — dich selbst so
 - **Suche, Filter und Sortierung**: Suche nach Name oder Spitzname, filtere über **Nur meine Seilpartner** und sortiere nach Name, Anzahl gemeinsamer Begehungen oder letztem Kletterdatum.
 - **Gemeinsame Statistik**: Im Detailbereich siehst du Stammdaten, gemeinsame Kennzahlen (erfolgreiche Begehungen, Vorstieg/Nachstieg, Versuche, Zeitraum, höchster Grad, häufigste Gebiete) sowie anklickbare gemeinsame Begehungen.
 - **Sicheres Löschen**: Logbuch-Nutzer sind vor dem Löschen geschützt. Beim Entfernen eines Seilpartners mit vorhandenen Begehungen erscheint eine Sicherheitsabfrage mit Anzahl der betroffenen Seilschaftseinträge; die Begehungen selbst bleiben für alle übrigen Beteiligten erhalten.
+
+Personen-, Hierarchie-, Anlage- und Tagesnotizformulare folgen denselben Regeln für das Scrollen. Kurze Formulare zeigen ihre Felder zusammen, ohne unnötige zusätzliche Abschnitte.
 
 ## Statistik
 

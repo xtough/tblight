@@ -30,6 +30,24 @@ function setup(initial?: BegehungDetail, fail = false, date = '2025-01-01') {
 }
 
 describe('shared ascent editor', () => {
+  it('retains collapsed participant notes through keyboard reorder and save', async () => {
+    const user = userEvent.setup()
+    const { fetchSpy, saved } = setup(fx.begehungDetail)
+    const member = screen.getAllByRole('group', { name: 'Seilschaftsmitglied' })[1]!
+    const section = within(member).getByRole('button', { name: 'Notiz und manueller Grad' })
+    await user.click(section)
+    await user.type(within(member).getByRole('textbox', { name: 'Notiz zum Seilschaftsmitglied' }), 'Retained')
+    await user.click(section)
+    await user.click(screen.getByRole('button', { name: 'Erika Berg verschieben' }))
+    await user.keyboard('{Enter}{ArrowUp}{Enter}')
+    await screen.findByText('Reihenfolge im Entwurf geändert; wird erst beim Speichern übernommen.')
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce())
+    const write = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
+    const payload = await write.json() as { seilschaft: { PERSON_ID: number; NOTIZ: string | null }[] }
+    expect(payload.seilschaft[0]).toMatchObject({ PERSON_ID: 5, NOTIZ: 'Retained' })
+  })
+
   it('reorders stable-key participant drafts only until save, preserving stored values', async () => {
     const user = userEvent.setup()
     const { fetchSpy, saved } = setup(fx.begehungDetail)
@@ -47,6 +65,8 @@ describe('shared ascent editor', () => {
   it('prefills route/date/owner and logs numbering, notes, style and attempts with automatic grade', async () => {
     const user = userEvent.setup()
     const { fetchSpy, saved } = setup()
+    await user.click(screen.getByRole('button', { name: 'Notiz und historische Nummerierung' }))
+    await user.click(screen.getByRole('button', { name: 'Notiz und manueller Grad' }))
     expect(screen.getByRole('combobox', { name: 'Weg' })).toHaveValue('7')
     expect(screen.getByLabelText('Datum')).toHaveValue('2025-01-01')
     const member = screen.getByRole('group', { name: 'Seilschaftsmitglied' })
@@ -68,6 +88,8 @@ describe('shared ascent editor', () => {
   it('preserves the unchanged existing team and stored grades during a note edit', async () => {
     const user = userEvent.setup()
     const { fetchSpy, saved } = setup(fx.begehungDetail)
+    await user.click(screen.getByRole('button', { name: 'Notiz und historische Nummerierung' }))
+    for (const button of screen.getAllByRole('button', { name: 'Notiz und manueller Grad' })) await user.click(button)
     expect(screen.getAllByRole('checkbox', { name: 'Gespeicherten/manuellen Grad verwenden' }).every((input) => (input as HTMLInputElement).checked)).toBe(true)
     await user.clear(screen.getByRole('textbox', { name: 'Notiz' }))
     await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'Changed')
@@ -81,6 +103,7 @@ describe('shared ascent editor', () => {
     const user = userEvent.setup()
     const { fetchSpy, saved } = setup(fx.begehungDetail)
     const member = screen.getAllByRole('group', { name: 'Seilschaftsmitglied' })[0]!
+    await user.click(within(member).getByRole('button', { name: 'Notiz und manueller Grad' }))
     await screen.findAllByRole('option', { name: 'RP' })
     await user.selectOptions(within(member).getByRole('combobox', { name: 'Stil' }), '3')
     expect(within(member).getByRole('combobox', { name: 'Grad' })).toHaveValue('5')
@@ -100,6 +123,7 @@ describe('shared ascent editor', () => {
     await user.click(screen.getByRole('button', { name: '+ Seilschaftsmitglied' }))
     await user.click(screen.getByRole('button', { name: '+ Seilschaftsmitglied' }))
     const rows = screen.getAllByRole('group', { name: 'Seilschaftsmitglied' })
+    for (const row of rows) await user.click(within(row).getByRole('button', { name: 'Notiz und manueller Grad' }))
     await user.type(within(rows[1]!).getByRole('textbox', { name: 'Notiz zum Seilschaftsmitglied' }), 'First added')
     await user.type(within(rows[2]!).getByRole('textbox', { name: 'Notiz zum Seilschaftsmitglied' }), 'Second added')
     await user.click(within(rows[1]!).getByRole('button', { name: 'Seilschaftsmitglied entfernen' }))
@@ -109,6 +133,7 @@ describe('shared ascent editor', () => {
   it('keeps failed drafts and never writes during cancellation', async () => {
     const user = userEvent.setup()
     const { fetchSpy, saved, cancel } = setup(undefined, true)
+    await user.click(screen.getByRole('button', { name: 'Notiz und historische Nummerierung' }))
     await user.type(screen.getByRole('textbox', { name: 'Notiz' }), 'Draft')
     await user.click(screen.getByRole('button', { name: 'Speichern' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid team')

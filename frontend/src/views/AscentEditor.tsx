@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import { Button } from 'react-aria-components'
+import { flushSync } from 'react-dom'
 import { queries, useCreateBegehung, useUpdateBegehung } from '../api/queries.ts'
 import type { BegehungDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
-import { EditorForm } from '../components/EditorForm.tsx'
+import { EditorForm, EditorSection, rejectEditorField } from '../components/EditorForm.tsx'
 import { useAscentSession } from '../components/AscentSession.tsx'
 import { OrderedDraftList } from '../components/OrderedDraftList.tsx'
 import styles from '../components/EditControls.module.css'
@@ -40,10 +41,10 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
   const readOnlyDate = initial?.DU === 'T'
   const invalidHistoricalDate = initial !== undefined && !isExactDate(initial.DATUM)
   const changePartner = <K extends keyof DraftPartner>(key: string, field: K, value: DraftPartner[K]) => setValues((old) => ({ ...old, team: old.team.map((row) => row.key === key ? { ...row, [field]: value } : row) }))
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
-    if (!isExactDate(values.date) || invalidHistoricalDate) { setError(new Error(t('begehungen.invalidDate'))); return }
+    if (!isExactDate(values.date) || invalidHistoricalDate) { rejectEditorField(event.currentTarget, 'date', t('begehungen.invalidDate')); return }
     try {
       const payload = ascentPayload(values.route, values.date, values.note, values.gez, values.team, baseline, initial !== undefined)
       const result = initial ? await update.mutateAsync({ id: initial.ID, payload }) : await create.mutateAsync(payload)
@@ -66,31 +67,49 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
         <output>{t('edit.choicePage', { page, count: Math.ceil(routes.data.total / 50) })}</output>
         <Button type="button" className={styles.button} isDisabled={page * 50 >= routes.data.total} onPress={() => setPage(page + 1)}>{t('pager.next')}</Button>
       </div> : null}
-      <label className={styles.field}>{t('col.datum')}<input type="date" required readOnly={readOnlyDate} value={values.date} onChange={(e) => setValues((old) => ({ ...old, date: e.target.value }))} /></label>
+      <label className={styles.field}>{t('col.datum')}<input name="date" type="date" required readOnly={readOnlyDate} value={values.date} onChange={(e) => setValues((old) => ({ ...old, date: e.target.value }))} /></label>
       <div className={styles.actions}>
         <Button type="button" className={styles.button} isDisabled={readOnlyDate} onPress={() => setValues((old) => ({ ...old, date: localDate() }))}>{t('edit.today')}</Button>
         <Button type="button" className={styles.button} isDisabled={readOnlyDate || session.last === null} onPress={() => { if (session.last) setValues((old) => ({ ...old, date: session.last!.date })) }}>{t('edit.lastDate')}</Button>
         <Button type="button" className={styles.button} isDisabled={session.last === null} onPress={() => { if (session.last) setValues((old) => ({ ...old, team: session.last!.team.map((row) => ({ ...row })) })) }}>{t('edit.repeatTeam')}</Button>
       </div>
       {readOnlyDate ? <p>{initial.DU_TEXT || t('edit.uncertainReadOnly')}</p> : null}
+      <EditorSection title={t('edit.ascentDetails')}>
       <label className={styles.field}>{t('begehung.routeNumber')}<input type="number" min={0} max={99} value={values.gez} onChange={(e) => setValues((old) => ({ ...old, gez: e.target.value }))} /></label>
       <label className={styles.field}>{t('detail.note')}<textarea value={values.note} onChange={(e) => setValues((old) => ({ ...old, note: e.target.value }))} /></label>
+      </EditorSection>
       <OrderedDraftList items={values.team} itemKey={(row) => row.key} textValue={(row) => personName((people.data ?? []).find((person) => String(person.ID) === row.person)?.VORNAME ?? '', (people.data ?? []).find((person) => String(person.ID) === row.person)?.NAME ?? '') || `#${row.person || row.key}`} label={t('begehung.team')} disabled={pending} onChange={(team) => setValues((old) => ({ ...old, team }))}>{(row) => {
         const evaluation = (stylesQuery.data ?? []).find((style) => String(style.ID) === row.style)?.BEWERTUNG
         const suggested = suggestedGrade(selectedRoute.data, evaluation)
         const gradeLabel = (grades.data ?? []).find((grade) => grade.GRDX === suggested)?.GRDR ?? (suggested == null ? t('edit.none') : String(suggested))
         return <fieldset key={row.key} className={styles.form}><legend>{t('edit.ropeMember')}</legend>
-          <EditorChoice label={t('col.person')} required value={row.person} options={(people.data ?? []).map((person) => ({ id: person.ID, label: personName(person.VORNAME, person.NAME) }))} onChange={(value) => changePartner(row.key, 'person', value)} />
+          <EditorChoice label={t('col.person')} name={`person-${row.key}`} required value={row.person} options={(people.data ?? []).map((person) => ({ id: person.ID, label: personName(person.VORNAME, person.NAME) }))} onChange={(value) => changePartner(row.key, 'person', value)} />
           <EditorChoice label={t('col.art')} required value={row.role} options={(roles.data ?? []).map((role) => ({ id: role.ID, label: role.ART ?? `#${role.ID}` }))} onChange={(value) => changePartner(row.key, 'role', value)} />
           <EditorChoice label={t('col.stil')} value={row.style} options={(stylesQuery.data ?? []).map((style) => ({ id: style.ID, label: style.STIL ?? `#${style.ID}` }))} onChange={(value) => changePartner(row.key, 'style', value)} />
           <label><input type="checkbox" checked={row.attempt} onChange={(e) => changePartner(row.key, 'attempt', e.target.checked)} /> {t('edit.attempt')}</label>
+          <EditorSection title={t('edit.partnerDetails')}>
           <label className={styles.field}>{t('edit.partnerNote')}<textarea value={row.note} onChange={(e) => changePartner(row.key, 'note', e.target.value)} /></label>
           <label><input type="checkbox" checked={row.override} onChange={(e) => changePartner(row.key, 'override', e.target.checked)} /> {t('edit.gradeOverride')}</label>
           {row.override ? <EditorChoice label={t('col.grad')} value={row.grade} options={(grades.data ?? []).map((grade) => ({ id: grade.GRDX, label: grade.GRDR ?? `#${grade.GRDX}` }))} onChange={(value) => changePartner(row.key, 'grade', value)} /> : <p>{t('edit.autoGrade', { grade: gradeLabel })}</p>}
-          <Button type="button" className={styles.button} onPress={() => setValues((old) => ({ ...old, team: old.team.filter((entry) => entry.key !== row.key) }))}>{t('edit.removePartner')}</Button>
+          </EditorSection>
+          <Button type="button" className={styles.button} onPress={(event) => {
+            const form = event.target.closest('form')
+            const index = values.team.indexOf(row)
+            const next = values.team[index + 1] ?? values.team[index - 1]
+            flushSync(() => setValues((old) => ({ ...old, team: old.team.filter((entry) => entry.key !== row.key) })))
+            const target = next ? form?.elements.namedItem(`person-${next.key}`) : form?.elements.namedItem('addPartner')
+            if (target instanceof HTMLElement) target.focus()
+          }}>{t('edit.removePartner')}</Button>
         </fieldset>
       }}</OrderedDraftList>
-      <Button type="button" className={styles.button} onPress={() => { const key = `new-${nextKey.current}`; nextKey.current += 1; setValues((old) => ({ ...old, team: [...old.team, newPartner(key)] })) }}>{t('edit.addPartner')}</Button>
+      <Button type="button" name="addPartner" className={styles.button} onPress={(event) => {
+        const form = event.target.closest('form')
+        const key = `new-${nextKey.current}`
+        nextKey.current += 1
+        flushSync(() => setValues((old) => ({ ...old, team: [...old.team, newPartner(key)] })))
+        const target = form?.elements.namedItem(`person-${key}`)
+        if (target instanceof HTMLElement) target.focus()
+      }}>{t('edit.addPartner')}</Button>
     </fieldset>
     <EditorError error={error} />
     <EditorActions isPending={pending} onCancel={onCancel} />

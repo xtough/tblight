@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
@@ -87,6 +87,18 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
   // its DOM node preserves the editor's React state (and uncontrolled controls).
   const [content] = useState(() => document.createElement('div'))
   const focused = useRef<HTMLElement | null>(null)
+  const panelElement = useRef<HTMLElement | null>(null)
+  const wasEditing = useRef(editing)
+  useLayoutEffect(() => {
+    const finished = wasEditing.current && !editing
+    wasEditing.current = editing
+    if (finished) {
+      // Let a discard-confirmation modal restore its focus first. The editor's
+      // old Cancel button no longer exists, so restore to the surviving title.
+      const frame = requestAnimationFrame(() => panelElement.current?.querySelector<HTMLElement>('h2')?.focus())
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [editing])
   const attachContent = useCallback((host: HTMLDivElement | null) => {
     if (!host) return
     host.appendChild(content)
@@ -103,11 +115,11 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
   if (renderInline) {
     return <>
       <aside className={styles.inlinePanel} data-editing={editing || undefined} aria-label={typeof title === 'string' ? title : undefined}>
-        <div className={styles.dialog}>
+        <div className={styles.dialog} ref={(element) => { panelElement.current = element }}>
           <Button className={styles.close} onPress={close} aria-label={t('panel.close')}>
             ✕
           </Button>
-          <h2 className={styles.title}>{title}</h2>
+          <h2 className={styles.title} tabIndex={-1}>{title}</h2>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
           {actions}
           <div ref={attachContent} />
@@ -127,11 +139,11 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
       }}
     >
       <Modal className={styles.panel}>
-        <Dialog className={styles.dialog}>
+        <Dialog className={styles.dialog} ref={(element) => { panelElement.current = element }}>
           <Button className={styles.close} onPress={close} aria-label={t('panel.close')}>
             ✕
           </Button>
-          <Heading slot="title" className={styles.title}>
+          <Heading slot="title" className={styles.title} tabIndex={-1}>
             {title}
           </Heading>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}

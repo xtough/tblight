@@ -11,6 +11,9 @@ import { formatCount, orDash, personName } from '../domain/format.ts'
 import { formatNodeKey } from '../domain/search.ts'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './PersonDetailPanel.module.css'
+import compact from '../components/EditControls.module.css'
+import { EditorForm, rejectEditorField } from '../components/EditorForm.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const INITIAL_ASCENT_LIMIT = 200
@@ -71,7 +74,7 @@ export function PersonForm({
   isPending: boolean
   error: string | null
   extraFields?: ReactNode
-  onSubmit: (payload: PersonInput) => void
+  onSubmit: (payload: PersonInput, acceptChanges: () => void) => void
   onCancel: () => void
 }) {
   const { t } = useI18n()
@@ -84,35 +87,35 @@ export function PersonForm({
   const noteId = useId()
 
   const [values, setValues] = useState<PersonFormValues>(initial)
-  const [validationError, setValidationError] = useState<string | null>(null)
+  const guard = useEditorGuard(JSON.stringify(values) !== JSON.stringify(initial), isPending)
 
   const setField = (key: keyof PersonFormValues) => (val: string) => {
     setValues((prev) => ({ ...prev, [key]: val }))
   }
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!values.VORNAME.trim() && !values.NAME.trim()) {
-      setValidationError(t('personen.nameValidation'))
+      rejectEditorField(e.currentTarget, 'firstName', t('personen.nameValidation'))
       return
     }
     const geb = values.GEB.trim()
     const gest = values.GEST.trim()
     if ((geb && !ISO_DATE_RE.test(geb)) || (gest && !ISO_DATE_RE.test(gest))) {
-      setValidationError(t('personen.dateValidation'))
+      rejectEditorField(e.currentTarget, geb && !ISO_DATE_RE.test(geb) ? 'born' : 'died', t('personen.dateValidation'))
       return
     }
-    setValidationError(null)
-    onSubmit(toPayload(values))
+    onSubmit(toPayload(values), guard.acceptChanges)
   }
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit}>
+    <EditorForm className={`${styles.form} ${compact.form}`} onSubmit={handleSubmit}>
       <div className={styles.row}>
         <label className={styles.field} htmlFor={firstId}>
           <span>{t('personen.fieldFirstName')}</span>
           <input
             id={firstId}
+            name="firstName"
             type="text"
             className={styles.input}
             value={values.VORNAME}
@@ -160,6 +163,7 @@ export function PersonForm({
           <span>{t('personen.fieldBorn')}</span>
           <input
             id={gebId}
+            name="born"
             type="text"
             className={styles.input}
             placeholder={t('personen.datePlaceholder')}
@@ -171,6 +175,7 @@ export function PersonForm({
           <span>{t('personen.fieldDied')}</span>
           <input
             id={gestId}
+            name="died"
             type="text"
             className={styles.input}
             placeholder={t('personen.datePlaceholder')}
@@ -192,11 +197,6 @@ export function PersonForm({
 
       {extraFields}
 
-      {validationError ? (
-        <p className={styles.error} role="alert">
-          {validationError}
-        </p>
-      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -207,11 +207,11 @@ export function PersonForm({
         <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={isPending}>
           {isPending ? t('personen.saving') : t('personen.save')}
         </button>
-        <button type="button" className={styles.btn} onClick={onCancel} disabled={isPending}>
+        <button type="button" className={styles.btn} onClick={() => guard.requestDiscard(onCancel)} disabled={isPending}>
           {t('personen.cancel')}
         </button>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
@@ -237,7 +237,7 @@ export function PersonCreatePanel({
 
   const isPending = createMutation.isPending || createNutzerMutation.isPending
 
-  const handleSubmit = async (payload: PersonInput) => {
+  const handleSubmit = async (payload: PersonInput, acceptChanges: () => void) => {
     setError(null)
     try {
       const created = await createMutation.mutateAsync(payload)
@@ -245,10 +245,12 @@ export function PersonCreatePanel({
         try {
           await createNutzerMutation.mutateAsync({ PERSON: created.ID })
         } catch (err) {
+          acceptChanges()
           onCreated(created, t('personen.setOwnerFailed', { reason: errorReason(err, t) }))
           return
         }
       }
+      acceptChanges()
       onCreated(created)
     } catch (err) {
       setError(t('personen.saveFailed', { reason: errorReason(err, t) }))
@@ -276,7 +278,7 @@ export function PersonCreatePanel({
             </label>
           ) : null
         }
-        onSubmit={(payload) => void handleSubmit(payload)}
+        onSubmit={(payload, acceptChanges) => void handleSubmit(payload, acceptChanges)}
         onCancel={onClose}
       />
     </DetailPanel>
@@ -322,12 +324,12 @@ export function PersonDetailPanel({
   const title = displayName ?? (query.isPending ? t('state.loading') : t('personen.title'))
   const subtitle = d?.ID && d.SPITZNAME ? d.SPITZNAME : undefined
 
-  const handleUpdate = (payload: PersonInput) => {
+  const handleUpdate = (payload: PersonInput, acceptChanges: () => void) => {
     setActionError(null)
     updateMutation.mutate(
       { id, payload },
       {
-        onSuccess: () => setEditing(false),
+        onSuccess: () => { acceptChanges(); setEditing(false) },
         onError: (err) => setActionError(t('personen.saveFailed', { reason: errorReason(err, t) })),
       },
     )

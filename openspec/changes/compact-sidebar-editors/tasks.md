@@ -16,9 +16,9 @@
 
 ## 3. Ascent and comparable editors
 
-- [ ] 3.1 Compact `AscentEditor` route/date controls and keep participant person/role/style/attempt fields and reorder handles readily available, with optional notes/numbering/manual grades in disclosures; extend ascent tests for collapsed details, automatic versus stored grades, stable-key add/remove/reorder, failed saves, and route/day entry-point parity, then verify keyboard ordering in a browser.
-- [ ] 3.2 Apply comparable compact layout conventions to `UpperHierarchyEditor`, `HierarchyCreatePanel`, person creation/editing, and embedded day-note editing where shared layout applies, without forcing groups onto short forms; extend nearby tests for data preservation, owner setup, cancellation/dirty guards, and focus, and verify representative forms in desktop and modal layouts.
-- [ ] 3.3 Update both manuals with ascent and comparable-editor guidance and synthetic illustrations where useful; review existing `begehungen.png` and `personen.png` images in both languages and refresh only those made inaccurate, verify image privacy/language/alt text and docs checks, then commit this logical editor step with its tests and docs.
+- [x] 3.1 Compact `AscentEditor` route/date controls and keep participant person/role/style/attempt fields and reorder handles readily available, with optional notes/numbering/manual grades in disclosures; extend ascent tests for collapsed details, automatic versus stored grades, stable-key add/remove/reorder, failed saves, and route/day entry-point parity, then verify keyboard ordering in a browser.
+- [x] 3.2 Apply comparable compact layout conventions to `UpperHierarchyEditor`, `HierarchyCreatePanel`, person creation/editing, and embedded day-note editing where shared layout applies, without forcing groups onto short forms; extend nearby tests for data preservation, owner setup, cancellation/dirty guards, and focus, and verify representative forms in desktop and modal layouts.
+- [x] 3.3 Update both manuals with ascent and comparable-editor guidance and synthetic illustrations where useful; review existing `begehungen.png` and `personen.png` images in both languages and refresh only those made inaccurate, verify image privacy/language/alt text and docs checks, then commit this logical editor step with its tests and docs.
 
 ## 4. Integration and handoff
 

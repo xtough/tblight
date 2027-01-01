@@ -5,6 +5,8 @@ import type { Tagesnotiz } from '../api/types.ts'
 import { DetailSection } from '../components/DetailPanel.tsx'
 import { useI18n, type I18n } from '../i18n/LocaleProvider.tsx'
 import styles from './TagesnotizEditor.module.css'
+import { EditorForm, rejectEditorField } from '../components/EditorForm.tsx'
+import { useEditorGuard } from '../components/EditorGuard.tsx'
 
 function errorReason(error: unknown, t: I18n['t']): string {
   if (error instanceof ApiError) {
@@ -43,24 +45,24 @@ function NoteForm({
   const [title, setTitle] = useState(initialTitle)
   const [text, setText] = useState(initialText)
   const [isPrivate, setIsPrivate] = useState(initialPrivate)
-  const [validationError, setValidationError] = useState<string | null>(null)
+  const guard = useEditorGuard(title !== initialTitle || text !== initialText || isPrivate !== initialPrivate, isPending)
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!title.trim() && !text.trim()) {
-      setValidationError(t('tagesnotiz.emptyValidation'))
+      rejectEditorField(e.currentTarget, 'title', t('tagesnotiz.emptyValidation'))
       return
     }
-    setValidationError(null)
     onSubmit({ title, text, isPrivate })
   }
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit}>
+    <EditorForm className={styles.form} onSubmit={handleSubmit}>
       <label className={styles.field} htmlFor={titleId}>
         <span>{t('tagesnotiz.titleLabel')}</span>
         <input
           id={titleId}
+          name="title"
           type="text"
           className={styles.input}
           placeholder={t('tagesnotiz.titlePlaceholder')}
@@ -85,11 +87,6 @@ function NoteForm({
         <span>{t('tagesnotiz.privateLabel')}</span>
       </label>
 
-      {validationError ? (
-        <p className={styles.error} role="alert">
-          {validationError}
-        </p>
-      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -100,11 +97,11 @@ function NoteForm({
         <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={isPending}>
           {isPending ? t('tagesnotiz.saving') : t('tagesnotiz.save')}
         </button>
-        <button type="button" className={styles.btn} onClick={onCancel} disabled={isPending}>
+        <button type="button" className={styles.btn} onClick={() => guard.requestDiscard(onCancel)} disabled={isPending}>
           {t('tagesnotiz.cancel')}
         </button>
       </div>
-    </form>
+    </EditorForm>
   )
 }
 
