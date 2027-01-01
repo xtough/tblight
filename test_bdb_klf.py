@@ -2,12 +2,14 @@
 
 import io
 import json
+import sqlite3
 import urllib.error
 from pathlib import Path
 
 import pytest
 
 import bdb_klf as bdb
+import init_db
 
 
 def dump_bytes(regions=2):
@@ -175,3 +177,53 @@ def test_invalid_coordinate_mapping(tmp_path, lat, lon):
     package = bdb.map_catalog(data, regions=["19"])
     summit = package["countries"][0]["regions"][0]["areas"][0]["summits"][0]
     assert summit["gps_lat"] is None and summit["gps_lon"] is None
+
+
+def test_cli_offline_export_import_idempotency_backup_and_personal_data(tmp_path, monkeypatch, capsys):
+    path = fixture_klf(tmp_path / "source.klf")
+    def no_network(*args, **kwargs):
+        pytest.fail("Offline commands must not access the network")
+    monkeypatch.setattr(bdb.urllib.request, "urlopen", no_network)
+    assert bdb.main(["list", "--klf", str(path), "--country", "GB"]) == 0
+    assert '"region_id": 174' in capsys.readouterr().out
+    output = tmp_path / "region.tblight.zip"
+    assert bdb.main(["export", "--klf", str(path), "--region", "19", "--output", str(output)]) == 0
+    first = output.read_bytes()
+    assert bdb.main(["export", "--klf", str(path), "--region", "19", "--output", str(output), "--force"]) == 0
+    assert output.read_bytes() == first
+    with bdb.catalog_pkg.zipfile.ZipFile(output) as archive:
+        assert "sandsteinklettern.de" in archive.read("manifest.json").decode()
+    db = tmp_path / "fresh.sqlite"
+    init_db.init_database(db)
+    args = ["import", "--klf", str(path), "--region", "19", "--db", str(db)]
+    before = db.read_bytes()
+    assert bdb.main([*args, "--dry-run"]) == 0
+    assert db.read_bytes() == before
+    assert not Path(f"{db}.previous").exists()
+    assert bdb.main([*args, "--yes"]) == 0
+    with sqlite3.connect(f"{db}.previous") as backup:
+        assert backup.execute("SELECT COUNT(*) FROM WEGE").fetchone()[0] == 0
+        assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    backup.close()
+    with sqlite3.connect(db) as con:
+        route_id = con.execute("SELECT ID FROM WEGE WHERE KEY_BDB=9001").fetchone()[0]
+        con.execute("UPDATE WEGE SET NOTIZ='Local note' WHERE ID=?", (route_id,))
+        con.execute("INSERT INTO BEGEHUNGEN (ID, WEG_ID, DATUM) VALUES (1, ?, '2026-06-01')", (route_id,))
+    capsys.readouterr()
+    assert bdb.main([*args, "--yes"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert all(c["added"] == c["updated"] == 0 for c in result["entities"].values())
+    with sqlite3.connect(db) as con:
+        assert con.execute("SELECT NOTIZ FROM WEGE WHERE KEY_BDB=9001").fetchone()[0] == "Local note"
+        assert con.execute("SELECT COUNT(*) FROM BEGEHUNGEN").fetchone()[0] == 1
+    assert bdb.main([*args, "--region", "Missing", "--yes"]) == 1
+    assert "absent" in capsys.readouterr().err
+    assert bdb.main(["export", "--klf", str(path), "--sector", "missing", "--output", str(tmp_path / "absent.json")]) == 1
+    assert not (tmp_path / "absent.json").exists()
+
+
+@pytest.mark.parametrize("command", [[], ["fetch"], ["list"], ["export"], ["import"]])
+def test_cli_help(command):
+    with pytest.raises(SystemExit) as exc:
+        bdb.main([*command, "--help"])
+    assert exc.value.code == 0

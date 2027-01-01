@@ -401,3 +401,83 @@ def map_catalog(data: KlfData, *, regions: list[str] | None = None,
     }
     package["scope"]["counts"] = catalog_pkg.validate_package_data(package)["counts"]
     return package
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Cache, inspect, export, or import Brutscher DB catalogs (sandsteinklettern.de).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("fetch", "list", "export", "import"):
+        child = sub.add_parser(name, help={"fetch": "Conditionally refresh the cached Format 2 dump.",
+                                          "list": "List cached countries, regions, sectors and counts offline.",
+                                          "export": "Export a selected catalog scope offline.",
+                                          "import": "Additively merge a selected scope into SQLite offline."}[name])
+        child.add_argument("--klf", type=Path, help="Local Format 2 file (no network except fetch).")
+        child.add_argument("--cache-dir", type=Path, help="Override TB_BDB_CACHE_DIR / source or packaged user-data cache.")
+        if name == "fetch":
+            child.add_argument("--allow-partial", action="store_true", help="Allow replacing a full cache with a single-region dump.")
+            child.add_argument("--timeout", type=float, default=60.0)
+        else:
+            child.add_argument("--region", action="append", help="Region name, slug, or numeric ID; repeatable.")
+            child.add_argument("--sector", action="append", help="Sector name or numeric ID; repeatable.")
+            child.add_argument("--country", help="Country name or canonical code.")
+        if name == "export":
+            child.add_argument("--output", type=Path, required=True, help="Destination .tblight.json or .tblight.zip.")
+            child.add_argument("--force", action="store_true")
+        if name == "import":
+            child.add_argument("--db", type=Path, default=catalog_pkg.default_db_path())
+            child.add_argument("--dry-run", action="store_true")
+            child.add_argument("--mode", choices=catalog_pkg.VALID_IMPORT_MODES, default="fill-missing")
+            child.add_argument("--yes", action="store_true", help="Confirm non-interactive import.")
+            child.add_argument("--no-backup", action="store_true", help="Disable automatic <db>.previous snapshot.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "fetch":
+            result = fetch_klf(args.cache_dir, klf=args.klf, allow_partial=args.allow_partial, timeout=args.timeout)
+        else:
+            data = parse_klf(cache_path(args.cache_dir, args.klf))
+            package = map_catalog(data, regions=args.region, sectors=args.sector, country=args.country)
+            for warning in data.warnings:
+                print(f"Warning: {json.dumps(warning, ensure_ascii=False)}", file=sys.stderr)
+            if args.command == "list":
+                result = []
+                for country in package["countries"]:
+                    for region in country["regions"]:
+                        rid = next(k for k, r in data.regions.items() if r["GEBIET"] == region["name"] and normalize_country(r["LAND"])[0] == country["nkz"])
+                        for area in region["areas"]:
+                            sid = next(k for k, s in data.sectors.items() if int(s["GEBIETID"]) == rid and (s["SEKTORNAME_D"] or s["SEKTORNAME_CZ"]) == area["name"])
+                            summits = area["summits"]
+                            result.append({"country": country["name"], "country_code": country["nkz"],
+                                           "region": region["name"], "region_id": rid, "sector": area["name"], "sector_id": sid,
+                                           "summits": len(summits), "gps": sum(s["gps_lat"] is not None for s in summits),
+                                           "routes": sum(len(s["routes"]) for s in summits)})
+                        if not region["areas"]:
+                            result.append({"country": country["name"], "region": region["name"], "region_id": rid,
+                                           "summits": 0, "gps": 0, "routes": 0})
+            elif args.command == "export":
+                result = catalog_pkg.write_package(package, args.output, fmt="zip" if args.output.suffix == ".zip" else "json", force=args.force)
+            else:
+                with tempfile.TemporaryDirectory(prefix="tblight_bdb_import_") as directory:
+                    temporary = Path(directory) / "catalog.tblight.json"
+                    catalog_pkg.write_package(package, temporary, fmt="json")
+                    result = catalog_pkg.preview_catalog_import(temporary, args.db, mode=args.mode)
+                    if not args.dry_run:
+                        if not args.yes:
+                            if not sys.stdin.isatty():
+                                raise BdbError("Non-interactive import requires --yes; use --dry-run to preview.")
+                            print(catalog_pkg._format_summary_lines("Preview", result))
+                            if input("Import catalog? [y/N] ").strip().casefold() not in {"y", "yes"}:
+                                return 0
+                        result = catalog_pkg.import_catalog(temporary, args.db, mode=args.mode, create_backup=not args.no_backup)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    except (ValueError, OSError, catalog_pkg.CatalogSchemaError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
