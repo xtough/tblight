@@ -20,6 +20,11 @@
 
 ## Key Decisions
 
+- **Advanced CodeQL setup for external contributions (`.github/workflows/codeql.yml`, 2027-01-01)**:
+  - *Fork PR coverage*: GitHub's default CodeQL setup skips pull requests from forks, leaving required analysis checks absent. Advanced setup scans `actions`, `javascript-typescript`, and `python` on Ubuntu with `build-mode: none`, retaining `Analyze (<language>)` check names and per-language SARIF categories.
+  - *Least privilege*: Use `pull_request` against `main`, never `pull_request_target`; no secrets, dependency installation, or application builds are needed. Checkout does not persist credentials; only the analysis job receives `security-events: write`. Main pushes, a weekly schedule, and manual dispatch retain baseline scanning.
+  - *Repository setting*: Default and advanced setup cannot run together. Disable default setup in repository code security settings before enabling this workflow; the settings API reported `not-configured` during preparation. Verify all three analyses in the chores PR; a same-repository PR alone does not prove fork execution, which still requires any applicable first-time contributor workflow approval.
+
 - **Temporary Intel macOS PR CI fallback (`.github/workflows/ci.yml`, #95, 2027-01-01)**:
   - *Hosted-runner capacity workaround*: PR #95 replaced `macos-latest` with `macos-15-intel` for `platform-test` because of [ARM64 runner acquisition failures](https://github.com/orgs/community/discussions/211885). Native PR tests now cover Intel/x64 rather than ARM64; all four release targets retain binary wheel availability checks, which do not replace native execution.
   - *Release boundary*: The `macos-arm64` release job still uses `macos-latest`, so its capacity risk remains. The intentional Intel runner for `macos-x64` releases is not part of this temporary fallback.
