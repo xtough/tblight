@@ -74,3 +74,59 @@ def test_cache_resolution(tmp_path, monkeypatch):
     monkeypatch.setenv("TB_PACKAGED", "1")
     monkeypatch.setattr(bdb, "os_user_data_dir", lambda: tmp_path)
     assert bdb.cache_path() == tmp_path / "bdb_cache" / "klefue.klf"
+
+
+def fixture_klf(path):
+    """Small Format 2 source, including private sections that must never be read."""
+    sections = {
+        "GEBIET": [
+            ["GEBIETID", "GEBIET", "LAND"],
+            ["19", "Sächsische_Schweiz", "Deutschland"],
+            ["174", "Cornwall", "Großbritannien"],
+        ],
+        "TEILGEBIET": [
+            ["GEBIETID", "SEKTORID", "SEKTORNAME_D", "SEKTORNAME_CZ", "SEKTORNR"],
+            ["19", "101", "Rathen", "", "1"],
+            ["174", "102", "Coast", "", "1"],
+        ],
+        "GIPFEL": [
+            ["SEKTORID", "GIPFELID", "GIPFELNAME_D", "GIPFELNAME_CZ", "STATUS", "TYP", "LAT", "LONG", "GIPFELNR"],
+            ["101", "5001", "Talwächter", "", "Z", "G", "50.9612", "14.0721", "1"],
+            ["101", "5002", "Parkplatz", "", "", "P", "50.96", "14.07", "2"],
+            ["102", "6001", "Sea_Cliff", "", "", "M", "50.1", "-5.1", "1"],
+        ],
+        "WEGE": [
+            ["GIPFELID", "WEGID", "WEGNAME_D", "WEGNAME_CZ", "ERSTBEGEHERVORSTIEG", "ERSTBEGEHERNACHSTIEG", "ERSTBEGEHUNGSDATUM", "WEGBESCHREIBUNG_D", "WEGBESCHREIBUNG_CZ", "SCHWIERIGKEIT", "SCHWIERIGKEITSWERTUNG", "WEGNR", "WEGSTATUS"],
+            ["5001", "9001", "Alter_Weg", "", "Oscar_Schuster", "O._Perry-Smith", "1905-05-01", "Public_description", "", "VIIb (VIIc)", "8", "1", "1"],
+            ["5001", "9002", "", "V&#283;&#x017E;", "", "", "", "", "Czech_description", "RP VIIIa", "10", "2", "3"],
+            ["5002", "9003", "POI_route", "", "", "", "", "", "", "", "", "1", "1"],
+            ["6001", "9004", "Coastal_route", "", "", "", "", "", "", "6+", "8", "1", "1"],
+        ],
+    }
+    text = "".join(f"${section}:\n" + "\n".join("\t".join(row) for row in rows) + "\n" for section, rows in sections.items())
+    path.write_bytes((text + "$Kommentare:\nSECRET_COMMENT\n$BENUTZER:\nSECRET_USER\n").encode("cp1252"))
+    return path
+
+
+def test_stream_parser_decoding_fallback_filtering_and_warnings(tmp_path):
+    path = fixture_klf(tmp_path / "source.klf")
+    raw = path.read_bytes().replace(b"$WEGE:", b"101\tbroken\n101\t7000\tBad\t\tcorrupt\tG\t50\t14\t3\n$WEGE:")
+    path.write_bytes(raw)
+    data = bdb.parse_klf(path)
+    assert data.regions[19]["GEBIET"] == "Sächsische Schweiz"
+    assert data.filtered_non_climbing == 1
+    assert list(data.summits) == [5001, 6001]
+    assert 5002 not in data.routes
+    assert data.routes[5001][1]["WEGNAME_CZ"] == "Věž"
+    assert {w["reason"] for w in data.warnings} == {"column_count", "invalid_status"}
+    assert "SECRET" not in repr(data)
+    assert bdb.decode_bdb_text(r"\u008a\u008e\u009a\u009e_V&#283;&#x017E;") == "ŠŽšž Věž"
+
+
+def test_parser_rejects_invalid_headers_and_missing_source(tmp_path):
+    with pytest.raises(bdb.BdbError, match="not found"):
+        bdb.parse_klf(tmp_path / "missing.klf")
+    path = fixture_klf(tmp_path / "source.klf")
+    path.write_bytes(path.read_bytes().replace(b"GIPFELID\tWEGID", b"bad\tWEGID"))
+    with pytest.raises(bdb.BdbError, match="Invalid WEGE header"):
+        bdb.parse_klf(path)

@@ -14,6 +14,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -142,3 +143,104 @@ def fetch_klf(
         return {"path": str(target), "unchanged": False, "counts": counts}
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def decode_bdb_text(value: str) -> str:
+    text = html.unescape(value).translate(str.maketrans({
+        "\u008a": "Š", "\u008e": "Ž", "\u009a": "š", "\u009e": "ž",
+    }))
+    for escaped, decoded in ((r"\u008a", "Š"), (r"\u008e", "Ž"),
+                             (r"\u009a", "š"), (r"\u009e", "ž")):
+        text = text.replace(escaped, decoded)
+    return text.replace("_", " ").strip()
+
+
+@dataclass
+class KlfData:
+    regions: dict[int, dict[str, str]] = field(default_factory=dict)
+    sectors: dict[int, dict[str, str]] = field(default_factory=dict)
+    summits: dict[int, dict[str, str]] = field(default_factory=dict)
+    routes: dict[int, list[dict[str, str]]] = field(default_factory=dict)
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+    filtered_non_climbing: int = 0
+
+
+def parse_klf(path: Path | str) -> KlfData:
+    """Single pass over the public sections; never deserialize comments/users."""
+    source = Path(path)
+    if not source.is_file():
+        raise BdbError(f"Local KLF not found: {source}. Run `tblight bdb fetch` or pass --klf <path>.")
+    result = KlfData()
+    section = None
+    columns: list[str] | None = None
+    seen: set[str] = set()
+    keys = {"GEBIET": "GEBIETID", "TEILGEBIET": "SEKTORID", "GIPFEL": "GIPFELID", "WEGE": "WEGID"}
+    required = {
+        "GEBIET": {"GEBIETID", "GEBIET", "LAND"},
+        "TEILGEBIET": {"GEBIETID", "SEKTORID", "SEKTORNAME_D", "SEKTORNAME_CZ"},
+        "GIPFEL": {"SEKTORID", "GIPFELID", "GIPFELNAME_D", "GIPFELNAME_CZ", "TYP", "STATUS"},
+        "WEGE": {"GIPFELID", "WEGID", "WEGNAME_D", "WEGNAME_CZ"},
+    }
+    with source.open(encoding="cp1252", errors="replace") as stream:
+        for lineno, line in enumerate(stream, 1):
+            text = line.rstrip("\r\n")
+            if not text:
+                continue
+            if text.startswith("$"):
+                name = text[1:].rstrip(":")
+                if name.casefold() in {"kommentare", "benutzer"}:
+                    break
+                section = name if name in SECTIONS else None
+                columns = None
+                continue
+            if section is None:
+                continue
+            values = text.split("\t")
+            if columns is None:
+                columns = values
+                if len(set(columns)) != len(columns) or not required[section] <= set(columns):
+                    raise BdbError(f"Invalid {section} header at line {lineno}.")
+                seen.add(section)
+                continue
+            warning = {"section": section, "line": lineno}
+            if len(values) != len(columns):
+                result.warnings.append({**warning, "reason": "column_count"})
+                continue
+            row = {key: decode_bdb_text(value) for key, value in zip(columns, values)}
+            try:
+                identifier = int(row[keys[section]])
+                if identifier <= 0:
+                    raise ValueError
+                parent_key = {"TEILGEBIET": "GEBIETID", "GIPFEL": "SEKTORID", "WEGE": "GIPFELID"}.get(section)
+                if parent_key and int(row[parent_key]) <= 0:
+                    raise ValueError
+            except ValueError:
+                result.warnings.append({**warning, "reason": "invalid_id"})
+                continue
+            if section == "GIPFEL":
+                if row["STATUS"] not in {"", "Z", "T", "X", "E"}:
+                    result.warnings.append({**warning, "reason": "invalid_status"})
+                    continue
+                if row["TYP"] not in CLIMBING_TYPES:
+                    result.filtered_non_climbing += 1
+                    continue
+            name_keys = {"GEBIET": ("GEBIET",), "TEILGEBIET": ("SEKTORNAME_D", "SEKTORNAME_CZ"),
+                         "GIPFEL": ("GIPFELNAME_D", "GIPFELNAME_CZ"), "WEGE": ("WEGNAME_D", "WEGNAME_CZ")}[section]
+            if not any(row[key] for key in name_keys):
+                result.warnings.append({**warning, "reason": "missing_name"})
+                continue
+            if section == "WEGE":
+                result.routes.setdefault(int(row["GIPFELID"]), []).append(row)
+            else:
+                table = {"GEBIET": result.regions, "TEILGEBIET": result.sectors, "GIPFEL": result.summits}[section]
+                if identifier in table:
+                    result.warnings.append({**warning, "reason": "duplicate_id"})
+                    continue
+                table[identifier] = row
+    if seen != set(SECTIONS) or not result.regions:
+        raise BdbError("Structurally invalid Format 2 dump; expected all four public sections and named regions.")
+    # Ignore descendants of filtered or malformed objects, including their route prose.
+    result.sectors = {k: v for k, v in result.sectors.items() if int(v["GEBIETID"]) in result.regions}
+    result.summits = {k: v for k, v in result.summits.items() if int(v["SEKTORID"]) in result.sectors}
+    result.routes = {k: v for k, v in result.routes.items() if k in result.summits}
+    return result

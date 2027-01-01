@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Safe conditional caching of the Brutscher DB `klefue.klf` catalog source, protecting existing multi-region caches from partial downloads.
+- Streaming Format 2 catalog parsing with text decoding and climbing-object filtering; comments and user records are excluded.
 
 ### Fixed
 
