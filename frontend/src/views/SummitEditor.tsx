@@ -5,7 +5,7 @@ import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GipfelDetail, GipfelInput, GruppeLookup } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
-import { EditorForm } from '../components/EditorForm.tsx'
+import { EditorForm, EditorSection, rejectEditorField } from '../components/EditorForm.tsx'
 import styles from '../components/EditControls.module.css'
 import type { DraftCoords } from '../components/MapCanvas.tsx'
 import {
@@ -84,10 +84,10 @@ function summitPayload(values: Values, initial: Values): GipfelInput {
   return result
 }
 
-function RecurringBound({ title, value, onChange, onClear }: { title: string; value: { day: string; month: string }; onChange: (value: { day: string; month: string }) => void; onClear: () => void }) {
+function RecurringBound({ title, name, value, onChange, onClear }: { title: string; name: string; value: { day: string; month: string }; onChange: (value: { day: string; month: string }) => void; onClear: () => void }) {
   const { t, locale } = useI18n()
   return <fieldset className={styles.grid}><legend>{title}</legend>
-    <label className={styles.field}>{t('edit.day')}<input type="number" min={1} max={31} value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })} /></label>
+    <label className={styles.field}>{t('edit.day')}<input name={name} type="number" min={1} max={31} value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })} /></label>
     <label className={styles.field}>{t('edit.month')}<select value={value.month} onChange={(e) => onChange({ ...value, month: e.target.value })}>
       <option value="">{t('edit.none')}</option>
       {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, i, 1)))}</option>)}
@@ -168,12 +168,16 @@ export function SummitEditor({
     onMapPickSessionChange?.(null)
   }, [onMapPickSessionChange])
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
     if (!values.name.trim()) { setError(new Error(t('edit.requiredName'))); return }
-    if (mismatched) { setError(new Error(t('edit.groupMismatch'))); return }
+    if (mismatched) { rejectEditorField(event.currentTarget, 'group', t('edit.groupMismatch')); return }
     if (coordValidationKey) { setError(new Error(t(coordValidationKey))); return }
+    for (const bound of ['start', 'end'] as const) {
+      try { recurringDayNumber(values[bound].day, values[bound].month) }
+      catch { rejectEditorField(event.currentTarget, bound, t('edit.invalidRecurringDate')); return }
+    }
     try {
       const result = await save.mutateAsync({ entity: 'gipfel', id: detail.ID, payload: summitPayload(values, baseline) })
       qc.setQueryData(['gipfel', 'detail', result.ID], result)
@@ -209,7 +213,7 @@ export function SummitEditor({
       <fieldset className={styles.form} disabled={pending}>
         <label className={styles.field}>{t('edit.name')}<input required value={values.name} onChange={(e) => change('name', e.target.value)} /></label>
         <EditorChoice label={t('gebiet.title')} required value={values.area} options={(areas.data ?? []).map((row) => ({ id: row.ID, label: row.GEBIET }))} onChange={(value) => change('area', value)} />
-        <EditorChoice label={t('gruppe.title')} value={values.group} options={(groups.data ?? []).map((row) => ({ id: row.ID, label: row.GRUPPE }))} onChange={(value) => change('group', value)} />
+        <EditorChoice label={t('gruppe.title')} name="group" value={values.group} options={(groups.data ?? []).map((row) => ({ id: row.ID, label: row.GRUPPE }))} onChange={(value) => change('group', value)} />
         {mismatched ? <p>{t('edit.groupMismatch')}</p> : null}
         <div className={styles.actions}>
           <Button type="button" className={styles.button} onPress={() => change('group', '')}>{t('edit.clearGroup')}</Button>
@@ -223,7 +227,6 @@ export function SummitEditor({
           <Button type="button" className={styles.button} onPress={() => setNewGroup(null)}>{t('edit.cancel')}</Button>
         </fieldset> : null}
         <EditorError error={groupError} />
-        <label className={styles.field}>{t('detail.altName')}<input value={values.alt} onChange={(e) => change('alt', e.target.value)} /></label>
         <EditorChoice label={t('col.typ')} value={values.type} options={(types.data ?? []).map((row) => ({ id: row.ID, label: row.TYP ?? String(row.ID) }))} onChange={(value) => change('type', value)} />
         <EditorChoice label={t('col.quality')} value={values.quality} options={ratings} onChange={(value) => change('quality', value)} />
         <EditorChoice label={t('detail.childFriendly')} value={values.children} options={ratings} onChange={(value) => change('children', value)} />
@@ -275,12 +278,17 @@ export function SummitEditor({
           </div>
         </div>
 
+        <EditorSection title={t('edit.summitDetails')}>
+        <label className={styles.field}>{t('detail.altName')}<input value={values.alt} onChange={(e) => change('alt', e.target.value)} /></label>
         <label><input type="checkbox" checked={values.notable} onChange={(e) => change('notable', e.target.checked)} /> {t('weg.flagNotable')}</label>
         <label><input type="checkbox" checked={values.marked} onChange={(e) => change('marked', e.target.checked)} /> {t('weg.flagMarked')}</label>
         <label><input type="checkbox" checked={values.private} onChange={(e) => change('private', e.target.checked)} /> {t('weg.flagPrivate')}</label>
+        </EditorSection>
+        <EditorSection title={t('detail.closure')}>
         <EditorChoice label={t('detail.closure')} value={values.status} options={(status.data ?? []).map((row) => ({ id: row.ID, label: 'STATUS' in row ? row.STATUS ?? String(row.ID) : String(row.ID) }))} onChange={(value) => change('status', value)} />
-        <RecurringBound title={t('detail.from')} value={values.start} onChange={(value) => { change('start', value); change('startCleared', false) }} onClear={() => { change('start', { day: '', month: '' }); change('startCleared', true) }} />
-        <RecurringBound title={t('detail.until')} value={values.end} onChange={(value) => { change('end', value); change('endCleared', false) }} onClear={() => { change('end', { day: '', month: '' }); change('endCleared', true) }} />
+        <RecurringBound title={t('detail.from')} name="start" value={values.start} onChange={(value) => { change('start', value); change('startCleared', false) }} onClear={() => { change('start', { day: '', month: '' }); change('startCleared', true) }} />
+        <RecurringBound title={t('detail.until')} name="end" value={values.end} onChange={(value) => { change('end', value); change('endCleared', false) }} onClear={() => { change('end', { day: '', month: '' }); change('endCleared', true) }} />
+        </EditorSection>
         <label className={styles.field}>{t('detail.note')}<textarea value={values.note} onChange={(e) => change('note', e.target.value)} /></label>
       </fieldset>
       <EditorError error={error} />

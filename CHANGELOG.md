@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Sidebar editing uses page scrolling on desktop and a single scrollable modal on narrow screens, preserving drafts across responsive layout changes and revealing invalid fields in collapsed sections.
+- Route and summit editors compact primary fields and group secondary attributes, guidebook, descriptive, and closure metadata into keyboard-operable disclosures; updated English/German guidance includes synthetic editor illustrations.
 - Restore Tourenbuch VI backups without a SYSDBA password prompt on unchanged Firebird installations by defaulting to `masterkey`, consistent with migration. Existing password environment overrides remain supported; the migration guides explain custom credentials and older-release prompts.
 
 ### Changed

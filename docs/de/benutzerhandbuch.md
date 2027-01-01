@@ -21,6 +21,16 @@ Der Reiter **Gebiete & Wege** bildet die gesamte geografische Hierarchie deines 
 - **Alpine Routen und Mehrseillängen**: Wege mit Mehrseillängen-Daten oder dem Wegtyp *Alpine Kletterroute* bieten den Abschnitt **Alpin / Mehrseillänge** mit Seillängenanzahl, Klettermetern, Zeiten in Dezimalstunden (Zustieg, Kletterzeit, Abstieg), UIAA-Graden einschließlich technischer Bewertung (`A0`–`A5`) sowie Hinweisen zu Zustieg, Einstieg, Abstieg und Sicherung — ergänzt um kompakte Kurzangaben in Weg- und Begehungslisten.
 - **Direktes Bearbeiten und Sortieren**: Lege Einträge auf jeder Hierarchieebene an, bearbeite sie im Detailbereich oder lösche sie mit bestätigter Abhängigkeitsprüfung. Über den Anfasser (`⠿`) sortierst du Geschwistereinträge per Maus, Touch oder Tastatur innerhalb derselben Ebene neu.
 
+### Wege und Gipfel bearbeiten
+
+Im Wegformular bleiben Zuordnung, Grade, Qualität, Sicherung und deine Notiz sichtbar. Öffne **Eigenschaften** für die sieben Gruppen von Wegmerkmalen, **Wegverlauf** für Beschreibung, Schlüsselstelle und Tipp oder **Weitere Metadaten und Kletterführer** für Markierungen, Sperrung und Führerangaben. **Alpin / Mehrseillänge** behält seine eigenen Bedienelemente; Zuklappen entfernt keine Daten.
+
+![Kompaktes Wegformular mit Hauptfeldern und aufklappbaren weiteren Angaben](../assets/de/route-editor.png)
+
+Im Gipfelformular bleiben Gebiet und Gruppe, Bewertungen, Höhe, Koordinaten und deine Notiz erreichbar. Öffne **Weitere Gipfelangaben** für Alternativname und Markierungen oder **Sperrung** für Status und jahreszeitliche Tages-/Monatsgrenzen. Das direkte Anlegen einer Gruppe und die Koordinatenwahl auf der Karte bleiben verfügbar.
+
+![Kompaktes Gipfelformular mit Zuordnung und geschlossenen Abschnitten für weitere Angaben und Sperrung](../assets/de/summit-editor.png)
+
 ## Begehungen
 
 Der Reiter **Begehungen** zeigt deine Kletterhistorie chronologisch als Baum (`Jahr -> Monat -> Tag`) oder als absteigende Gesamtliste.

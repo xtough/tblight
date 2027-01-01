@@ -89,7 +89,7 @@ function AttributeChoices({ kind, original, selected, onChange }: { kind: Attrib
   for (const item of original) if (item.ID != null && !options.has(item.ID)) options.set(item.ID, lookupText(item, config.text, item.ID))
   return <fieldset className={styles.form} disabled={missingIds}><legend>{t(config.label)}</legend>
     {missingIds ? <p>{t('edit.attributeIdsUnavailable')} {original.map((item) => lookupText(item, config.text, item.ID ?? 0)).join(', ')}</p> : null}
-    {[...options].map(([id, label]) => <label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={(e) => onChange(e.target.checked ? [...selected, id] : selected.filter((value) => value !== id))} /> {label}</label>)}
+    <div className={styles.choices}>{[...options].map(([id, label]) => <label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={(e) => onChange(e.target.checked ? [...selected, id] : selected.filter((value) => value !== id))} /> {label}</label>)}</div>
     {lookup.isError ? <EditorError error={lookup.error} /> : null}
   </fieldset>
 }
@@ -192,12 +192,16 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
         <label className={styles.field}>{t('weg.firstAscent')}<input value={values.texts.EB_TEXT} onChange={(e) => text('EB_TEXT', e.target.value)} /></label>
         <label className={styles.field}>EBEG<input type="number" value={values.numbers.EBEG} onChange={(e) => number('EBEG', e.target.value)} /></label>
         <label className={styles.field}>{t('edit.variantId')}<input type="number" value={values.numbers.VAR_ZU} onChange={(e) => number('VAR_ZU', e.target.value)} /></label>
+        {guidebook('HEINI')}{guidebook('KKF')}
+      </div></EditorSection>
+      <EditorSection title={t('weg.description')}>
         <label className={styles.field}>{t('weg.description')}<textarea value={values.texts.BESCHREIBUNG} onChange={(e) => text('BESCHREIBUNG', e.target.value)} /></label>
         <label className={styles.field}>{t('weg.crux')}<textarea value={values.texts.CRUX} onChange={(e) => text('CRUX', e.target.value)} /></label>
         <label className={styles.field}>{t('weg.tip')}<textarea value={values.texts.TIPP} onChange={(e) => text('TIPP', e.target.value)} /></label>
-        {guidebook('HEINI')}{guidebook('KKF')}
-      </div></EditorSection>
+      </EditorSection>
+      <EditorSection title={t('edit.attributes')}>
       {(Object.keys(attributes) as Attribute[]).map((kind) => <AttributeChoices key={kind} kind={kind} original={detail[kind]} selected={values.attributes[kind]} onChange={(ids) => setValues((old) => ({ ...old, attributes: { ...old.attributes, [kind]: ids } }))} />)}
+      </EditorSection>
     </fieldset>
     <EditorError error={error} />
     <EditorActions isPending={save.isPending} onCancel={onCancel} />
