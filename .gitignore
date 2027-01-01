@@ -25,6 +25,8 @@ frontend/src/api/schema.generated.ts
 .playwright-mcp/
 temp/
 starter_build/
+bdb_cache/
+*.klf
 *.tblight.zip
 *.tblight.zip.sha256
 .coverage
