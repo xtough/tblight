@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Streaming Format 2 catalog parsing with text decoding and climbing-object filtering; comments and user records are excluded.
 - Deterministic BDB catalog conversion with canonical countries, climbing grades, validated GPS, stable route IDs, and attributed public descriptions and first-ascent facts.
 - Offline BDB discovery, deterministic export, dry-run import and additive refresh CLI with automatic rolling backups and preserved personal ascents/notes.
+- Direct-from-BDB starter bundles for any cached region, without a SQLite source database, including deterministic archives/checksums and per-area GPS coverage reports.
 
 ### Fixed
 

@@ -513,6 +513,10 @@ def load_klf_region_cache(
 ) -> tuple[list[BdbSector], dict[int, list[BdbSummit]], int]:
     """Adapt the shared offline KLF parser to the existing coordinate matcher."""
     data = bdb_klf.parse_klf(bdb_klf.cache_path(cache_dir, klf))
+    return _klf_region_records(data, cfg)
+
+
+def _klf_region_records(data: bdb_klf.KlfData, cfg: RegionConfig):
     bdb_klf.select_rows(list(data.regions.values()), [str(cfg.bdb_region_id)], "GEBIETID", ("GEBIET",))
     sectors = [BdbSector(int(r["SEKTORID"]), int(r["GEBIETID"]), r["SEKTORNAME_D"], r["SEKTORNAME_CZ"],
                          _safe_float(r.get("SEKTORNR")))
@@ -1350,6 +1354,57 @@ def build_starter_package(
     return result
 
 
+def bdb_region_config(name: str, region_id: int, country: str) -> RegionConfig:
+    """Use curated bounds when known, finite global WGS84 bounds otherwise."""
+    for cfg in REGION_CONFIGS:
+        if region_id == cfg.bdb_region_id or normalize_exact(name) == normalize_exact(cfg.region_name):
+            return cfg
+    slug = re.sub(r"[^\w-]+", "-", bdb_klf._scope_key(name)).strip("-") or str(region_id)
+    return RegionConfig(name, slug, (), country, name, region_id, {},
+                        BoundingBox(-90, 90, -180, 180), bdb_klf.SOURCE, bdb_klf.ATTRIBUTION)
+
+
+def build_bdb_starter_package(
+    region: str, *, klf: Path | str | None = None,
+    cache_dir: Path | str = DEFAULT_CACHE_DIR, out_dir: Path | str = DEFAULT_OUT_DIR,
+    output_path: Path | str | None = None, force: bool = False,
+    allow_unresolved: bool = False,
+) -> dict[str, Any]:
+    """Build an attributed share bundle directly from the public KLF source."""
+    data = bdb_klf.parse_klf(bdb_klf.cache_path(cache_dir, klf))
+    for known in REGION_CONFIGS:
+        if bdb_klf._scope_key(region) in {bdb_klf._scope_key(n) for n in (known.region_name, known.slug, *known.aliases)}:
+            region = str(known.bdb_region_id)
+            break
+    selected = bdb_klf.select_rows(list(data.regions.values()), [region], "GEBIETID", ("GEBIET",))
+    if len(selected) != 1:
+        raise ValueError("Direct starter build requires a unique region; select its numeric ID.")
+    row = selected[0]
+    cfg = bdb_region_config(row["GEBIET"], int(row["GEBIETID"]), row["LAND"])
+    package = bdb_klf.map_catalog(data, regions=[row["GEBIETID"]])
+    sectors, summits_by_sector, filtered = _klf_region_records(data, cfg)
+    report = enrich_package_coordinates(package, cfg, sectors, summits_by_sector,
+                                        overwrite_existing=True, filtered_non_climbing=filtered,
+                                        attribution=bdb_klf.ATTRIBUTION)
+    root = Path(out_dir)
+    zip_path = Path(output_path) if output_path else root / f"{cfg.slug}.tblight.zip"
+    if zip_path.exists() and not force:
+        raise FileExistsError(f"Starter package output already exists: {zip_path}. Pass --force to overwrite.")
+    report_json = root / f"{cfg.slug}.coverage.json"
+    report_md = root / f"{cfg.slug}.coverage.md"
+    _atomic_write_bytes(report_json, (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    _atomic_write_bytes(report_md, render_coverage_markdown(report).encode("utf-8"))
+    if report["summary"]["unresolved_count"] and not allow_unresolved:
+        raise StarterGateError(f"Rejected coordinates require review: {report_md}; use --allow-unresolved to build with rejected pairs omitted.")
+    written = catalog_pkg.write_package(package, zip_path, fmt="zip", force=force)
+    sha_path = Path(f"{zip_path}.sha256")
+    digest = _sha256_file(zip_path)
+    _atomic_write_bytes(sha_path, f"{digest}  {zip_path.name}\n".encode())
+    return {"region": cfg.region_name, "output_zip": str(zip_path), "sha256_file": str(sha_path),
+            "archive_sha256": digest, "counts": written["counts"], "coverage": report["summary"],
+            "coverage_json": str(report_json), "coverage_md": str(report_md)}
+
+
 def verify_starter_package(
     package_path: Path | str,
     cfg: RegionConfig,
@@ -1673,6 +1728,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite existing output archive/files.",
     )
+    p_build.add_argument("--from-bdb", action="store_true", help="Build directly from KLF for any region, without a SQLite source DB.")
 
     for child in (p_fetch, p_build):
         child.add_argument("--source-mode", choices=("klf", "json"), default="klf",
@@ -1719,7 +1775,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        cfg = get_region_config(args.region)
         if args.command == "fetch":
             if args.source_mode == "klf":
                 if args.klf:
@@ -1728,6 +1783,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     result = bdb_klf.fetch_klf(args.cache_dir, allow_partial=args.allow_partial, timeout=args.timeout)
                 print(json.dumps(result, indent=2, ensure_ascii=False))
                 return 0
+            cfg = get_region_config(args.region)
             result = fetch_region_cache(
                 cfg,
                 cache_dir=args.cache_dir,
@@ -1739,6 +1795,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command == "build":
+            if args.from_bdb:
+                if args.source_mode != "klf":
+                    raise ValueError("--from-bdb requires --source-mode klf.")
+                if any((args.overrides, args.coords_overlay, args.source, args.attribution, args.overwrite_existing)):
+                    raise ValueError("Direct BDB builds use source-owned metadata; slice enrichment options do not apply.")
+                result = build_bdb_starter_package(args.region, klf=args.klf, cache_dir=args.cache_dir,
+                                                  out_dir=args.out_dir, output_path=args.output,
+                                                  force=args.force, allow_unresolved=args.allow_unresolved)
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+                return 0
+            cfg = get_region_config(args.region)
             result = build_starter_package(
                 args.db,
                 cfg,
@@ -1758,6 +1825,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command == "verify":
+            cfg = get_region_config(args.region)
             result = verify_starter_package(
                 args.package,
                 cfg,

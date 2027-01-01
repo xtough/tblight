@@ -783,3 +783,37 @@ def test_klf_slice_enrichment_is_default_and_offline(tmp_path, monkeypatch):
     assert sp.main(["fetch", "--klf", str(klf)]) == 0
 
 
+@pytest.mark.parametrize("region", ["19", "saechsische-schweiz", "174", "Cornwall"])
+def test_direct_bdb_bundle_without_sqlite_is_deterministic(tmp_path, region):
+    from test_bdb_klf import fixture_klf
+    klf = fixture_klf(tmp_path / "source.klf")
+    result = sp.build_bdb_starter_package(region, klf=klf, out_dir=tmp_path / "out")
+    archive = Path(result["output_zip"])
+    original = archive.read_bytes()
+    again = sp.build_bdb_starter_package(region, klf=klf, out_dir=tmp_path / "out", force=True)
+    assert archive.read_bytes() == original
+    assert again["archive_sha256"] == result["archive_sha256"]
+    assert result["coverage"]["with_coordinates"] == 1
+    assert Path(result["coverage_json"]).is_file() and Path(result["coverage_md"]).is_file()
+    package, _ = catalog_pkg.load_package(archive)
+    assert package["profile"] == "share"
+    route = package["countries"][0]["regions"][0]["areas"][0]["summits"][0]["routes"][0]
+    assert route["key_bdb"] > 0
+    if region in {"19", "saechsische-schweiz"}:
+        assert route["description"] == "Public description"
+        assert route["first_ascent_year"] == 1905
+    assert "sandsteinklettern.de" in package["attribution"]
+    assert not (tmp_path / "TB6.sqlite").exists()
+
+
+def test_direct_build_rejects_out_of_region_coordinates_and_missing_scope(tmp_path):
+    from test_bdb_klf import fixture_klf
+    klf = fixture_klf(tmp_path / "source.klf")
+    klf.write_bytes(klf.read_bytes().replace(b"50.9612", b"49.9612"))
+    with pytest.raises(sp.StarterGateError, match="Rejected"):
+        sp.build_bdb_starter_package("19", klf=klf, out_dir=tmp_path / "out")
+    assert not list((tmp_path / "out").glob("*.zip"))
+    assert sp.build_bdb_starter_package("19", klf=klf, out_dir=tmp_path / "out", allow_unresolved=True)["coverage"]["rejected"] == 1
+    assert sp.main(["build", "--from-bdb", "--region", "missing", "--klf", str(klf), "--out-dir", str(tmp_path / "missing")]) == 1
+
+
