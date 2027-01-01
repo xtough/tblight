@@ -13,8 +13,8 @@ Issue `#46` calls for connecting Tourenbuch light to Jörg Brutscher's actively 
 - **Maintainer starter-bundle pipeline upgrades (`starter_pkg.py`)**:
   - Support `klefue.klf` as the primary local-cached Brutscher DB source when enriching existing `TB6.sqlite` slices with GPS (keeping the existing `json*.php` sector fetcher as an optional secondary path for now).
   - Add direct-from-BDB starter bundle generation (`--from-bdb`) and release-readiness verification for any BDB region without requiring a legacy `TB6.sqlite` source database, preserving BDB's public first-ascent and route-description fields while still blocking personal tables, `PRIVAT = 'T'`, `NOTIZ`, `CRUX`, `TIPP`, guidebook ratings (`*_HEINI`/`*_KKF`), GUIDs, or invalid coordinates.
-- **Launcher & Windows release packaging (`tblight.py`, `scripts/build_windows_release.py`, `.gitignore`)**:
-  - Register `bdb` as a maintenance subcommand in `tblight` (inheriting resolved `TB_DB_PATH`), stage `bdb_klf.py` in the prebuilt Windows release archive, and exclude local `.klf` caches from Git.
+- **Launcher & shared release packaging (`tblight.py`, `scripts/build_release.py`, `.gitignore`)**:
+  - Register `bdb` as a maintenance subcommand in `tblight` (inheriting resolved `TB_DB_PATH`), stage `bdb_klf.py` in all prebuilt Windows/Linux/macOS release archives, add its help to native smoke checks, and exclude local `.klf` caches from Git. Keep `scripts/build_windows_release.py` as the existing compatibility wrapper.
 - **Out of scope for this change**: Web UI integration on `/datenbank` (tracked separately in `#88`) and retiring the existing `json*.php` sector fetcher in `starter_pkg.py` (deferred).
 
 ## Capabilities
@@ -29,5 +29,5 @@ Issue `#46` calls for connecting Tourenbuch light to Jörg Brutscher's actively 
 ## Impact
 
 - **New modules & tests**: `bdb_klf.py` (zero new runtime dependencies — Python stdlib + `catalog_pkg`), `test_bdb_klf.py` (offline fixture-based unit and end-to-end tests).
-- **Updated modules & tests**: `starter_pkg.py`, `test_starter_pkg.py`, `tblight.py`, `test_tblight.py`, `scripts/build_windows_release.py`, `test_build_windows_release.py`, `.gitignore`.
+- **Updated modules & tests**: `starter_pkg.py`, `test_starter_pkg.py`, `tblight.py`, `test_tblight_cli.py`, `scripts/build_release.py`, `test_release_packaging.py`, `.gitignore`.
 - **Database, backend & migration**: Zero SQLite schema changes, zero changes to `app.py` / `api_models.py` / `frontend/`, and zero coupling to the Firebird 2.1 migration pipeline. `catalog_pkg.py` (`format_version: 1`) remains backward-compatible and unchanged in wire format.

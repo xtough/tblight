@@ -16,3 +16,12 @@ The launcher SHALL expose self-describing `--help` documentation and subcommands
 #### Scenario: Firebird 2.1 migration subcommands work with bundled Python only
 - **WHEN** a user with Firebird 2.1 installed runs `tblight restore-fdb`, `tblight migrate`, or `tblight validate` from a packaged release without any separate system Python installed
 - **THEN** the CLI SHALL execute the corresponding migration tool using the bundled Python runtime in an isolated subprocess, forwarding arguments and exit status while `app.py` remains strictly decoupled from migration modules
+
+## ADDED Requirements
+
+### Requirement: Bundled Brutscher DB connector across release targets
+Every prebuilt Windows, Linux, and macOS release SHALL include the Brutscher DB connector and expose it through the existing launcher without requiring a separate system Python installation.
+
+#### Scenario: Connector help works in an isolated release runtime
+- **WHEN** the native release smoke checks run `tblight bdb --help` using the bundled runtime
+- **THEN** the launcher prints connector usage, exits with status 0, and modifies no database or cache files
