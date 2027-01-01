@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useCreateTagesnotiz, useDeleteTagesnotiz, useUpdateTagesnotiz } from '../api/queries.ts'
 import type { Tagesnotiz } from '../api/types.ts'
@@ -112,10 +112,12 @@ export function TagesnotizEditor({
   datum,
   notes,
   canEdit,
+  onEditingChange,
 }: {
   datum: string
   notes: Tagesnotiz[]
   canEdit: boolean
+  onEditingChange?: (editing: boolean) => void
 }) {
   const { t } = useI18n()
   const createMutation = useCreateTagesnotiz()
@@ -126,6 +128,10 @@ export function TagesnotizEditor({
   const [editingId, setEditingId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    onEditingChange?.(adding || editingId !== null)
+    return () => onEditingChange?.(false)
+  }, [adding, editingId, onEditingChange])
 
   if (!canEdit && notes.length === 0) return null
 

@@ -5,6 +5,7 @@ import type { HierarchyEntity, HierarchySaveRequest, WegeFilterParams, WegeTreeP
 import { DetailPanel } from '../components/DetailPanel.tsx'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { EditorForm } from '../components/EditorForm.tsx'
 import styles from '../components/EditControls.module.css'
 import { optionalNumber } from '../domain/edit.ts'
 import {
@@ -119,8 +120,8 @@ export function HierarchyCreatePanel({ context, filters, onCancel, onCreated }: 
     guard.acceptChanges()
     onCreated(record.ID, excluded)
   }
-  return <DetailPanel isOpen mode="responsive" title={t('edit.createTitle', { entity: entityLabel(t, context.entity) })} onClose={onCancel}>
-    <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
+  return <DetailPanel isOpen editing mode="responsive" title={t('edit.createTitle', { entity: entityLabel(t, context.entity) })} onClose={onCancel}>
+    <EditorForm onSubmit={(event) => { void submit(event) }}>
       <fieldset disabled={pending} className={styles.form}>
         <label className={styles.field}>{t('edit.name')}<input ref={nameInput} required value={name} onChange={(event) => setName(event.target.value)} /></label>
         {context.entity === 'land' ? <label className={styles.field}>{t('detail.countryCode')}<input required value={code} onChange={(event) => setCode(event.target.value)} /></label>
@@ -150,6 +151,6 @@ export function HierarchyCreatePanel({ context, filters, onCancel, onCreated }: 
       </fieldset>
       <EditorError error={error} />
       <EditorActions isPending={pending} onCancel={onCancel} />
-    </form>
+    </EditorForm>
   </DetailPanel>
 }

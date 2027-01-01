@@ -1,5 +1,6 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
 import styles from './DetailPanel.module.css'
@@ -72,21 +73,36 @@ interface DetailPanelProps {
   subtitle?: ReactNode
   mode?: DetailPanelMode
   actions?: ReactNode
+  editing?: boolean
   children: ReactNode
 }
 
-export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', actions, children }: DetailPanelProps) {
+export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', actions, editing = false, children }: DetailPanelProps) {
   const { t } = useI18n()
   const isWide = useIsWideViewport()
   const guard = useEditGuard()
   const close = () => guard.requestDiscard(onClose)
   const renderInline = mode === 'inline' || (mode === 'responsive' && isWide)
+  // The portal target stays the same when the responsive wrapper changes. Moving
+  // its DOM node preserves the editor's React state (and uncontrolled controls).
+  const [content] = useState(() => document.createElement('div'))
+  const focused = useRef<HTMLElement | null>(null)
+  const attachContent = useCallback((host: HTMLDivElement | null) => {
+    if (!host) return
+    host.appendChild(content)
+    const previous = focused.current
+    if (previous && content.contains(previous)) previous.focus({ preventScroll: true })
+    return () => {
+      const active = document.activeElement
+      focused.current = active instanceof HTMLElement && content.contains(active) ? active : null
+    }
+  }, [content])
 
   if (!isOpen) return null
 
   if (renderInline) {
-    return (
-      <aside className={styles.inlinePanel} aria-label={typeof title === 'string' ? title : undefined}>
+    return <>
+      <aside className={styles.inlinePanel} data-editing={editing || undefined} aria-label={typeof title === 'string' ? title : undefined}>
         <div className={styles.dialog}>
           <Button className={styles.close} onPress={close} aria-label={t('panel.close')}>
             ✕
@@ -94,13 +110,14 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
           <h2 className={styles.title}>{title}</h2>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
           {actions}
-          {children}
+          <div ref={attachContent} />
         </div>
       </aside>
-    )
+      {createPortal(children, content)}
+    </>
   }
 
-  return (
+  return <>
     <ModalOverlay
       className={styles.overlay}
       isOpen={isOpen}
@@ -119,11 +136,12 @@ export function DetailPanel({ isOpen, onClose, title, subtitle, mode = 'modal', 
           </Heading>
           {subtitle ? <div className={styles.sub}>{subtitle}</div> : null}
           {actions}
-          {children}
+          <div ref={attachContent} />
         </Dialog>
       </Modal>
     </ModalOverlay>
-  )
+    {createPortal(children, content)}
+  </>
 }
 
 export function DetailSection({ title, children }: { title?: ReactNode; children: ReactNode }) {

@@ -67,6 +67,7 @@ function LandDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null}
       actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'land', landId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="land" id={d.ID} name={d.LAND} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.LAND ?? (query.isPending ? t('state.loading') : t('land.title'))}
@@ -145,6 +146,7 @@ function RegionDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null}
       actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'region', landId: d.LAND_ID, regionId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="region" id={d.ID} name={d.REGION} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.REGION ?? (query.isPending ? t('state.loading') : t('region.title'))}
@@ -274,6 +276,7 @@ function GebietDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null}
       actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'gebiet', landId: d.LAND_ID, regionId: d.REGION_ID, gebietId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gebiet" id={d.ID} name={d.GEBIET} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.GEBIET ?? (query.isPending ? t('state.loading') : t('gebiet.title'))}
@@ -373,6 +376,7 @@ function GruppeDetailPane({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null}
       actions={editing ? undefined : <div className={editStyles.actions}>{actions}{onShowOnMap ? <Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) onShowOnMap({ level: 'gruppe', landId: d.LAND_ID, regionId: d.REGION_ID, gebietId: d.GEBIET_ID, gruppeId: d.ID }) }}>{t('map.showOnMap')}</Button> : null}<Button type="button" className={editStyles.button} isDisabled={!d?.ID} onPress={() => { if (d?.ID) setEditing(d) }}>{t('edit.edit')}</Button>{d?.ID ? <HierarchyDeleteAction entity="gruppe" id={d.ID} name={d.GRUPPE} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={d?.GRUPPE ?? (query.isPending ? t('state.loading') : t('gruppe.title'))}

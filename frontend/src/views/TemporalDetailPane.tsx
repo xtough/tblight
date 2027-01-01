@@ -211,17 +211,18 @@ function DayPane({
   const query = useBegehungenDay(year, month, day, filters)
   const title = formatDayLabel(year, month, day, locale)
   const [creating, setCreating] = useState(false)
+  const [editingNote, setEditingNote] = useState(false)
   const owner = useOwner()
   const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
   return (
-    <DetailPanel isOpen mode="responsive" onClose={onClose} title={title} subtitle={date} actions={creating ? undefined : <Button type="button" className={editStyles.button} onPress={() => setCreating(true)}>{t('edit.addAscent')}</Button>}>
+    <DetailPanel isOpen editing={creating || editingNote} mode="responsive" onClose={onClose} title={title} subtitle={date} actions={creating ? undefined : <Button type="button" className={editStyles.button} onPress={() => setCreating(true)}>{t('edit.addAscent')}</Button>}>
       {creating ? <AscentEditor date={date} ownerId={owner.data?.owner?.ID} onCancel={() => setCreating(false)} onSaved={(record) => { setCreating(false); onOpenBegehung(record.ID) }} /> : <QueryView query={query}>
         {(data) => (
           <>
             <SummaryKeyValue summary={data.summary} includeDays={false} />
 
-            <TagesnotizEditor key={data.DATUM} datum={data.DATUM} notes={data.tagesnotizen} canEdit={hasOwner} />
+            <TagesnotizEditor key={data.DATUM} datum={data.DATUM} notes={data.tagesnotizen} canEdit={hasOwner} onEditingChange={setEditingNote} />
 
             <DetailSection title={t('begehungen.dayAscents', { count: data.items.length })}>
               {data.items.length > 0 ? (

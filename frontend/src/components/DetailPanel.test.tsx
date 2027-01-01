@@ -10,6 +10,7 @@ import {
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { optInt } from '../domain/search.ts'
 import { currentUrl, testQueryClient } from '../test/render.tsx'
 import { DetailPanel, usePanelParam } from './DetailPanel.tsx'
@@ -100,6 +101,12 @@ function stubMatchMedia(matches: boolean) {
   }))
 }
 
+function Draft() {
+  const [value, setValue] = useState('')
+  return <label>Name<input value={value} onChange={(event) => setValue(event.target.value)} /></label>
+}
+function draftPanel() { return <DetailPanel isOpen editing mode="responsive" onClose={() => {}} title="Editor"><Draft /></DetailPanel> }
+
 describe('DetailPanel inline and responsive modes', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -137,5 +144,23 @@ describe('DetailPanel inline and responsive modes', () => {
       </DetailPanel>,
     )
     expect(screen.getByRole('dialog')).toHaveTextContent('Body')
+  })
+
+  it('preserves the editor instance and draft across the responsive boundary', async () => {
+    const user = userEvent.setup()
+    stubMatchMedia(true)
+    const { rerender } = render(draftPanel())
+    const input = screen.getByRole('textbox', { name: 'Name' })
+    await user.type(input, 'Unsaved')
+    expect(screen.getByRole('complementary')).toHaveAttribute('data-editing')
+    stubMatchMedia(false)
+    rerender(draftPanel())
+    expect(screen.getByRole('dialog')).toContainElement(input)
+    expect(screen.getByRole('textbox')).toBe(input)
+    expect(input).toHaveValue('Unsaved')
+    stubMatchMedia(true)
+    rerender(draftPanel())
+    expect(screen.getByRole('complementary')).toContainElement(input)
+    expect(input).toHaveValue('Unsaved')
   })
 })

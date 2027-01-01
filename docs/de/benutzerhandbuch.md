@@ -2,6 +2,12 @@
 
 Tourenbuch light ist in fünf Hauptreiter gegliedert. Die aktuelle Ansicht, aktive Filter und geöffnete Detailbereiche werden in der Browser-Adresse abgebildet, sodass Zurück- und Vorwärts-Navigation sowie Lesezeichen zuverlässig funktionieren.
 
+## Bearbeiten im Detailbereich
+
+Kompakte Eingabefelder passen sich an die verfügbare Breite an. Am Desktop scrollst du die Seite, um weitere Felder zu erreichen; auf kleineren Bildschirmen scrollst du den geöffneten Detailbereich, während der Hintergrund feststeht. **Speichern** und **Abbrechen** stehen am Ende des Formulars.
+
+Weitere Angaben findest du in aufklappbaren Abschnitten. Öffne oder schließe sie über die Überschrift mit Maus oder Tastatur (**Eingabetaste** oder **Leertaste**). Mehrere Abschnitte können gleichzeitig geöffnet bleiben. Zuklappen speichert, verwirft oder löscht keine Eingaben; **Speichern** berücksichtigt auch Änderungen in geschlossenen Abschnitten. Liegt ein ungültiges Feld in einem geschlossenen Abschnitt, wird dieser geöffnet und das Feld erhält den Fokus. Vor dem Verlassen mit ungespeicherten Änderungen bleibt die Sicherheitsabfrage bestehen.
+
 ## Gebiete und Wege
 
 Der Reiter **Gebiete & Wege** bildet die gesamte geografische Hierarchie deines Kletterkatalogs ab: `Land -> Region -> Gebiet -> [Gipfelgruppe] -> Gipfel -> Weg`.

@@ -256,7 +256,7 @@ export function PersonCreatePanel({
   }
 
   return (
-    <DetailPanel isOpen mode={mode} onClose={onClose} title={t('personen.newTitle')}>
+    <DetailPanel isOpen editing mode={mode} onClose={onClose} title={t('personen.newTitle')}>
       <PersonForm
         initial={{ VORNAME: '', NAME: '', SPITZNAME: '', GEB: '', GEST: '', PRIOR: '', NOTIZ: '' }}
         isPending={isPending}
@@ -376,7 +376,7 @@ export function PersonDetailPanel({
   }
 
   return (
-    <DetailPanel isOpen mode={mode} onClose={onClose} title={title} subtitle={subtitle}>
+    <DetailPanel isOpen editing={editing} mode={mode} onClose={onClose} title={title} subtitle={subtitle}>
       <QueryView query={query}>
         {(person) =>
           !person.ID ? (

@@ -1,9 +1,9 @@
-.form { display: flex; flex-direction: column; gap: 0.7rem; }
+.form { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.7rem; }
-.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; min-width: 0; }
 .field input, .field select, .field textarea {
   color: var(--text); background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 0.4rem; font: inherit; min-width: 0;
+  border-radius: var(--radius); padding: 0.4rem; font: inherit; min-width: 0; width: 100%; max-width: 100%; scroll-margin-block: 4.5rem 1rem;
 }
 .field textarea { min-height: 4.5rem; resize: vertical; }
 .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
@@ -20,3 +20,15 @@
 .dependencies { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; }
 .dependencies dt, .dependencies dd { margin: 0; }
 .dependencies > div { display: contents; }
+.form:where(fieldset) { border: 0; padding: 0; margin: 0; }
+.form:where(form) { container-type: inline-size; }
+.form legend { font-weight: 600; margin-bottom: 0.4rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
+.choices label { display: inline-flex; gap: 0.3rem; align-items: baseline; }
+.disclosure { border-top: 1px solid var(--border); min-width: 0; }
+.sectionButton { font: inherit; font-weight: 600; text-align: start; color: var(--text); background: none; border: 0; padding: 0.55rem 0; width: 100%; cursor: pointer; }
+.sectionBody { display: flex; flex-direction: column; gap: 0.55rem; padding-block: 0.25rem 0.55rem; }
+.sectionBody[hidden] { display: none; }
+@container (min-width: 340px) {
+  .field:not(:has(textarea)):not(:has(.field)) { display: grid; grid-template-columns: minmax(7rem, 35%) minmax(0, 1fr); align-items: center; gap: 0.5rem; }
+}

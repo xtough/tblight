@@ -2,11 +2,11 @@
 
 ## 1. Shared editing layout and disclosure primitives
 
-- [ ] 1.1 Add explicit editing layout to `DetailPanel` and wire geographic, ascent, temporal, creation, and person entry points so inline editing uses page scrolling and modal editing uses one modal scroll region; verify panel tests plus a real-browser short-desktop/narrow-modal smoke check, including background scroll locking and read-only regression checks.
-- [ ] 1.2 Preserve the authoritative draft across responsive panel transitions without duplicating state; verify dirty values and usable focus survive crossing 960px in both directions in panel/editor tests and a browser.
-- [ ] 1.3 Add shared responsive compact field/group styles and a small accessible disclosure wrapper using existing React Aria capabilities; verify keyboard expansion, multiple open sections, preserved values, unchanged dirty state, long labels, and no inner group scrollbars with component tests and browser inspection.
-- [ ] 1.4 Add complete-draft validation and explicit section/field reveal-focus support, including collapsed required/numeric/date controls and general server-error fallback; verify focused invalid controls, associated feedback, unchanged failed drafts, and sticky-header clearance in tests and a browser.
-- [ ] 1.5 Explain the shared desktop/modal scrolling and disclosure behavior in both user manuals and record the architecture decision in `.github/development-journal.md`; verify documentation lint and internal links and commit this logical shared-layout step with its tests.
+- [x] 1.1 Add explicit editing layout to `DetailPanel` and wire geographic, ascent, temporal, creation, and person entry points so inline editing uses page scrolling and modal editing uses one modal scroll region; verify panel tests plus a real-browser short-desktop/narrow-modal smoke check, including background scroll locking and read-only regression checks.
+- [x] 1.2 Preserve the authoritative draft across responsive panel transitions without duplicating state; verify dirty values and usable focus survive crossing 960px in both directions in panel/editor tests and a browser.
+- [x] 1.3 Add shared responsive compact field/group styles and a small accessible disclosure wrapper using existing React Aria capabilities; verify keyboard expansion, multiple open sections, preserved values, unchanged dirty state, long labels, and no inner group scrollbars with component tests and browser inspection.
+- [x] 1.4 Add complete-draft validation and explicit section/field reveal-focus support, including collapsed required/numeric/date controls and general server-error fallback; verify focused invalid controls, associated feedback, unchanged failed drafts, and sticky-header clearance in tests and a browser.
+- [x] 1.5 Explain the shared desktop/modal scrolling and disclosure behavior in both user manuals and record the architecture decision in `.github/development-journal.md`; verify documentation lint and internal links and commit this logical shared-layout step with its tests.
 
 ## 2. Route and summit editors
 

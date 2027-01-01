@@ -80,6 +80,7 @@ export function GipfelDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null}
       actions={
         editing ? undefined : (
           <div className={editStyles.actions}>

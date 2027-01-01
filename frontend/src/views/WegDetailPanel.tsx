@@ -138,6 +138,7 @@ export function WegDetailPanel({
     <DetailPanel
       isOpen
       mode={mode}
+      editing={editing !== null || creatingAscent}
       actions={editing || creatingAscent ? undefined : <div className={editStyles.actions}>{actions}<Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => setCreatingAscent(true)}>{t('edit.addAscent')}</Button><Button type="button" className={editStyles.button} isDisabled={!w?.ID} onPress={() => { if (w?.ID) setEditing(w) }}>{t('edit.edit')}</Button>{w?.ID ? <HierarchyDeleteAction entity="weg" id={w.ID} name={w.WEG ?? t('weg.title')} onDeleted={onDeleted ?? onClose} /> : null}</div>}
       onClose={onClose}
       title={w?.WEG ?? (query.isPending ? t('state.loading') : t('weg.title'))}
