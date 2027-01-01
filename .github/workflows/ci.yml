@@ -62,6 +62,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Temporary Intel fallback for hosted ARM64 capacity failures.
+        # Restore ARM64 PR coverage when reliable: https://github.com/xtough/tblight/issues/97
         os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
