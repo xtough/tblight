@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Restore Tourenbuch VI backups without a SYSDBA password prompt on unchanged Firebird installations by defaulting to `masterkey`, consistent with migration. Existing password environment overrides remain supported; the migration guides explain custom credentials and older-release prompts.
 
+### Changed
+
+- Expand English/German migration guides with step-by-step macOS/Linux instructions, Firebird tool and permission checks, and accurate active database locations. Clearly distinguish the tested Windows/Firebird 2.1.7 path from untested POSIX migration and Tourenbuch VI's original Firebird 1.5 backend, whose full migration remains unsupported by the current SQL/ODS requirements.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

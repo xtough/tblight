@@ -9,9 +9,9 @@
 
 ## 2. Platform and compatibility migration guidance
 
-- [ ] 2.1 Extend both end-user migration pages with Windows and numbered POSIX packaged steps, required running Firebird 2.1 server/tools, explicit `TB_GBAK_PATH`/`TB_ISQL_PATH` discovery, Firebird-versus-ODBC `isql` clarification, server filesystem permissions, and correct active/portable/explicit database locations; verify both languages cover every platform-walkthrough scenario and pass `npm run lint`, `npm run check-links`, and `npm run build` from `docs/`.
-- [ ] 2.2 Update `MIGRATION.md` with shell-specific Windows/POSIX source commands using the appropriate interpreter and consistent packaged output-location guidance; verify examples preserve restore -> migrate/fidelity validation -> optional cleanup order and pass the documentation checks.
-- [ ] 2.3 Add consistent compatibility notes to all three migration guides: tested Firebird 2.1.7 on Windows, untested macOS/Linux Firebird with confirmations/contributions welcome, original Embedded 1.5 citation and possible untested original-backup restoration, and current `TRIM()`/ODS limitations excluding full 1.5 migration; verify no unsupported-version commands or certification claims are introduced and document the expanded guides in the changelog.
+- [x] 2.1 Extend both end-user migration pages with Windows and numbered POSIX packaged steps, required running Firebird 2.1 server/tools, explicit `TB_GBAK_PATH`/`TB_ISQL_PATH` discovery, Firebird-versus-ODBC `isql` clarification, server filesystem permissions, and correct active/portable/explicit database locations; verify both languages cover every platform-walkthrough scenario and pass `npm run lint`, `npm run check-links`, and `npm run build` from `docs/`.
+- [x] 2.2 Update `MIGRATION.md` with shell-specific Windows/POSIX source commands using the appropriate interpreter and consistent packaged output-location guidance; verify examples preserve restore -> migrate/fidelity validation -> optional cleanup order and pass the documentation checks.
+- [x] 2.3 Add consistent compatibility notes to all three migration guides: tested Firebird 2.1.7 on Windows, untested macOS/Linux Firebird with confirmations/contributions welcome, original Embedded 1.5 citation and possible untested original-backup restoration, and current `TRIM()`/ODS limitations excluding full 1.5 migration; verify no unsupported-version commands or certification claims are introduced and document the expanded guides in the changelog.
 
 ## 3. Integrated verification
 
