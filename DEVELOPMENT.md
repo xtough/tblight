@@ -99,6 +99,66 @@ The native smoke test selects a free loopback port and keeps the first server ru
 
 To validate a release fix centrally before publishing, dispatch the Release workflow on the fix branch with `version=v1.2.0` and `include_macos_x64=true`. This builds and smoke-tests all four targets without publishing. Rerunning a failed tag-triggered job still checks out the original tagged commit, not a subsequently merged fix. If a version has never been published, explicitly authorize moving its tag to the verified merged commit before triggering a new tag-based release; do not move tags for published releases.
 
+## Brutscher DB Catalog Connector & Starter Bundles
+
+`tblight bdb` uses the static Format 2 `daten/klefue.klf` dump as advised by the
+Brutscher DB operator. One conditional GET replaces per-sector PHP/MySQL requests;
+no `app=` registration or new dependency is needed. Data is credited to
+`sandsteinklettern.de` (Jörg Brutscher). The connector remains decoupled from the
+web backend and Firebird migration.
+
+```bash
+py tblight.py bdb --help
+py bdb_klf.py fetch --help
+py tblight.py bdb fetch
+py tblight.py bdb list --country Deutschland
+py tblight.py bdb export --region 19 --output starter_build/saechsische-schweiz.tblight.zip
+py tblight.py bdb import --region 19 --dry-run
+py tblight.py bdb import --region 19 --mode fill-missing --yes
+```
+
+`list`, `export`, and `import` are strictly offline. Select countries by name/code,
+regions by name/slug/ID, or sectors by name/ID; repeat `--region` or `--sector` for
+multiple selections. Missing scopes fail without changing the output or database.
+Import inherits the active `TB_DB_PATH`, supports `add-only`, `fill-missing` (default),
+and `update-metadata`, and creates a rolling `<db>.previous` snapshot unless
+`--no-backup` is passed. Ascents and local notes remain untouched.
+
+Cache precedence: `--klf <file>` / `--cache-dir` / `TB_BDB_CACHE_DIR`, then
+`bdb_cache/klefue.klf` in source checkouts or `<OS user-data>/bdb_cache/klefue.klf`
+in packaged mode. Fetch records HTTP validators in `klefue.klf.meta.json`, reuses
+unchanged caches on HTTP 304, and refuses to replace a multi-region cache with a
+single-region dump unless `--allow-partial` is explicit. Structurally invalid
+downloads are always rejected. Cache files stay out of Git.
+
+Maintainers can build directly from any cached BDB region without a SQLite source:
+
+```bash
+py starter_pkg.py fetch --help
+py starter_pkg.py build --help
+py starter_pkg.py verify --help
+py starter_pkg.py fetch
+py starter_pkg.py build --from-bdb --region 19
+py starter_pkg.py verify starter_build/out/saechsische-schweiz.tblight.zip
+```
+
+The starter cache defaults to `starter_build/cache/bdb/klefue.klf`; `--klf <file>`
+reads an explicit local dump without HTTP. Existing SQLite slice builds also use
+KLF by default; `--source-mode json` retains the optional legacy sector cache
+workflow (its HTTP fetch path still needs an operator-registered `--app-id`).
+Direct builds emit deterministic `.tblight.zip` + `.sha256` and per-area coverage
+JSON/Markdown reports. Known regions use curated GPS bounds; others use finite
+WGS84 ranges. Rejected pairs require review or explicit `--allow-unresolved`
+(the invalid pairs remain omitted).
+
+BDB bundles use the existing `share` profile to retain public route descriptions
+and first-ascent facts, plus stable `KEY_BDB` IDs. SQLite slices remain strict
+`public` exports. Verification checks both manifest and payload attribution,
+privacy, GPS plausibility, counts, foreign keys, and fresh-DB import idempotency.
+Comments, users, private notes, GUIDs, and guidebook ratings are never included.
+Publishing starter Release assets remains a separate maintainer step, subject to
+operator permission; this workflow does not publish catalog data automatically.
+
 ## Running Tests & Checks
 
 ### Backend (`pytest`)
@@ -117,6 +177,9 @@ Targeted test suites:
 - `test_init_db.py` — canonical 47-table schema & 27-table reference seed, `init_db.py`, `clean_db.py`, secondary-index parity
 - `test_migration_delta.py` — Firebird migration delta gate, conflict detection, secondary-index builder
 - `test_fdb_restore.py` — Firebird backup archive restoration
+- `test_bdb_klf.py` — conditional KLF cache, streaming privacy filtering, mapping, offline CLI, and additive import
+- `test_starter_pkg.py` — KLF/JSON enrichment, direct BDB bundles, and privacy/GPS/fresh-DB verification
+- `test_tblight_cli.py`, `test_release_packaging.py` — isolated launcher dispatch and shared release staging
 
 ### Frontend (Hot Reload & CI Checks)
 

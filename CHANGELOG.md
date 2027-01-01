@@ -7,12 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Brutscher DB CLI connector (`tblight bdb`) in source and all prebuilt releases: conditional `klefue.klf` caching with partial-dump protection, offline discovery/export/import, canonical countries, climbing grades, validated GPS, stable route IDs, and attributed public descriptions/first-ascent facts. Additive refreshes preserve ascents and local notes with automatic rolling backups; comments and users are excluded.
+- Direct-from-BDB starter bundles for any cached region without a SQLite source: deterministic archives/checksums and per-area GPS coverage reports, with fresh-database privacy, coordinate, manifest, foreign-key, and idempotency verification. Public SQLite exports retain their existing prose restrictions.
+
 ### Fixed
 
 - Restore Tourenbuch VI backups without a SYSDBA password prompt on unchanged Firebird installations by defaulting to `masterkey`, consistent with migration. Existing password environment overrides remain supported; the migration guides explain custom credentials and older-release prompts.
 
 ### Changed
 
+- Starter catalog fetching and SQLite-slice GPS enrichment now use cached `klefue.klf` by default; legacy sector JSON remains available via `--source-mode json`.
 - Expand English/German migration guides with step-by-step macOS/Linux instructions, Firebird tool and permission checks, and accurate active database locations. Clearly distinguish the tested Windows/Firebird 2.1.7 path from untested POSIX migration and Tourenbuch VI's original Firebird 1.5 backend, whose full migration remains unsupported by the current SQL/ODS requirements.
 
 ## [1.2.0] - 2026-12-30

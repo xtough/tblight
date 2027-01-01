@@ -6,6 +6,7 @@
 |---|---|
 | Migration | Python, Firebird 2.1 tools (`gbak`, `isql`) — never later versions |
 | Runtime database | SQLite (`TB6.sqlite`) — sole contract between migration and app |
+| BDB catalogs | Python stdlib Format 2 KLF parser/cache (`bdb_klf.py`), existing `catalog_pkg` v1 merge engine; no additional runtime dependencies |
 | Backend | Python, FastAPI, Pydantic v2 (`api_models.py`), `sqlite3`, uvicorn (`app.py`) |
 | API contract | OpenAPI 3.1 (`scripts/export_openapi.py`) → `openapi-typekit` (codegen) + `openapi-typekit-fetch` (typed client) |
 | Frontend | React 19, TypeScript 7 (native compiler), Vite 8, React Compiler (Babel preset) |
@@ -19,6 +20,16 @@
 | CI | GitHub Actions: `test` (pytest + coverage + single OpenAPI export artifact) → `frontend` (`needs: test`; codegen, typecheck, lint, test:coverage, build) → `coverage` (combined summary + badge JSON) → `update-badges` (main/schedule/dispatch only, orphan `badges` branch) |
 
 ## Key Decisions
+
+- **Brutscher DB CLI and starter source (`bdb_klf.py`, `starter_pkg.py`, #46, 2027-01-01)**:
+  - *Static KLF over sector PHP*: Operator guidance favors `daten/klefue.klf`; conditional GET validators and atomic promotion avoid repeated PHP/MySQL requests and protect multi-region caches against single-region regeneration. Local inspection/export/import are strictly offline; packaged caches live under OS user-data. No frontend, backend, schema, or Firebird coupling was added.
+  - *Public prose without weakening public exports*: BDB packages use the existing v1 `share` profile for contributor-authored descriptions and first-ascent facts with `sandsteinklettern.de` attribution. Legacy SQLite slices remain strict `public`; comments/users, notes, crux/tips, GUIDs, and guidebook ratings are blocked by the starter verification gate. Mandatory canonical `A_HEINI`/`A_KKF` flags must remain their empty-data default `F`; rating columns must be null.
+  - *Stable refresh contract*: Routes retain `WEGID` as `KEY_BDB` and reuse existing transactional preview/import, conflict modes, personal-data preservation, and rolling `.previous` backups. KLF is the starter fetch/enrichment default; explicit JSON source remains available. Direct `--from-bdb` builds need no source DB, use configured regional bounds or global finite WGS84 bounds, and emit deterministic archives/checksums plus coverage reports.
+  - *Shared packaging*: Following the main-branch release consolidation, the connector is staged by `scripts/build_release.py` for Windows/Linux/macOS and checked via isolated native help smoke tests; the Windows compatibility wrapper remains unchanged. Catalog Release-asset publication and `/datenbank` BDB UI (#88) remain separate work.
+  - *Regression verification*: Full Python suite: 496 passed, 3 skipped (existing Starlette test-client deprecation warning). Focused launcher/release staging: 35 passed, 2 skipped. Documented help commands exit zero; Markdown lint/internal links pass. No backend, frontend, schema, real logbook, or tracked cache/archive changes.
+  - *Live source verification*: A single live dump cached outside Git yielded 183 regions, 958 sectors, 25,582 named climbing objects and 134,116 valid descendant routes; 92 malformed/unnameable rows were safely warned/skipped. Kemer (region 17) exported and built with 10 summits, 49 routes, 10 GPS pairs; starter verification, fresh-DB dry-run/apply, rolling backup, and idempotent second import passed with zero FK violations. All temporary outputs were removed. This sample is not an audit of every region or permission to publish source data.
+  - *Spec handoff*: Implementation CI, Docs, and CodeQL passed on PR #89 (`64fb58b`). Synced four connector requirements, two added/two modified starter requirements, and one added/one modified release requirement. Canonical structure, authored Purpose sections, all delta scenarios, and unrelated existing requirements were verified. All 21 main specs validate; the pre-existing unrelated `fdb-restore` Purpose-placeholder warning remains.
+  - *Archive*: The completed 11-task change is archived at `openspec/changes/archive/2027-01-01-add-brutscher-db-connector/`, retaining its metadata and planning artifacts. No active changes remain. Final-head CI must pass before PR merge and issue closure.
 
 - **Firebird restore credential default (`fdb_restore.py`, 2027-01-01)**:
   - *Intentional vanilla-installation default*: Restore now falls back to `SYSDBA/masterkey` without a password prompt, matching migration/validation. Nonempty `ISC_PASSWORD` still takes precedence over `ISQL_PASSWORD`; empty overrides fall through, and supplied values are not normalized. Backup selection and pre-restore backup prompts are unchanged.

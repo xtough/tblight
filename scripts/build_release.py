@@ -150,6 +150,7 @@ APP_PYTHON_FILES: tuple[str, ...] = (
     "api_models.py",
     "backup_db.py",
     "catalog_pkg.py",
+    "bdb_klf.py",
     "init_db.py",
     "clean_db.py",
     "fdb_restore.py",
@@ -808,7 +809,7 @@ def smoke_test_release(archive_path: Path, *, timeout: float = 30.0) -> None:
         )
 
         # 1. Verify top-level and subcommand --help under isolated runtime
-        for help_args in (["--help"], ["init", "--help"], ["migrate", "--help"]):
+        for help_args in (["--help"], ["init", "--help"], ["bdb", "--help"], ["migrate", "--help"]):
             res = subprocess.run(
                 [*launcher_cmd, *help_args],
                 env=env,

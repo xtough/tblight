@@ -3,13 +3,14 @@ Tourenbuch light — Maintainer Starter Catalog Package Builder & Coordinate Enr
 
 Standalone, zero-extra-dependency maintainer tool (decoupled from app.py and Firebird
 migration) that:
-  1. Politely fetches and caches sector-level summit geolocations from Brutscher DB
-     (http://db-sandsteinklettern.gipfelbuch.de/) using jsongebiet/jsonteilgebiet/jsongipfel.
+  1. Caches the static Brutscher DB Format 2 KLF dump (primary source), or optionally
+     fetches sector-level JSON via jsongebiet/jsonteilgebiet/jsongipfel.
   2. Exports a strict `public`-profile catalog slice via catalog_pkg.py, deterministically
      matches and validates WGS84 summit coordinates, emits per-area coverage/review reports,
      builds a deterministic .tblight.zip + .sha256 archive, and optionally writes a minimal
      summit-only .tblight.json coordinate overlay for local backfill.
-  3. Verifies a built .tblight.zip end-to-end (SHA-256, public allowlist, coordinate
+  3. Builds direct BDB share bundles without SQLite, preserving attributed public prose.
+  4. Verifies a built .tblight.zip end-to-end (SHA-256, profile/privacy allowlists, coordinate
      plausibility, and clean import into a fresh init_db.py canonical SQLite database).
 """
 
@@ -28,12 +29,14 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import catalog_pkg
+import bdb_klf
 import init_db
 
 ROOT = Path(__file__).parent
@@ -504,6 +507,34 @@ def load_region_cache(
         summits_by_sector[sector.sektor_id] = climbing
         total_non_climbing += non_climbing
     return sectors, summits_by_sector, total_non_climbing
+
+
+def load_klf_region_cache(
+    cfg: RegionConfig, cache_dir: Path | str = DEFAULT_CACHE_DIR,
+    klf: Path | str | None = None,
+) -> tuple[list[BdbSector], dict[int, list[BdbSummit]], int]:
+    """Adapt the shared offline KLF parser to the existing coordinate matcher."""
+    data = bdb_klf.parse_klf(bdb_klf.cache_path(cache_dir, klf))
+    return _klf_region_records(data, cfg)
+
+
+def _klf_region_records(data: bdb_klf.KlfData, cfg: RegionConfig):
+    bdb_klf.select_rows(list(data.regions.values()), [str(cfg.bdb_region_id)], "GEBIETID", ("GEBIET",))
+    sectors = [BdbSector(int(r["SEKTORID"]), int(r["GEBIETID"]), r["SEKTORNAME_D"], r["SEKTORNAME_CZ"],
+                         _safe_float(r.get("SEKTORNR")))
+               for r in data.sectors.values() if int(r["GEBIETID"]) == cfg.bdb_region_id]
+    sector_ids = {s.sektor_id for s in sectors}
+    summits_by_sector: dict[int, list[BdbSummit]] = {}
+    for row in data.summits.values():
+        sid = int(row["SEKTORID"])
+        if sid in sector_ids:
+            summits_by_sector.setdefault(sid, []).append(BdbSummit(
+                int(row["GIPFELID"]), sid, row["GIPFELNAME_D"], row["GIPFELNAME_CZ"],
+                row["TYP"], row["STATUS"], row.get("LAT"), row.get("LONG"), _safe_float(row.get("GIPFELNR")),
+            ))
+    for warning in data.warnings:
+        print(f"Warning: {json.dumps(warning, ensure_ascii=False)}", file=sys.stderr)
+    return sectors, summits_by_sector, data.filtered_non_climbing
 
 
 # ---------------------------------------------------------------------------
@@ -1212,6 +1243,8 @@ def build_starter_package(
     overwrite_existing: bool = False,
     allow_unresolved: bool = False,
     force: bool = False,
+    source_mode: str = "klf",
+    klf: Path | str | None = None,
 ) -> dict[str, Any]:
     """Export public slice, enrich from local BDB cache, write reports + .tblight.zip + .sha256."""
     src_db = Path(db_path)
@@ -1231,7 +1264,11 @@ def build_starter_package(
     eff_source = source or cfg.default_source
     eff_attribution = attribution or cfg.default_attribution
 
-    sectors, summits_by_sector, filtered_non_climbing = load_region_cache(cfg, cache_dir)
+    if source_mode not in {"klf", "json"}:
+        raise ValueError(f"Unknown source mode: {source_mode!r}")
+    sectors, summits_by_sector, filtered_non_climbing = (
+        load_klf_region_cache(cfg, cache_dir, klf) if source_mode == "klf" else load_region_cache(cfg, cache_dir)
+    )
     overrides = load_overrides(overrides_path)
 
     # 1. Export strict public-profile slice via catalog_pkg.export_catalog
@@ -1319,9 +1356,60 @@ def build_starter_package(
     return result
 
 
+def bdb_region_config(name: str, region_id: int, country: str) -> RegionConfig:
+    """Use curated bounds when known, finite global WGS84 bounds otherwise."""
+    for cfg in REGION_CONFIGS:
+        if region_id == cfg.bdb_region_id or normalize_exact(name) == normalize_exact(cfg.region_name):
+            return cfg
+    slug = re.sub(r"[^\w-]+", "-", bdb_klf._scope_key(name)).strip("-") or str(region_id)
+    return RegionConfig(name, slug, (), country, name, region_id, {},
+                        BoundingBox(-90, 90, -180, 180), bdb_klf.SOURCE, bdb_klf.ATTRIBUTION)
+
+
+def build_bdb_starter_package(
+    region: str, *, klf: Path | str | None = None,
+    cache_dir: Path | str = DEFAULT_CACHE_DIR, out_dir: Path | str = DEFAULT_OUT_DIR,
+    output_path: Path | str | None = None, force: bool = False,
+    allow_unresolved: bool = False,
+) -> dict[str, Any]:
+    """Build an attributed share bundle directly from the public KLF source."""
+    data = bdb_klf.parse_klf(bdb_klf.cache_path(cache_dir, klf))
+    for known in REGION_CONFIGS:
+        if bdb_klf._scope_key(region) in {bdb_klf._scope_key(n) for n in (known.region_name, known.slug, *known.aliases)}:
+            region = str(known.bdb_region_id)
+            break
+    selected = bdb_klf.select_rows(list(data.regions.values()), [region], "GEBIETID", ("GEBIET",))
+    if len(selected) != 1:
+        raise ValueError("Direct starter build requires a unique region; select its numeric ID.")
+    row = selected[0]
+    cfg = bdb_region_config(row["GEBIET"], int(row["GEBIETID"]), row["LAND"])
+    package = bdb_klf.map_catalog(data, regions=[row["GEBIETID"]])
+    sectors, summits_by_sector, filtered = _klf_region_records(data, cfg)
+    report = enrich_package_coordinates(package, cfg, sectors, summits_by_sector,
+                                        overwrite_existing=True, filtered_non_climbing=filtered,
+                                        attribution=bdb_klf.ATTRIBUTION)
+    root = Path(out_dir)
+    zip_path = Path(output_path) if output_path else root / f"{cfg.slug}.tblight.zip"
+    if zip_path.exists() and not force:
+        raise FileExistsError(f"Starter package output already exists: {zip_path}. Pass --force to overwrite.")
+    report_json = root / f"{cfg.slug}.coverage.json"
+    report_md = root / f"{cfg.slug}.coverage.md"
+    _atomic_write_bytes(report_json, (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    _atomic_write_bytes(report_md, render_coverage_markdown(report).encode("utf-8"))
+    if report["summary"]["unresolved_count"] and not allow_unresolved:
+        raise StarterGateError(f"Rejected coordinates require review: {report_md}; use --allow-unresolved to build with rejected pairs omitted.")
+    written = catalog_pkg.write_package(package, zip_path, fmt="zip", force=force)
+    sha_path = Path(f"{zip_path}.sha256")
+    digest = _sha256_file(zip_path)
+    _atomic_write_bytes(sha_path, f"{digest}  {zip_path.name}\n".encode())
+    return {"region": cfg.region_name, "output_zip": str(zip_path), "sha256_file": str(sha_path),
+            "archive_sha256": digest, "counts": written["counts"], "coverage": report["summary"],
+            "coverage_json": str(report_json), "coverage_md": str(report_md)}
+
+
 def verify_starter_package(
     package_path: Path | str,
-    cfg: RegionConfig,
+    cfg: RegionConfig | None = None,
     *,
     sha256_file: Optional[Path | str] = None,
     min_coverage: Optional[float] = None,
@@ -1346,18 +1434,30 @@ def verify_starter_package(
             )
         sha_checked = True
 
-    # 2. Load archive & enforce strict public-profile allowlist + attribution
+    # 2. Preserve public allowlists; share bundles may contain only BDB public prose.
     try:
         data, load_meta = catalog_pkg.load_package(pkg)
-        val_meta = catalog_pkg.validate_package_data(data, expected_profile="public")
+        val_meta = catalog_pkg.validate_package_data(data)
+        def check_private_fields(value: Any) -> None:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key in {"notes", "crux", "tip", "protection_notes", "descent_notes", "approach_notes", "start_notes"} and item is not None:
+                        raise catalog_pkg.CatalogValidationError(f"Private field {key!r} is not allowed in starter bundles.")
+                    check_private_fields(item)
+            elif isinstance(value, list):
+                for item in value:
+                    check_private_fields(item)
+        check_private_fields(data)
     except catalog_pkg.CatalogValidationError as exc:
         raise StarterVerificationError(f"Catalog validation failed: {exc}") from exc
 
-    manifest = load_meta.get("manifest")
-    if manifest is not None and manifest.get("profile") != "public":
-        raise StarterVerificationError(
-            f"Manifest profile must be 'public', got {manifest.get('profile')!r}."
-        )
+    with zipfile.ZipFile(pkg) as archive:
+        manifest = json.loads(archive.read(catalog_pkg.CATALOG_MANIFEST_NAME))
+    if "sandsteinklettern.de" not in (manifest.get("attribution") or "").casefold():
+        raise StarterVerificationError("Manifest attribution must credit 'sandsteinklettern.de'.")
+    for label, scope in (("manifest", manifest.get("scope")), ("payload", data.get("scope"))):
+        if scope and scope.get("counts") is not None and scope["counts"] != val_meta["counts"]:
+            raise StarterVerificationError(f"{label} counts do not match the catalog contents.")
     attribution = (data.get("attribution") or "").strip()
     if "sandsteinklettern.de" not in attribution.casefold():
         raise StarterVerificationError(
@@ -1370,12 +1470,13 @@ def verify_starter_package(
     bad_coords: list[str] = []
     for country in data.get("countries", []):
         for region in country.get("regions", []):
+            bounds = cfg or bdb_region_config(region["name"], -1, country["name"])
             for area in region.get("areas", []):
                 for summit in area.get("summits", []):
                     total_summits += 1
                     lat = summit.get("gps_lat")
                     lon = summit.get("gps_lon")
-                    ok, reason = validate_coordinate_pair(lat, lon, cfg.bbox)
+                    ok, reason = validate_coordinate_pair(lat, lon, bounds.bbox)
                     if not ok:
                         bad_coords.append(
                             f"{area['name']} / {summit['name']}: {reason} ({lat!r}, {lon!r})"
@@ -1435,8 +1536,20 @@ def verify_starter_package(
                         f"Personal table {table!r} is non-empty ({cnt} rows) after starter import."
                     )
 
+            # Check every catalog table's notes, and every guidebook-specific column.
+            for table in ("REGIONEN", "GEBIETE", "GIPFELGRUPPEN", "GIPFEL", "WEGE"):
+                columns = [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
+                blocked = [c for c in columns if c == "NOTIZ" or c.endswith(("_HEINI", "_KKF"))]
+                if blocked:
+                    # Canonical A_HEINI/A_KKF are mandatory flags defaulting to F,
+                    # not guidebook ratings; only their non-default values leak data.
+                    condition = " OR ".join(f'"{c}" IS NOT \'F\'' if c in {"A_HEINI", "A_KKF"}
+                                            else f'"{c}" IS NOT NULL' for c in blocked)
+                    if con.execute(f'SELECT COUNT(*) FROM "{table}" WHERE {condition}').fetchone()[0]:
+                        raise StarterVerificationError(f"Detected private notes or guidebook fields in {table}.")
+
             priv_gipfel = con.execute(
-                "SELECT COUNT(*) FROM GIPFEL WHERE PRIVAT != 'F' OR NOTIZ IS NOT NULL OR GIP_GUID IS NOT NULL"
+                "SELECT COUNT(*) FROM GIPFEL WHERE PRIVAT IS NOT 'F' OR NOTIZ IS NOT NULL OR GIP_GUID IS NOT NULL"
             ).fetchone()[0]
             if priv_gipfel != 0:
                 raise StarterVerificationError(
@@ -1446,13 +1559,11 @@ def verify_starter_package(
             priv_wege = con.execute(
                 """
                 SELECT COUNT(*) FROM WEGE
-                WHERE PRIVAT != 'F'
+                WHERE PRIVAT IS NOT 'F'
                    OR NOTIZ IS NOT NULL
                    OR WEG_GUID IS NOT NULL
-                   OR BESCHREIBUNG IS NOT NULL
                    OR CRUX IS NOT NULL
                    OR TIPP IS NOT NULL
-                   OR EB_TEXT IS NOT NULL
                    OR GRDX_HEINI IS NOT NULL
                    OR GRDX_KKF IS NOT NULL
                 """
@@ -1461,6 +1572,10 @@ def verify_starter_package(
                 raise StarterVerificationError(
                     f"Detected {priv_wege} WEGE row(s) with private, prose, GUID, or guidebook fields."
                 )
+            if data.get("profile", "public") == "public":
+                prose = con.execute("SELECT COUNT(*) FROM WEGE WHERE BESCHREIBUNG IS NOT NULL OR EB_TEXT IS NOT NULL").fetchone()[0]
+                if prose:
+                    raise StarterVerificationError("Public starter contains disallowed route prose.")
 
             # Assert imported counts & GPS coverage match package metadata
             db_counts = {
@@ -1526,11 +1641,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_fetch = sub.add_parser(
         "fetch",
-        help="Fetch and cache sector-level Brutscher DB summit JSON (politely throttled).",
+        help="Cache the static KLF dump (default) or optional throttled sector JSON.",
         description=(
-            "Fetch country regions (jsongebiet.php), region sectors (jsonteilgebiet.php), "
-            "and sector summits (jsongipfel.php) into a local gitignored cache directory. "
-            "Never fetches routes (jsonwege.php) or comments (jsonkomment.php)."
+            "Conditionally fetch the static klefue.klf dump into a gitignored cache, or read --klf offline. "
+            "--source-mode json retains optional throttled sector JSON fetching."
         ),
     )
     p_fetch.add_argument(
@@ -1571,7 +1685,7 @@ def build_parser() -> argparse.ArgumentParser:
         "build",
         help="Export public starter slice, enrich coordinates from local cache, and build .tblight.zip.",
         description=(
-            "Export a strict public-profile catalog slice from SQLite, match and validate "
+            "Build an attributed BDB share bundle directly with --from-bdb, or export a strict public-profile catalog slice from SQLite, match and validate "
             "summit WGS84 coordinates from cached Brutscher DB payloads, emit per-area "
             "coverage reports, and write a deterministic .tblight.zip + .sha256 archive."
         ),
@@ -1642,13 +1756,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite existing output archive/files.",
     )
+    p_build.add_argument("--from-bdb", action="store_true", help="Build directly from KLF for any region, without a SQLite source DB.")
+
+    for child in (p_fetch, p_build):
+        child.add_argument("--source-mode", choices=("klf", "json"), default="klf",
+                           help="Primary cached KLF source (default), or optional legacy JSON cache.")
+        child.add_argument("--klf", type=Path, help="Read an explicit local Format 2 dump offline.")
+    p_fetch.add_argument("--allow-partial", action="store_true", help="Allow replacing a full KLF cache with a partial dump.")
 
     p_verify = sub.add_parser(
         "verify",
         help="Verify .tblight.zip privacy, coordinates, checksum, and clean fresh-DB import.",
         description=(
             "Run automated release-readiness checks on a built starter .tblight.zip: "
-            "SHA-256 sidecar, strict public allowlist, coordinate plausibility, and "
+            "SHA-256 sidecar, public/BDB-share privacy allowlists, coordinate plausibility, and "
             "end-to-end import into a fresh init_db.py canonical SQLite database."
         ),
     )
@@ -1659,8 +1780,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_verify.add_argument(
         "--region",
-        default=ELBSANDSTEIN_CONFIG.region_name,
-        help=f"Expected starter region for bounding-box checks (default: {ELBSANDSTEIN_CONFIG.region_name!r}).",
+        default=None,
+        help="Optional configured region override for bounding-box checks (otherwise inferred from package).",
     )
     p_verify.add_argument(
         "--sha256-file",
@@ -1682,8 +1803,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        cfg = get_region_config(args.region)
         if args.command == "fetch":
+            if args.source_mode == "klf":
+                if args.klf:
+                    result = {"path": str(args.klf), "counts": bdb_klf.inspect_dump(args.klf)}
+                else:
+                    result = bdb_klf.fetch_klf(args.cache_dir, allow_partial=args.allow_partial, timeout=args.timeout)
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+                return 0
+            cfg = get_region_config(args.region)
             result = fetch_region_cache(
                 cfg,
                 cache_dir=args.cache_dir,
@@ -1695,6 +1823,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command == "build":
+            if args.from_bdb:
+                if args.source_mode != "klf":
+                    raise ValueError("--from-bdb requires --source-mode klf.")
+                if any((args.overrides, args.coords_overlay, args.source, args.attribution, args.overwrite_existing)):
+                    raise ValueError("Direct BDB builds use source-owned metadata; slice enrichment options do not apply.")
+                result = build_bdb_starter_package(args.region, klf=args.klf, cache_dir=args.cache_dir,
+                                                  out_dir=args.out_dir, output_path=args.output,
+                                                  force=args.force, allow_unresolved=args.allow_unresolved)
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+                return 0
+            cfg = get_region_config(args.region)
             result = build_starter_package(
                 args.db,
                 cfg,
@@ -1708,10 +1847,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                 overwrite_existing=args.overwrite_existing,
                 allow_unresolved=args.allow_unresolved,
                 force=args.force,
+                source_mode=args.source_mode,
+                klf=args.klf,
             )
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command == "verify":
+            cfg = get_region_config(args.region) if args.region else None
             result = verify_starter_package(
                 args.package,
                 cfg,
