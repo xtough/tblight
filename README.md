@@ -1,6 +1,7 @@
 # Tourenbuch light
 
 [![CI](https://github.com/xtough/tblight/actions/workflows/ci.yml/badge.svg)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
+[![CodeQL Advanced](https://github.com/xtough/tblight/actions/workflows/codeql.yml/badge.svg)](https://github.com/xtough/tblight/actions/workflows/codeql.yml)
 [![Docs](https://github.com/xtough/tblight/actions/workflows/docs.yml/badge.svg)](https://github.com/xtough/tblight/actions/workflows/docs.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/xtough/tblight/badges/coverage.json)](https://github.com/xtough/tblight/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xtough/tblight)](https://github.com/xtough/tblight/releases/latest)
