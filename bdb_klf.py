@@ -244,3 +244,160 @@ def parse_klf(path: Path | str) -> KlfData:
     result.summits = {k: v for k, v in result.summits.items() if int(v["SEKTORID"]) in result.sectors}
     result.routes = {k: v for k, v in result.routes.items() if k in result.summits}
     return result
+
+
+def _number(value: str | None) -> float | None:
+    try:
+        number = float(value or "")
+        return number if math.isfinite(number) else None
+    except ValueError:
+        return None
+
+
+def _order(row: dict[str, str], number: str, identifier: str) -> tuple[float, int]:
+    value = _number(row.get(number))
+    return (value if value is not None else math.inf, int(row[identifier]))
+
+
+def _scope_key(value: str) -> str:
+    return value.strip().casefold().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss").replace(" ", "-")
+
+
+def select_rows(rows: list[dict[str, str]], selectors: list[str] | None,
+                identifier: str, names: tuple[str, ...]) -> list[dict[str, str]]:
+    if not selectors:
+        return rows
+    selected: dict[int, dict[str, str]] = {}
+    for selector in selectors:
+        hits = [r for r in rows if selector == r[identifier] or
+                _scope_key(selector) in {_scope_key(r.get(n, "")) for n in names}]
+        if not hits:
+            raise BdbError(f"Requested scope {selector!r} is absent from local KLF. Run `bdb list` or refresh the full dump.")
+        for row in hits:
+            selected[int(row[identifier])] = row
+    return list(selected.values())
+
+
+def normalize_country(name: str) -> tuple[str, str]:
+    aliases = {"slowakei": "Slowakische Republik", "grossbritannien": "Grossbritannien (UK)"}
+    canonical = aliases.get(name.casefold(), name)
+    seed = (ROOT / "schema" / "seed_reference.sql").read_text(encoding="utf-8")
+    for code, label in re.findall(r'INSERT INTO "LAND"[^\n]+VALUES \(\d+, \'([^\']+)\', \'([^\']+)\'', seed):
+        if canonical.casefold() == label.casefold():
+            return code, label
+    return ({"russland": "RUS"}.get(name.casefold(), name), name)
+
+
+SAXON_GRADES = {label: index for index, label in enumerate(
+    ["I", "II", "III", "IV", "V", "VI"] +
+    [roman + suffix for roman in ("VII", "VIII", "IX", "X", "XI", "XII") for suffix in "abc"], 1)}
+_GRADE_TOKEN = r"(?<![A-Za-z])(?:XII[abc]|XI[abc]|X[abc]|IX[abc]|VIII[abc]|VII[abc]|VI|IV|III|II|V|I)(?![A-Za-z])"
+
+
+def parse_grades(raw: str, numeric: str = "", *, jump: bool = False) -> dict[str, Any]:
+    result: dict[str, Any] = {"grade_original": raw.strip() or None}
+    matches = list(re.finditer(_GRADE_TOKEN, raw))
+    for match in matches:
+        prefix = raw[:match.start()]
+        code = SAXON_GRADES[match.group()]
+        if re.search(r"\bRP\s*$", prefix, re.IGNORECASE):
+            result["grade_rp"] = code
+        elif prefix.count("(") > prefix.count(")"):
+            result["grade_ou"] = code
+        elif "grade" not in result:
+            result["grade"] = code
+    if "grade" not in result:
+        if "grade_rp" in result:
+            result["grade"] = result["grade_rp"]
+        elif not matches:
+            try:
+                code = int(numeric)
+                if 1 <= code <= 24:
+                    result["grade"] = code
+            except ValueError:
+                pass
+    jump_match = re.search(r"\bSprung\s*([1-4])\b|\(([1-4])\)", raw, re.IGNORECASE)
+    if jump_match:
+        result["grade_jump"] = int(next(g for g in jump_match.groups() if g))
+    elif jump and raw.strip() in {"1", "2", "3", "4"}:
+        result["grade_jump"] = int(raw.strip())
+        result.pop("grade", None)
+    return result
+
+
+def _names(row: dict[str, str], primary: str, secondary: str) -> dict[str, Any]:
+    name = row.get(primary) or row.get(secondary, "")
+    return {"name": name, "name2": row.get(secondary) if row.get(secondary) != name else None}
+
+
+def map_route(row: dict[str, str]) -> dict[str, Any]:
+    date = row.get("ERSTBEGEHUNGSDATUM", "")
+    year = re.search(r"(?<!\d)(?:18\d\d|19\d\d|20\d\d|2100)(?!\d)", date)
+    leaders = ", ".join(v for v in (row.get("ERSTBEGEHERVORSTIEG"), row.get("ERSTBEGEHERNACHSTIEG")) if v)
+    first_ascent = f"{leaders} ({date})" if leaders and date else leaders or date
+    number = _number(row.get("WEGNR"))
+    return {
+        **_names(row, "WEGNAME_D", "WEGNAME_CZ"),
+        "number": int(number) if number is not None and number.is_integer() else None,
+        "type": "Kletterweg", "status": "Sperrung" if row.get("WEGSTATUS") in {"3", "5"} else "keine",
+        "key_bdb": int(row["WEGID"]),
+        **parse_grades(row.get("SCHWIERIGKEIT", ""), row.get("SCHWIERIGKEITSWERTUNG", ""),
+                       jump="sprung" in (row.get("STICHWORTE", "") + row.get("WEGNAME_D", "")).casefold()),
+        "first_ascent_year": int(year.group()) if year else None,
+        "first_ascent_text": first_ascent or None,
+        "description": row.get("WEGBESCHREIBUNG_D") or row.get("WEGBESCHREIBUNG_CZ") or None,
+    }
+
+
+def map_catalog(data: KlfData, *, regions: list[str] | None = None,
+                sectors: list[str] | None = None, country: str | None = None) -> dict[str, Any]:
+    region_rows = list(data.regions.values())
+    if country:
+        region_rows = [r for r in region_rows if country.casefold() in
+                       {r["LAND"].casefold(), *(v.casefold() for v in normalize_country(r["LAND"]))}]
+        if not region_rows:
+            raise BdbError(f"Country {country!r} is absent from local KLF.")
+    region_rows = select_rows(region_rows, regions, "GEBIETID", ("GEBIET",))
+    region_ids = {int(r["GEBIETID"]) for r in region_rows}
+    sector_rows = select_rows([s for s in data.sectors.values() if int(s["GEBIETID"]) in region_ids],
+                              sectors, "SEKTORID", ("SEKTORNAME_D", "SEKTORNAME_CZ"))
+    sectors_by_region: dict[int, list[dict[str, str]]] = {}
+    for row in sector_rows:
+        sectors_by_region.setdefault(int(row["GEBIETID"]), []).append(row)
+    summits_by_sector: dict[int, list[dict[str, str]]] = {}
+    for row in data.summits.values():
+        summits_by_sector.setdefault(int(row["SEKTORID"]), []).append(row)
+    countries: dict[tuple[str, str], dict[str, Any]] = {}
+    for region in sorted(region_rows, key=lambda r: int(r["GEBIETID"])):
+        rid = int(region["GEBIETID"])
+        if sectors and rid not in sectors_by_region:
+            continue
+        code, label = normalize_country(region["LAND"])
+        target = countries.setdefault((code, label), {"nkz": code, "name": label, "regions": []})
+        areas = []
+        for sector in sorted(sectors_by_region.get(rid, []), key=lambda r: _order(r, "SEKTORNR", "SEKTORID")):
+            summits = []
+            for row in sorted(summits_by_sector.get(int(sector["SEKTORID"]), []), key=lambda r: _order(r, "GIPFELNR", "GIPFELID")):
+                lat, lon = _number(row.get("LAT")), _number(row.get("LONG"))
+                if lat is None or lon is None or lat == 0 or lon == 0:
+                    lat = lon = None
+                elif not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    data.warnings.append({"section": "GIPFEL", "id": row["GIPFELID"], "reason": "out_of_wgs84_range"})
+                    lat = lon = None
+                summits.append({
+                    **_names(row, "GIPFELNAME_D", "GIPFELNAME_CZ"), "type": CLIMBING_TYPES[row["TYP"]],
+                    "status": {"Z": "zeitweilig", "T": "teilweise", "X": "Sperrung", "E": "Sperrung"}.get(row["STATUS"], "keine"),
+                    "gps_lat": lat, "gps_lon": lon,
+                    "routes": [map_route(r) for r in sorted(data.routes.get(int(row["GIPFELID"]), []), key=lambda r: _order(r, "WEGNR", "WEGID"))],
+                })
+            areas.append({**_names(sector, "SEKTORNAME_D", "SEKTORNAME_CZ"), "summit_groups": [], "summits": summits})
+        target["regions"].append({"name": region["GEBIET"], "areas": areas})
+    package = {
+        "format_version": 1, "app": catalog_pkg.APP_IDENTIFIER, "profile": "share", "created_at": None,
+        "source": SOURCE, "attribution": ATTRIBUTION, "countries": list(countries.values()),
+        "scope": {"regions": [r["name"] for c in countries.values() for r in c["regions"]],
+                  "areas": [a["name"] for c in countries.values() for r in c["regions"] for a in r["areas"]],
+                  "summits": [], "counts": None},
+    }
+    package["scope"]["counts"] = catalog_pkg.validate_package_data(package)["counts"]
+    return package

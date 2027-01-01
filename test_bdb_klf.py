@@ -130,3 +130,48 @@ def test_parser_rejects_invalid_headers_and_missing_source(tmp_path):
     path.write_bytes(path.read_bytes().replace(b"GIPFELID\tWEGID", b"bad\tWEGID"))
     with pytest.raises(bdb.BdbError, match="Invalid WEGE header"):
         bdb.parse_klf(path)
+
+
+@pytest.mark.parametrize("raw,numeric,expected", [
+    ("VIIb", "", {"grade": 8}), ("VIIa !", "", {"grade": 7}),
+    ("VIIb (VIIc)", "", {"grade": 8, "grade_ou": 9}),
+    ("RP VIIIa", "", {"grade": 10, "grade_rp": 10}),
+    ("VIIIa RP VIIIb", "", {"grade": 10, "grade_rp": 11}),
+    ("Sprung 2", "", {"grade_jump": 2}),
+    ("VIIa (3)", "", {"grade": 7, "grade_jump": 3}),
+    ("6+", "8", {"grade": 8}), ("7-", "10", {"grade": 10}),
+    ("5", "5", {"grade": 5}), ("n/a", "25", {}),
+])
+def test_grades(raw, numeric, expected):
+    assert bdb.parse_grades(raw, numeric) == {"grade_original": raw, **expected}
+    assert bdb.parse_grades("3", "3", jump=True) == {"grade_original": "3", "grade_jump": 3}
+
+
+def test_catalog_mapping_and_canonical_countries(tmp_path):
+    data = bdb.parse_klf(fixture_klf(tmp_path / "source.klf"))
+    package = bdb.map_catalog(data, regions=["saechsische-schweiz"])
+    assert bdb.catalog_pkg.validate_package_data(package)["counts"]["routes"] == 2
+    summit = package["countries"][0]["regions"][0]["areas"][0]["summits"][0]
+    assert summit["type"] == "Gipfel" and summit["status"] == "zeitweilig"
+    route = summit["routes"][0]
+    assert route["key_bdb"] == 9001
+    assert route["first_ascent_year"] == 1905
+    assert route["first_ascent_text"] == "Oscar Schuster, O. Perry-Smith (1905-05-01)"
+    assert route["description"] == "Public description"
+    assert route["grade"] == 8 and route["grade_ou"] == 9
+    assert not {"notes", "crux", "tip", "quality", "protection"} & route.keys()
+    assert summit["routes"][1]["name"] == "Věž"
+    assert summit["routes"][1]["status"] == "Sperrung"
+    assert bdb.normalize_country("Slowakei") == ("SK", "Slowakische Republik")
+    assert bdb.normalize_country("Großbritannien") == ("GB", "Grossbritannien (UK)")
+    assert bdb.normalize_country("Russland") == ("RUS", "Russland")
+    assert "sandsteinklettern.de" in package["attribution"]
+
+
+@pytest.mark.parametrize("lat,lon", [("0", "0"), ("0", "14"), ("", ""), ("bad", "14"), ("nan", "14"), ("91", "14"), ("50", "181")])
+def test_invalid_coordinate_mapping(tmp_path, lat, lon):
+    data = bdb.parse_klf(fixture_klf(tmp_path / "source.klf"))
+    data.summits[5001].update(LAT=lat, LONG=lon)
+    package = bdb.map_catalog(data, regions=["19"])
+    summit = package["countries"][0]["regions"][0]["areas"][0]["summits"][0]
+    assert summit["gps_lat"] is None and summit["gps_lon"] is None
