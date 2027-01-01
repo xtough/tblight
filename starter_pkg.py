@@ -28,6 +28,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1407,7 +1408,7 @@ def build_bdb_starter_package(
 
 def verify_starter_package(
     package_path: Path | str,
-    cfg: RegionConfig,
+    cfg: RegionConfig | None = None,
     *,
     sha256_file: Optional[Path | str] = None,
     min_coverage: Optional[float] = None,
@@ -1432,18 +1433,30 @@ def verify_starter_package(
             )
         sha_checked = True
 
-    # 2. Load archive & enforce strict public-profile allowlist + attribution
+    # 2. Preserve public allowlists; share bundles may contain only BDB public prose.
     try:
         data, load_meta = catalog_pkg.load_package(pkg)
-        val_meta = catalog_pkg.validate_package_data(data, expected_profile="public")
+        val_meta = catalog_pkg.validate_package_data(data)
+        def check_private_fields(value: Any) -> None:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key in {"notes", "crux", "tip", "protection_notes", "descent_notes", "approach_notes", "start_notes"} and item is not None:
+                        raise catalog_pkg.CatalogValidationError(f"Private field {key!r} is not allowed in starter bundles.")
+                    check_private_fields(item)
+            elif isinstance(value, list):
+                for item in value:
+                    check_private_fields(item)
+        check_private_fields(data)
     except catalog_pkg.CatalogValidationError as exc:
         raise StarterVerificationError(f"Catalog validation failed: {exc}") from exc
 
-    manifest = load_meta.get("manifest")
-    if manifest is not None and manifest.get("profile") != "public":
-        raise StarterVerificationError(
-            f"Manifest profile must be 'public', got {manifest.get('profile')!r}."
-        )
+    with zipfile.ZipFile(pkg) as archive:
+        manifest = json.loads(archive.read(catalog_pkg.CATALOG_MANIFEST_NAME))
+    if "sandsteinklettern.de" not in (manifest.get("attribution") or "").casefold():
+        raise StarterVerificationError("Manifest attribution must credit 'sandsteinklettern.de'.")
+    for label, scope in (("manifest", manifest.get("scope")), ("payload", data.get("scope"))):
+        if scope and scope.get("counts") is not None and scope["counts"] != val_meta["counts"]:
+            raise StarterVerificationError(f"{label} counts do not match the catalog contents.")
     attribution = (data.get("attribution") or "").strip()
     if "sandsteinklettern.de" not in attribution.casefold():
         raise StarterVerificationError(
@@ -1456,12 +1469,13 @@ def verify_starter_package(
     bad_coords: list[str] = []
     for country in data.get("countries", []):
         for region in country.get("regions", []):
+            bounds = cfg or bdb_region_config(region["name"], -1, country["name"])
             for area in region.get("areas", []):
                 for summit in area.get("summits", []):
                     total_summits += 1
                     lat = summit.get("gps_lat")
                     lon = summit.get("gps_lon")
-                    ok, reason = validate_coordinate_pair(lat, lon, cfg.bbox)
+                    ok, reason = validate_coordinate_pair(lat, lon, bounds.bbox)
                     if not ok:
                         bad_coords.append(
                             f"{area['name']} / {summit['name']}: {reason} ({lat!r}, {lon!r})"
@@ -1521,8 +1535,20 @@ def verify_starter_package(
                         f"Personal table {table!r} is non-empty ({cnt} rows) after starter import."
                     )
 
+            # Check every catalog table's notes, and every guidebook-specific column.
+            for table in ("REGIONEN", "GEBIETE", "GIPFELGRUPPEN", "GIPFEL", "WEGE"):
+                columns = [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
+                blocked = [c for c in columns if c == "NOTIZ" or c.endswith(("_HEINI", "_KKF"))]
+                if blocked:
+                    # Canonical A_HEINI/A_KKF are mandatory flags defaulting to F,
+                    # not guidebook ratings; only their non-default values leak data.
+                    condition = " OR ".join(f'"{c}" IS NOT \'F\'' if c in {"A_HEINI", "A_KKF"}
+                                            else f'"{c}" IS NOT NULL' for c in blocked)
+                    if con.execute(f'SELECT COUNT(*) FROM "{table}" WHERE {condition}').fetchone()[0]:
+                        raise StarterVerificationError(f"Detected private notes or guidebook fields in {table}.")
+
             priv_gipfel = con.execute(
-                "SELECT COUNT(*) FROM GIPFEL WHERE PRIVAT != 'F' OR NOTIZ IS NOT NULL OR GIP_GUID IS NOT NULL"
+                "SELECT COUNT(*) FROM GIPFEL WHERE PRIVAT IS NOT 'F' OR NOTIZ IS NOT NULL OR GIP_GUID IS NOT NULL"
             ).fetchone()[0]
             if priv_gipfel != 0:
                 raise StarterVerificationError(
@@ -1532,13 +1558,11 @@ def verify_starter_package(
             priv_wege = con.execute(
                 """
                 SELECT COUNT(*) FROM WEGE
-                WHERE PRIVAT != 'F'
+                WHERE PRIVAT IS NOT 'F'
                    OR NOTIZ IS NOT NULL
                    OR WEG_GUID IS NOT NULL
-                   OR BESCHREIBUNG IS NOT NULL
                    OR CRUX IS NOT NULL
                    OR TIPP IS NOT NULL
-                   OR EB_TEXT IS NOT NULL
                    OR GRDX_HEINI IS NOT NULL
                    OR GRDX_KKF IS NOT NULL
                 """
@@ -1547,6 +1571,10 @@ def verify_starter_package(
                 raise StarterVerificationError(
                     f"Detected {priv_wege} WEGE row(s) with private, prose, GUID, or guidebook fields."
                 )
+            if data.get("profile", "public") == "public":
+                prose = con.execute("SELECT COUNT(*) FROM WEGE WHERE BESCHREIBUNG IS NOT NULL OR EB_TEXT IS NOT NULL").fetchone()[0]
+                if prose:
+                    raise StarterVerificationError("Public starter contains disallowed route prose.")
 
             # Assert imported counts & GPS coverage match package metadata
             db_counts = {
@@ -1752,8 +1780,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_verify.add_argument(
         "--region",
-        default=ELBSANDSTEIN_CONFIG.region_name,
-        help=f"Expected starter region for bounding-box checks (default: {ELBSANDSTEIN_CONFIG.region_name!r}).",
+        default=None,
+        help="Optional configured region override for bounding-box checks (otherwise inferred from package).",
     )
     p_verify.add_argument(
         "--sha256-file",
@@ -1825,7 +1853,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command == "verify":
-            cfg = get_region_config(args.region)
+            cfg = get_region_config(args.region) if args.region else None
             result = verify_starter_package(
                 args.package,
                 cfg,

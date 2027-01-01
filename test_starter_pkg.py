@@ -804,6 +804,7 @@ def test_direct_bdb_bundle_without_sqlite_is_deterministic(tmp_path, region):
         assert route["first_ascent_year"] == 1905
     assert "sandsteinklettern.de" in package["attribution"]
     assert not (tmp_path / "TB6.sqlite").exists()
+    assert sp.verify_starter_package(archive)["status"] == "ok"
 
 
 def test_direct_build_rejects_out_of_region_coordinates_and_missing_scope(tmp_path):
@@ -815,5 +816,75 @@ def test_direct_build_rejects_out_of_region_coordinates_and_missing_scope(tmp_pa
     assert not list((tmp_path / "out").glob("*.zip"))
     assert sp.build_bdb_starter_package("19", klf=klf, out_dir=tmp_path / "out", allow_unresolved=True)["coverage"]["rejected"] == 1
     assert sp.main(["build", "--from-bdb", "--region", "missing", "--klf", str(klf), "--out-dir", str(tmp_path / "missing")]) == 1
+
+
+@pytest.mark.parametrize("entity,field", [("region", "notes"), ("area", "notes"), ("summit", "notes"),
+                                           ("route", "notes"), ("route", "crux"), ("route", "tip"),
+                                           ("route", "GRDX_HEINI"), ("route", "WEG_GUID"), ("route", "PRIVAT")])
+def test_bdb_share_verifier_blocks_private_fields(tmp_path, entity, field):
+    from test_bdb_klf import fixture_klf
+    package = sp.bdb_klf.map_catalog(sp.bdb_klf.parse_klf(fixture_klf(tmp_path / "source.klf")), regions=["19"])
+    region = package["countries"][0]["regions"][0]
+    area = region["areas"][0]
+    summit = area["summits"][0]
+    target = {"region": region, "area": area, "summit": summit, "route": summit["routes"][0]}[entity]
+    target[field] = "private"
+    if field in {"GRDX_HEINI", "WEG_GUID", "PRIVAT"}:
+        with pytest.raises(catalog_pkg.CatalogValidationError):
+            catalog_pkg.write_package(package, tmp_path / "bad.zip", fmt="zip")
+    else:
+        archive = tmp_path / "private.zip"
+        catalog_pkg.write_package(package, archive, fmt="zip")
+        with pytest.raises(sp.StarterVerificationError, match="validation failed"):
+            sp.verify_starter_package(archive)
+
+
+def test_verifier_rejects_manifest_count_and_attribution_tampering(tmp_path):
+    from test_bdb_klf import fixture_klf
+    result = sp.build_bdb_starter_package("19", klf=fixture_klf(tmp_path / "source.klf"), out_dir=tmp_path / "out")
+    archive = Path(result["output_zip"])
+    for defect in ("attribution", "counts"):
+        with sp.zipfile.ZipFile(archive) as original:
+            contents = {n: original.read(n) for n in original.namelist()}
+        manifest = json.loads(contents["manifest.json"])
+        if defect == "attribution":
+            manifest["attribution"] = "unknown"
+        else:
+            manifest["scope"]["counts"]["routes"] = 999
+        contents["manifest.json"] = json.dumps(manifest).encode()
+        bad = tmp_path / f"bad-{defect}.zip"
+        with sp.zipfile.ZipFile(bad, "w") as modified:
+            for name, raw in contents.items():
+                modified.writestr(name, raw)
+        with pytest.raises(sp.StarterVerificationError, match=defect):
+            sp.verify_starter_package(bad)
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE WEGE SET GRDXOU_HEINI=9", "UPDATE WEGE SET A_KKF='T'",
+    "UPDATE WEGE SET WEG_GUID='private'", "UPDATE GIPFEL SET PRIVAT='T'",
+    "UPDATE GEBIETE SET NOTIZ='private'", "INSERT INTO PERSONEN (ID, VORNAME) VALUES (1, 'Private')",
+    "UPDATE GIPFEL SET GEBIET_ID=999",
+])
+def test_fresh_db_verifier_blocks_contaminated_import(tmp_path, monkeypatch, sql):
+    from test_bdb_klf import fixture_klf
+    result = sp.build_bdb_starter_package("19", klf=fixture_klf(tmp_path / "source.klf"), out_dir=tmp_path / "out")
+    importer = catalog_pkg.import_catalog
+    calls = 0
+    def contaminated(package, db, **kwargs):
+        nonlocal calls
+        result = importer(package, db, **kwargs)
+        calls += 1
+        if calls == 2:
+            con = sqlite3.connect(db)
+            try:
+                con.execute(sql)
+                con.commit()
+            finally:
+                con.close()
+        return result
+    monkeypatch.setattr(catalog_pkg, "import_catalog", contaminated)
+    with pytest.raises(sp.StarterVerificationError):
+        sp.verify_starter_package(result["output_zip"])
 
 
