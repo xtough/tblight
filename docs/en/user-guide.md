@@ -42,6 +42,12 @@ The **Ascents** tab lets you browse your climbing history chronologically as a `
 - **Logging and quick-logging helpers**: Create, edit, or delete ascents from either route detail or day detail. The editor provides **Today**, **Last used date**, and **Repeat last rope team** helpers during your current browser session, and derives automatic grades from route and style unless you set an explicit override.
 - **Owner scoping**: Defaults to your own ascents (marking attempts clearly). Uncheck **Only my ascents** to include historical or third-party ascents stored in the database.
 
+### Editing ascents
+
+Route selection, date helpers, and each rope-team member's person, role, style, and attempt remain visible. Open **Note and historical numbering** for the ascent note and historical route ascent number, or a member's **Note and manual grade** for their note and stored/manual grade override. Closed sections keep their entries when you reorder members. The same form works from route and climbing-day details.
+
+![Compact ascent editor with two rope-team members and expandable optional details](../assets/en/ascent-editor.png)
+
 ## Persons
 
 The **Persons** tab manages everyone who appears in your logbook — yourself and your rope partners.
@@ -51,6 +57,8 @@ The **Persons** tab manages everyone who appears in your logbook — yourself an
 - **Search, filter, and sort**: Search by name or nickname, toggle **Only my rope partners**, and sort alphabetically, by shared ascent count, or by last climbed date.
 - **Shared statistics**: Selecting a partner displays their metadata, shared climbing summary (successful ascents, lead/follow split, attempts, active date span, highest grade, favorite areas), and clickable shared ascents.
 - **Safe deletion**: Logbook users cannot be deleted. Removing a partner who appears in rope teams requires explicit confirmation and removes only that partner's rope-team entries while keeping the ascents intact for everyone else.
+
+Person, upper-hierarchy, creation, and day-note forms follow the same responsive scrolling conventions. Short forms keep their fields together rather than adding unnecessary sections.
 
 ## Statistics
 

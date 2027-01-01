@@ -10,7 +10,7 @@ export function OrderedDraftList<T>({ items, itemKey, textValue, label, disabled
   onChange: (items: T[]) => void; children: (item: T) => ReactNode
 }) {
   const { t } = useI18n()
-  const [feedback, setFeedback] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<'order.draft' | 'order.invalid' | null>(null)
   const { dragAndDropHooks } = useDragAndDrop({
     pointerDragSource: 'handle', isDisabled: disabled,
     getAllowedDropOperations: () => ['move'],
@@ -19,11 +19,11 @@ export function OrderedDraftList<T>({ items, itemKey, textValue, label, disabled
     onReorder: (event) => {
       const keys = [...event.keys]
       const next = keys.length === 1 && event.target.dropPosition !== 'on' ? moveRelative(items, itemKey, keys[0]!, event.target.key, event.target.dropPosition) : null
-      if (next) { onChange(next); setFeedback(t('order.draft')) } else setFeedback(t('order.invalid'))
+      if (next) { onChange(next); setFeedback('order.draft') } else setFeedback('order.invalid')
     },
     renderDropIndicator: (target) => <DropIndicator target={target} className={styles.drop} />,
   })
-  return <>{feedback ? <output>{feedback}</output> : null}<Tree aria-label={label} selectionMode="none" keyboardNavigationBehavior="tab" dragAndDropHooks={dragAndDropHooks}>
+  return <>{feedback ? <output>{t(feedback)}</output> : null}<Tree aria-label={label} selectionMode="none" keyboardNavigationBehavior="tab" dragAndDropHooks={dragAndDropHooks}>
     {items.map((item) => <TreeItem key={itemKey(item)} id={itemKey(item)} textValue={textValue(item)}><TreeItemContent><DragHandle name={textValue(item)} disabled={disabled} />{children(item)}</TreeItemContent></TreeItem>)}
   </Tree></>
 }

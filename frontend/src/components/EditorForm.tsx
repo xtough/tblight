@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, Disclosure, DisclosurePanel, Heading } from 'react-aria-components'
 import { useI18n } from '../i18n/LocaleProvider.tsx'
@@ -39,11 +39,15 @@ export function EditorForm({ onSubmit, onInputCapture, children, className = sty
   const errorId = useId()
   const [message, setMessage] = useState<string | null>(null)
   const invalid = useRef<Control | null>(null)
+  const description = useRef<string | null>(null)
+  const form = useRef<HTMLFormElement | null>(null)
+  useLayoutEffect(() => { form.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus() }, [])
   const clear = () => {
     if (invalid.current) {
       invalid.current.setCustomValidity('')
       invalid.current.removeAttribute('aria-invalid')
-      invalid.current.removeAttribute('aria-describedby')
+      if (description.current === null) invalid.current.removeAttribute('aria-describedby')
+      else invalid.current.setAttribute('aria-describedby', description.current)
     }
     invalid.current = null
     setMessage(null)
@@ -53,13 +57,14 @@ export function EditorForm({ onSubmit, onInputCapture, children, className = sty
       : control instanceof HTMLInputElement && control.type === 'date' ? t('begehungen.invalidDate')
         : control.validity.valueMissing ? t('edit.requiredField')
         : control instanceof HTMLInputElement && control.type === 'number' ? t('edit.invalidNumber') : control.validationMessage
+    if (invalid.current !== control) description.current = control.getAttribute('aria-describedby')
     invalid.current = control
     control.setAttribute('aria-invalid', 'true')
-    control.setAttribute('aria-describedby', errorId)
+    control.setAttribute('aria-describedby', [description.current, errorId].filter(Boolean).join(' '))
     flushSync(() => setMessage(text))
     reveal(control)
   }
-  return <form {...props} className={className} noValidate
+  return <form {...props} ref={form} className={className} noValidate
     onInvalidCapture={(event) => { event.preventDefault(); if (event.target instanceof Element && isControl(event.target)) report(event.target) }}
     onInputCapture={(event) => { clear(); onInputCapture?.(event) }}
     onSubmit={(event) => {
@@ -68,12 +73,13 @@ export function EditorForm({ onSubmit, onInputCapture, children, className = sty
       const controls = Array.from(event.currentTarget.elements).filter(isControl)
       // React updates the value attribute, which is the native step base when
       // no min is set. Check integer inputs explicitly rather than trusting it.
-      for (const element of controls) {
+      const control = controls.find((element) => {
+        if (!element.willValidate) return false
         if (element instanceof HTMLInputElement && element.type === 'number' && element.step !== 'any' && element.value !== '' && !Number.isSafeInteger(Number(element.value))) {
           element.setCustomValidity(t('edit.invalidNumber'))
         }
-      }
-      const control = controls.find((element) => element.willValidate && !element.validity.valid)
+        return !element.validity.valid
+      })
       if (control && isControl(control)) report(control)
       else onSubmit?.(event)
     }}>

@@ -163,4 +163,11 @@ describe('DetailPanel inline and responsive modes', () => {
     expect(screen.getByRole('complementary')).toContainElement(input)
     expect(input).toHaveValue('Unsaved')
   })
+
+  it('returns focus to the surviving panel title when editing finishes', async () => {
+    const { rerender } = render(<DetailPanel isOpen editing mode="inline" title="Record" onClose={() => {}}><input aria-label="Draft" /></DetailPanel>)
+    screen.getByRole('textbox').focus()
+    rerender(<DetailPanel isOpen mode="inline" title="Record" onClose={() => {}}><p>Saved</p></DetailPanel>)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Record' })).toHaveFocus())
+  })
 })
