@@ -1,4 +1,5 @@
 import io
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -116,8 +117,56 @@ def test_resolve_password_isql_fallback(monkeypatch):
     assert fdb_restore.resolve_password() == "secret2"
 
 
-def test_resolve_password_prompts_when_absent(monkeypatch):
+@pytest.mark.parametrize("isc,isql,expected", [
+    (None, None, "masterkey"),
+    ("", "", "masterkey"),
+    ("secret1", None, "secret1"),
+    (None, "secret2", "secret2"),
+    ("secret1", "secret2", "secret1"),
+    ("", "secret2", "secret2"),
+    (" secret1 ", "secret2", " secret1 "),
+])
+def test_resolve_password_without_prompt(monkeypatch, isc, isql, expected):
+    for var, value in (("ISC_PASSWORD", isc), ("ISQL_PASSWORD", isql)):
+        if value is None:
+            monkeypatch.delenv(var, raising=False)
+        else:
+            monkeypatch.setenv(var, value)
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("Unexpected input"))
+    monkeypatch.setattr("getpass.getpass", lambda _: pytest.fail("Unexpected password prompt"))
+    assert fdb_restore.resolve_password() == expected
+
+
+@pytest.mark.parametrize("operation", ["restore", "backup"])
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_gbak_default_credentials_and_failure(tmp_path, monkeypatch, capsys, operation, returncode):
     monkeypatch.delenv("ISC_PASSWORD", raising=False)
     monkeypatch.delenv("ISQL_PASSWORD", raising=False)
-    monkeypatch.setattr("getpass.getpass", lambda _: "typed_pw")
-    assert fdb_restore.resolve_password() == "typed_pw"
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("Unexpected input"))
+    monkeypatch.setattr("getpass.getpass", lambda _: pytest.fail("Unexpected password prompt"))
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        assert kwargs == {"capture_output": True, "text": True}
+        return subprocess.CompletedProcess(command, returncode, "gbak output", "authentication failed")
+
+    monkeypatch.setattr(fdb_restore.subprocess, "run", fake_run)
+    db = tmp_path / "TB6DATENBANK.FDB"
+    fbk = tmp_path / "backup.fbk"
+    password = fdb_restore.resolve_password()
+    if operation == "restore":
+        invoke = lambda: fdb_restore.run_gbak_restore(fbk, db, password, "gbak")
+    else:
+        invoke = lambda: fdb_restore.run_gbak_backup(db, fbk, password, "gbak")
+    if returncode:
+        with pytest.raises(SystemExit, match=f"gbak {operation} failed") as error:
+            invoke()
+        assert error.value.code != 0
+        output = capsys.readouterr()
+        assert "gbak output" in output.out
+        assert "authentication failed" in output.err
+    else:
+        invoke()
+    assert len(calls) == 1
+    assert calls[0][-4:] == ["-user", "SYSDBA", "-password", "masterkey"]

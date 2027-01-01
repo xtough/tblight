@@ -11,6 +11,26 @@ If you are starting fresh, you can skip this page completely. Follow this guide 
 - Your Tourenbuch VI backup archive (typically named `TB Sicherung YYYYMMDD_HHMM.fbk.zip` or an extracted `TB6DATENBANK.FDB` file).
 - The extracted Windows 11 Tourenbuch light release folder containing `tblight.cmd`.
 
+## Firebird Credentials
+
+On an unchanged Firebird installation, restoration and migration default to **user `SYSDBA`, password `masterkey`** without a password prompt. If an older Tourenbuch light release asks for the SYSDBA password, enter `masterkey` unless you changed it during Firebird installation. Do not reset a secured server to this default.
+
+For a changed password, configure **both stages** before running the commands below. Restoration uses the first nonempty value of `ISC_PASSWORD`, then `ISQL_PASSWORD`; migration and validation use `TB_FIREBIRD_PASS`. Replace the placeholder with your installation's password (commands containing passwords can remain in shell history):
+
+```powershell
+# PowerShell
+$env:ISC_PASSWORD = "YOUR_SYSDBA_PASSWORD"
+$env:TB_FIREBIRD_PASS = $env:ISC_PASSWORD
+```
+
+```sh
+# macOS/Linux: bash or zsh
+export ISC_PASSWORD='YOUR_SYSDBA_PASSWORD'
+export TB_FIREBIRD_PASS="$ISC_PASSWORD"
+```
+
+Unset these variables or close the terminal after migration. If authentication fails, the command reports Firebird's error and exits; it does not retry or ask for another password.
+
 ## Step-by-Step Migration with `tblight.cmd`
 
 Open PowerShell or Command Prompt inside your Tourenbuch light folder and run:
