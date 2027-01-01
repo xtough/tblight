@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import catalog_pkg
+import bdb_klf
 import init_db
 
 ROOT = Path(__file__).parent
@@ -504,6 +505,30 @@ def load_region_cache(
         summits_by_sector[sector.sektor_id] = climbing
         total_non_climbing += non_climbing
     return sectors, summits_by_sector, total_non_climbing
+
+
+def load_klf_region_cache(
+    cfg: RegionConfig, cache_dir: Path | str = DEFAULT_CACHE_DIR,
+    klf: Path | str | None = None,
+) -> tuple[list[BdbSector], dict[int, list[BdbSummit]], int]:
+    """Adapt the shared offline KLF parser to the existing coordinate matcher."""
+    data = bdb_klf.parse_klf(bdb_klf.cache_path(cache_dir, klf))
+    bdb_klf.select_rows(list(data.regions.values()), [str(cfg.bdb_region_id)], "GEBIETID", ("GEBIET",))
+    sectors = [BdbSector(int(r["SEKTORID"]), int(r["GEBIETID"]), r["SEKTORNAME_D"], r["SEKTORNAME_CZ"],
+                         _safe_float(r.get("SEKTORNR")))
+               for r in data.sectors.values() if int(r["GEBIETID"]) == cfg.bdb_region_id]
+    sector_ids = {s.sektor_id for s in sectors}
+    summits_by_sector: dict[int, list[BdbSummit]] = {}
+    for row in data.summits.values():
+        sid = int(row["SEKTORID"])
+        if sid in sector_ids:
+            summits_by_sector.setdefault(sid, []).append(BdbSummit(
+                int(row["GIPFELID"]), sid, row["GIPFELNAME_D"], row["GIPFELNAME_CZ"],
+                row["TYP"], row["STATUS"], row.get("LAT"), row.get("LONG"), _safe_float(row.get("GIPFELNR")),
+            ))
+    for warning in data.warnings:
+        print(f"Warning: {json.dumps(warning, ensure_ascii=False)}", file=sys.stderr)
+    return sectors, summits_by_sector, data.filtered_non_climbing
 
 
 # ---------------------------------------------------------------------------
@@ -1212,6 +1237,8 @@ def build_starter_package(
     overwrite_existing: bool = False,
     allow_unresolved: bool = False,
     force: bool = False,
+    source_mode: str = "klf",
+    klf: Path | str | None = None,
 ) -> dict[str, Any]:
     """Export public slice, enrich from local BDB cache, write reports + .tblight.zip + .sha256."""
     src_db = Path(db_path)
@@ -1231,7 +1258,11 @@ def build_starter_package(
     eff_source = source or cfg.default_source
     eff_attribution = attribution or cfg.default_attribution
 
-    sectors, summits_by_sector, filtered_non_climbing = load_region_cache(cfg, cache_dir)
+    if source_mode not in {"klf", "json"}:
+        raise ValueError(f"Unknown source mode: {source_mode!r}")
+    sectors, summits_by_sector, filtered_non_climbing = (
+        load_klf_region_cache(cfg, cache_dir, klf) if source_mode == "klf" else load_region_cache(cfg, cache_dir)
+    )
     overrides = load_overrides(overrides_path)
 
     # 1. Export strict public-profile slice via catalog_pkg.export_catalog
@@ -1526,7 +1557,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_fetch = sub.add_parser(
         "fetch",
-        help="Fetch and cache sector-level Brutscher DB summit JSON (politely throttled).",
+        help="Cache the static KLF dump (default) or optional throttled sector JSON.",
         description=(
             "Fetch country regions (jsongebiet.php), region sectors (jsonteilgebiet.php), "
             "and sector summits (jsongipfel.php) into a local gitignored cache directory. "
@@ -1643,6 +1674,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite existing output archive/files.",
     )
 
+    for child in (p_fetch, p_build):
+        child.add_argument("--source-mode", choices=("klf", "json"), default="klf",
+                           help="Primary cached KLF source (default), or optional legacy JSON cache.")
+        child.add_argument("--klf", type=Path, help="Read an explicit local Format 2 dump offline.")
+    p_fetch.add_argument("--allow-partial", action="store_true", help="Allow replacing a full KLF cache with a partial dump.")
+
     p_verify = sub.add_parser(
         "verify",
         help="Verify .tblight.zip privacy, coordinates, checksum, and clean fresh-DB import.",
@@ -1684,6 +1721,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         cfg = get_region_config(args.region)
         if args.command == "fetch":
+            if args.source_mode == "klf":
+                if args.klf:
+                    result = {"path": str(args.klf), "counts": bdb_klf.inspect_dump(args.klf)}
+                else:
+                    result = bdb_klf.fetch_klf(args.cache_dir, allow_partial=args.allow_partial, timeout=args.timeout)
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+                return 0
             result = fetch_region_cache(
                 cfg,
                 cache_dir=args.cache_dir,
@@ -1708,6 +1752,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 overwrite_existing=args.overwrite_existing,
                 allow_unresolved=args.allow_unresolved,
                 force=args.force,
+                source_mode=args.source_mode,
+                klf=args.klf,
             )
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0

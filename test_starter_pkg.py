@@ -618,6 +618,7 @@ def test_build_verify_and_overlay_backfill_end_to_end(tmp_path: Path) -> None:
         cache_dir=cache_dir,
         out_dir=out_dir,
         coords_overlay_path=overlay_path,
+        source_mode="json",
         force=True,
     )
 
@@ -685,6 +686,7 @@ def test_build_blocks_on_unresolved_ambiguity_unless_allowed(tmp_path: Path) -> 
             cache_dir=cache_dir,
             out_dir=out_dir,
             force=True,
+            source_mode="json",
         )
     # Coverage report is still written so the maintainer can review the ambiguity
     assert (out_dir / "saechsische-schweiz.coverage.md").is_file()
@@ -696,6 +698,7 @@ def test_build_blocks_on_unresolved_ambiguity_unless_allowed(tmp_path: Path) -> 
         cache_dir=cache_dir,
         out_dir=out_dir,
         allow_unresolved=True,
+        source_mode="json",
         force=True,
     )
     assert res["coverage"]["ambiguous"] == 1
@@ -717,6 +720,7 @@ def test_verify_blocks_tampered_checksum_bad_coords_and_share_profile(
         cache_dir=cache_dir,
         out_dir=out_dir,
         force=True,
+        source_mode="json",
     )
     zip_path = Path(build_res["output_zip"])
     sha_path = Path(build_res["sha256_file"])
@@ -758,5 +762,24 @@ def test_verify_blocks_tampered_checksum_bad_coords_and_share_profile(
     catalog_pkg.write_package(no_attr_pkg, no_attr_zip, fmt="zip", force=True)
     with pytest.raises(sp.StarterVerificationError, match="sandsteinklettern.de"):
         sp.verify_starter_package(no_attr_zip, sp.ELBSANDSTEIN_CONFIG)
+
+
+def test_klf_slice_enrichment_is_default_and_offline(tmp_path, monkeypatch):
+    from test_bdb_klf import fixture_klf
+    klf = fixture_klf(tmp_path / "source.klf")
+    # Add the second area needed by the existing SQLite fixture.
+    raw = klf.read_bytes().replace(b"$GIPFEL:", b"19\t103\tGebiet_der_Steine\t\t2\n$GIPFEL:")
+    raw = raw.replace(b"$WEGE:", b"103\t7001\tPfaffenstein\t\t\tG\t50.9001\t14.0825\t1\n$WEGE:")
+    klf.write_bytes(raw)
+    db = tmp_path / "personal.sqlite"
+    _seed_personal_elbsandstein_db(db)
+    def no_network(*args, **kwargs):
+        pytest.fail("Slice enrichment must remain offline")
+    monkeypatch.setattr(sp.urllib.request, "urlopen", no_network)
+    result = sp.build_starter_package(db, sp.ELBSANDSTEIN_CONFIG, klf=klf, out_dir=tmp_path / "out")
+    assert result["coverage"]["with_coordinates"] == 3
+    assert result["coverage"]["preserved_existing"] == 1
+    assert sp.verify_starter_package(result["output_zip"], sp.ELBSANDSTEIN_CONFIG)["status"] == "ok"
+    assert sp.main(["fetch", "--klf", str(klf)]) == 0
 
 
