@@ -25,6 +25,7 @@
   - The published sitemap was reachable but listed `https://github.io/...`, outside the actual GitHub Pages site. VitePress's sitemap generator does not prepend the site's `base`; its `hostname` must include the full `https://xtough.github.io/tblight/` deployment URL.
   - Keep VitePress's built-in sitemap generation; dependency-free Node tests run after every documentation build to check the origin/base path, complete clean-URL page coverage, and language alternates. No application or hosting changes are needed. Search Console must refetch the sitemap after deployment; indexing is not guaranteed by sitemap acceptance.
   - Verification: VitePress production build and all three sitemap tests pass for 12 pages; Markdown lint, internal links/anchors, and Git whitespace checks pass.
+  - CodeQL alert #13 mistook `Array.includes(site)` in the regression test for URL substring validation. Exact page membership now uses `Set.has()`; parsed-origin/base-path checks and duplicate-page detection remain unchanged, with no alert suppression.
 
 - **Compact sidebar editors (#99, 2027-01-01)**:
   - *Scroll ownership*: Inline desktop editing grows in page flow; narrow editing uses the existing React Aria modal scroll lock and a single panel scroll region. Read-only panes retain their layout. A stable portal target moves between wrappers without remounting the authoritative editor draft when crossing 960px.
