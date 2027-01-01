@@ -15,7 +15,7 @@
 
 ## 3. Integrated verification
 
-- [ ] 3.1 Run the full isolated Python test suite, documentation lint/link/build checks, `openspec validate fix-restore-fdb-default-password --strict`, and `git diff --check`; verify all required local checks pass, record any real-Firebird testing limitations, and confirm no real database or generated artifacts enter the commits.
+- [x] 3.1 Run the full isolated Python test suite, documentation lint/link/build checks, `openspec validate fix-restore-fdb-default-password --strict`, and `git diff --check`; verify all required local checks pass, record any real-Firebird testing limitations, and confirm no real database or generated artifacts enter the commits.
 
 ## Workflow follow-up
 
