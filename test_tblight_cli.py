@@ -381,7 +381,7 @@ def test_wait_and_open_browser_waits_for_readiness():
 def test_top_level_and_serve_help_and_unknown_command(capsys):
     assert tblight.main(["--help"]) == 0
     out = capsys.readouterr().out
-    for cmd in ("serve", "init", "backup", "catalog", "clean", "restore-fdb", "migrate", "validate"):
+    for cmd in ("serve", "init", "backup", "catalog", "bdb", "clean", "restore-fdb", "migrate", "validate"):
         assert cmd in out
     assert "Firebird 2.1" in out
     assert "TourenbuchLight" in out
@@ -424,6 +424,13 @@ def test_maintenance_subcommands_inherit_resolved_db_and_return_exit_code(tmp_pa
     cmd, child_env = recorded[0]
     assert cmd[1] == str(REPO_ROOT / "backup_db.py")
     assert cmd[2:] == ["backup", "--output", "out.sqlite.zip"]
+    assert child_env["TB_DB_PATH"] == str(local_app / "TourenbuchLight" / "TB6.sqlite")
+
+    recorded.clear()
+    assert tblight.main(["bdb", "import", "--region", "19", "--dry-run"], env=env,
+                        platform="win32", app_dir=REPO_ROOT, subcommand_runner=fake_runner) == 7
+    cmd, child_env = recorded[0]
+    assert cmd[1] == str(REPO_ROOT / "bdb_klf.py")
     assert child_env["TB_DB_PATH"] == str(local_app / "TourenbuchLight" / "TB6.sqlite")
 
 

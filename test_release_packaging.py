@@ -80,6 +80,7 @@ def test_build_windows_release_layout_pth_isolation_and_sha256(tmp_path: Path):
         assert f"{prefix}runtime/python312._pth" in names
         assert f"{prefix}app/tblight.py" in names
         assert f"{prefix}app/app.py" in names
+        assert f"{prefix}app/bdb_klf.py" in names
         assert f"{prefix}app/migrate_to_sqlite.py" in names
         assert f"{prefix}app/fdb_restore.py" in names
         assert f"{prefix}app/validate_migration_fidelity.py" in names

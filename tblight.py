@@ -37,6 +37,7 @@ MAINTENANCE_SUBCOMMANDS: dict[str, tuple[str, str]] = {
     "init": ("init_db.py", "Initialize an empty canonical SQLite database (no Firebird required)"),
     "backup": ("backup_db.py", "Create atomic online SQLite backups or restore a backup"),
     "catalog": ("catalog_pkg.py", "Export, validate, or additively import .tblight catalog packages"),
+    "bdb": ("bdb_klf.py", "Fetch, list, export, or import Brutscher DB catalogs (sandsteinklettern.de)"),
     "clean": ("clean_db.py", "Prune a migrated database to the 47 canonical runtime tables"),
 }
 

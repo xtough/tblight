@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Offline BDB discovery, deterministic export, dry-run import and additive refresh CLI with automatic rolling backups and preserved personal ascents/notes.
 - Direct-from-BDB starter bundles for any cached region, without a SQLite source database, including deterministic archives/checksums and per-area GPS coverage reports.
 - Fresh-database verification of BDB starter bundles, allowing attributed public prose while rejecting private notes, guidebook data, invalid GPS, manifest mismatches, and non-idempotent imports.
+- `tblight bdb` in source and all prebuilt release targets, using the resolved active database path and the isolated bundled runtime.
 
 ### Fixed
 

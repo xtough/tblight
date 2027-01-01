@@ -15,7 +15,7 @@
 
 ## 3. Unified Launcher, Windows Release Packaging & Documentation
 
-- [ ] 3.1 Register `bdb` (`bdb_klf.py`) in `MAINTENANCE_SUBCOMMANDS` in `tblight.py` and add `bdb_klf.py` to `APP_PYTHON_FILES` (plus `["bdb", "--help"]` in native smoke checks) in `scripts/build_release.py` for Windows/Linux/macOS, leaving the Windows compatibility wrapper unchanged; verify updated launcher and release-staging tests pass via `pytest test_tblight_cli.py test_release_packaging.py`.
+- [x] 3.1 Register `bdb` (`bdb_klf.py`) in `MAINTENANCE_SUBCOMMANDS` in `tblight.py` and add `bdb_klf.py` to `APP_PYTHON_FILES` (plus `["bdb", "--help"]` in native smoke checks) in `scripts/build_release.py` for Windows/Linux/macOS, leaving the Windows compatibility wrapper unchanged; verify updated launcher and release-staging tests pass via `pytest test_tblight_cli.py test_release_packaging.py`.
 - [ ] 3.2 Update contributor/reference docs (`DEVELOPMENT.md`, `CLAUDE.md`, `CHANGELOG.md`, and `.github/development-journal.md`) to document `tblight bdb` (`bdb_klf.py`), the `klefue.klf` source decision, and `starter_pkg.py build --from-bdb`; verify documented CLI `--help` commands execute cleanly with exit code 0.
 
 ## 4. End-to-End Verification
