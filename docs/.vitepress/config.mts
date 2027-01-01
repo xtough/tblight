@@ -10,7 +10,7 @@ export default defineConfig({
     ['meta', { name: 'google-site-verification', content: 'jmZNgmg7HTnJ2YQwWPlQ41M7I0vyV949Ke7DC1lqiAM' }]
   ],
   sitemap: {
-    hostname: 'https://github.io'
+    hostname: 'https://xtough.github.io/tblight/'
   },
   rewrites: {
     'en/:rest*': ':rest*',
