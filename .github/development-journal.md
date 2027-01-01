@@ -21,6 +21,11 @@
 
 ## Key Decisions
 
+- **Documentation sitemap correction (2027-01-01)**:
+  - The published sitemap was reachable but listed `https://github.io/...`, outside the actual GitHub Pages site. VitePress's sitemap generator does not prepend the site's `base`; its `hostname` must include the full `https://xtough.github.io/tblight/` deployment URL.
+  - Keep VitePress's built-in sitemap generation; dependency-free Node tests run after every documentation build to check the origin/base path, complete clean-URL page coverage, and language alternates. No application or hosting changes are needed. Search Console must refetch the sitemap after deployment; indexing is not guaranteed by sitemap acceptance.
+  - Verification: VitePress production build and all three sitemap tests pass for 12 pages; Markdown lint, internal links/anchors, and Git whitespace checks pass.
+
 - **Compact sidebar editors (#99, 2027-01-01)**:
   - *Scroll ownership*: Inline desktop editing grows in page flow; narrow editing uses the existing React Aria modal scroll lock and a single panel scroll region. Read-only panes retain their layout. A stable portal target moves between wrappers without remounting the authoritative editor draft when crossing 960px.
   - *Small presentation layer*: CSS container-responsive label/control rows and React Aria disclosures reuse existing controls and domain payload builders; no new dependency, tabs, or schema-driven form framework. Expansion is not draft state. Complete-form validation reveals collapsed fields before focus; unstructured server errors remain general alerts.

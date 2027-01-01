@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build",
+    "build": "vitepress build && node --test scripts/sitemap.test.mjs",
     "preview": "vitepress preview",
     "lint": "markdownlint-cli2 --config ../.markdownlint-cli2.jsonc \"../docs/**/*.md\" \"../README.md\" \"../SETUP.md\" \"../MIGRATION.md\" \"../DEVELOPMENT.md\"",
     "check-links": "node scripts/check-links.mjs"
