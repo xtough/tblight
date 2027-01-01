@@ -21,7 +21,7 @@
 ## 4. End-to-End Verification
 
 - [x] 4.1 Run the full Python test suite (`pytest`) and `git status` hygiene check to confirm zero regressions, zero tracked `.klf`/cache/archive artifacts, and clean `app.py` decoupling from migration/BDB modules.
-- [ ] 4.2 Perform a live smoke verification against a local cached `klefue.klf` (converting a sample region with `bdb_klf.py export` and `starter_pkg.py build --from-bdb` + `starter_pkg.py verify`) into temporary untracked paths and confirm clean fresh-DB import, idempotency, and zero untracked files afterward.
+- [x] 4.2 Perform a live smoke verification against a local cached `klefue.klf` (converting a sample region with `bdb_klf.py export` and `starter_pkg.py build --from-bdb` + `starter_pkg.py verify`) into temporary untracked paths and confirm clean fresh-DB import, idempotency, and zero untracked files afterward.
 
 ## Workflow follow-up
 
