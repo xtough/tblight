@@ -24,6 +24,8 @@ export function BegehungDetailPanel({ id, onClose, onSaved, onDeleted }: { id: n
   return (
     <DetailPanel
       isOpen
+      mode={editing ? 'responsive' : 'modal'}
+      editing={editing !== null}
       actions={editing || !b?.ID ? undefined : <div className={editStyles.actions}>
         <Button type="button" className={editStyles.button} isDisabled={!isExactDate(b.DATUM)} onPress={() => setEditing(b)}>{t('edit.edit')}</Button>
         <DeleteControl name={`${b.DATUM ?? b.DU_TEXT ?? ''} · ${b.WEG ?? ''}`} onDelete={(force) => remove.mutateAsync({ id, force })} onDeleted={onDeleted ?? onClose} />

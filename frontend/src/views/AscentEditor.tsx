@@ -5,6 +5,7 @@ import { queries, useCreateBegehung, useUpdateBegehung } from '../api/queries.ts
 import type { BegehungDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { EditorForm } from '../components/EditorForm.tsx'
 import { useAscentSession } from '../components/AscentSession.tsx'
 import { OrderedDraftList } from '../components/OrderedDraftList.tsx'
 import styles from '../components/EditControls.module.css'
@@ -55,7 +56,7 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
   const routeOptions = (routes.data?.items ?? []).map((row) => ({ id: row.ID, label: [row.WEG, row.GIPFEL].filter(Boolean).join(' · ') || `#${row.ID}` }))
   if (values.route !== '' && !routeOptions.some((row) => String(row.id) === values.route)) routeOptions.push({ id: Number(values.route), label: selectedRoute.data?.WEG ?? (Number(values.route) === initial?.WEG_ID ? initial.WEG : null) ?? `#${values.route}` })
   if (invalidHistoricalDate) return <p>{t('edit.historicalReadOnly')}</p>
-  return <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
+  return <EditorForm onSubmit={(event) => { void submit(event) }}>
     <fieldset className={styles.form} disabled={pending}>
       <label className={styles.field}>{t('edit.routeSearch')}<input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} /></label>
       <Button type="button" className={styles.button} onPress={() => { setSearch(searchDraft.trim()); setPage(1) }}>{t('edit.findRoute')}</Button>
@@ -93,5 +94,5 @@ export function AscentEditor({ initial, routeId, date, ownerId, onCancel, onSave
     </fieldset>
     <EditorError error={error} />
     <EditorActions isPending={pending} onCancel={onCancel} />
-  </form>
+  </EditorForm>
 }

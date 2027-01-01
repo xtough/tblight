@@ -2,6 +2,12 @@
 
 Tourenbuch light is organized into five top-level tabs. Navigation state, filters, and open detail panels are reflected in the browser URL, so browser Back and Forward work naturally and views can be bookmarked.
 
+## Editing in the detail pane
+
+Editors use compact fields that adapt to the available width. On desktop, scroll the page to reach the rest of the editor; on smaller screens, scroll the open panel while the background stays fixed. **Save** and **Cancel** remain at the end of the form.
+
+Secondary fields are grouped in expandable sections. Use their headings with the mouse or keyboard (**Enter** or **Space**) to open or close them. Several sections can stay open at once. Collapsing a section does not save, discard, or clear your entries; **Save** includes changes in closed sections too. If validation finds an invalid field in a closed section, it opens the section and focuses that field. Unsaved edits still require confirmation before you leave.
+
 ## Areas and Routes
 
 The **Areas & routes** tab is the geographic explorer for your climbing catalog, organized as `Country -> Region -> Area -> [Summit group] -> Summit -> Route`.

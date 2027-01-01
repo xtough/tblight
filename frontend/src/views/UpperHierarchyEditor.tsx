@@ -4,6 +4,7 @@ import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GebietDetail, GruppeDetail, HierarchySaveRequest, LandDetail, RegionDetail } from '../api/types.ts'
 import { EditorActions, EditorChoice as Choice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { EditorForm } from '../components/EditorForm.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -78,7 +79,7 @@ export function UpperHierarchyEditor({ request, onCancel, onSaved }: { request: 
     : request.entity === 'gebiet' ? (regions.data ?? []).map((row) => ({ id: row.ID, label: row.REGION }))
       : (areas.data ?? []).map((row) => ({ id: row.ID, label: row.GEBIET }))
   const ratingOptions = (qualities.data ?? []).map((row) => ({ id: row.ID, label: 'Q' in row ? row.Q ?? String(row.ID) : String(row.ID) }))
-  return <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
+  return <EditorForm onSubmit={(event) => { void submit(event) }}>
     <fieldset className={styles.form} disabled={save.isPending}>
       <label className={styles.field}>{t('edit.name')}<input required value={values.name} onChange={(e) => change('name', e.target.value)} /></label>
       {request.entity === 'land' ? <>
@@ -102,5 +103,5 @@ export function UpperHierarchyEditor({ request, onCancel, onSaved }: { request: 
     </fieldset>
     <EditorError error={error} />
     <EditorActions isPending={save.isPending} onCancel={onCancel} />
-  </form>
+  </EditorForm>
 }

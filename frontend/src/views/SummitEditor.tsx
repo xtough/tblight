@@ -5,6 +5,7 @@ import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { GipfelDetail, GipfelInput, GruppeLookup } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { EditorForm } from '../components/EditorForm.tsx'
 import styles from '../components/EditControls.module.css'
 import type { DraftCoords } from '../components/MapCanvas.tsx'
 import {
@@ -204,7 +205,7 @@ export function SummitEditor({
   }
 
   return <>
-    <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
+    <EditorForm onSubmit={(event) => { void submit(event) }}>
       <fieldset className={styles.form} disabled={pending}>
         <label className={styles.field}>{t('edit.name')}<input required value={values.name} onChange={(e) => change('name', e.target.value)} /></label>
         <EditorChoice label={t('gebiet.title')} required value={values.area} options={(areas.data ?? []).map((row) => ({ id: row.ID, label: row.GEBIET }))} onChange={(value) => change('area', value)} />
@@ -284,7 +285,7 @@ export function SummitEditor({
       </fieldset>
       <EditorError error={error} />
       <EditorActions isPending={pending} onCancel={onCancel} />
-    </form>
+    </EditorForm>
 
     {pickerModalOpen ? (
       <Suspense fallback={null}>

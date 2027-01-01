@@ -13,9 +13,9 @@ export function EditorError({ error }: { error: unknown }) {
   return error == null ? null : <p className={styles.error} role="alert">{detail ?? t('state.unknownError')}</p>
 }
 
-export function EditorChoice({ label, value, options, onChange, required = false }: { label: string; value: string; options: { id: number; label: string }[]; onChange: (value: string) => void; required?: boolean }) {
+export function EditorChoice({ label, value, options, onChange, required = false, name }: { label: string; value: string; options: { id: number; label: string }[]; onChange: (value: string) => void; required?: boolean; name?: string }) {
   const { t } = useI18n()
-  return <label className={styles.field}>{label}<select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
+  return <label className={styles.field}>{label}<select name={name} required={required} value={value} onChange={(e) => onChange(e.target.value)}>
     <option value="">{t('edit.none')}</option>
     {value !== '' && !options.some((option) => String(option.id) === value) ? <option value={value}>#{value}</option> : null}
     {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}

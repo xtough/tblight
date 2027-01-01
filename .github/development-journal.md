@@ -21,6 +21,11 @@
 
 ## Key Decisions
 
+- **Compact sidebar editors (#99, 2027-01-01)**:
+  - *Scroll ownership*: Inline desktop editing grows in page flow; narrow editing uses the existing React Aria modal scroll lock and a single panel scroll region. Read-only panes retain their layout. A stable portal target moves between wrappers without remounting the authoritative editor draft when crossing 960px.
+  - *Small presentation layer*: CSS container-responsive label/control rows and React Aria disclosures reuse existing controls and domain payload builders; no new dependency, tabs, or schema-driven form framework. Expansion is not draft state. Complete-form validation reveals collapsed fields before focus; unstructured server errors remain general alerts.
+  - *Initial verification*: Shared panel/disclosure tests pass. An isolated synthetic logbook on port 8765 verified page-owned scrolling at 1024x600, modal-owned scrolling/background locking at 390x700, and draft/focus retention across both breakpoint directions. No real logbook or API/schema changes.
+
 - **Brutscher DB CLI and starter source (`bdb_klf.py`, `starter_pkg.py`, #46, 2027-01-01)**:
   - *Static KLF over sector PHP*: Operator guidance favors `daten/klefue.klf`; conditional GET validators and atomic promotion avoid repeated PHP/MySQL requests and protect multi-region caches against single-region regeneration. Local inspection/export/import are strictly offline; packaged caches live under OS user-data. No frontend, backend, schema, or Firebird coupling was added.
   - *Public prose without weakening public exports*: BDB packages use the existing v1 `share` profile for contributor-authored descriptions and first-ascent facts with `sandsteinklettern.de` attribution. Legacy SQLite slices remain strict `public`; comments/users, notes, crux/tips, GUIDs, and guidebook ratings are blocked by the starter verification gate. Mandatory canonical `A_HEINI`/`A_KKF` flags must remain their empty-data default `F`; rating columns must be null.

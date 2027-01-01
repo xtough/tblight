@@ -5,6 +5,7 @@ import { queries, useSaveHierarchy } from '../api/queries.ts'
 import type { WegDetail, WegInput } from '../api/types.ts'
 import { EditorActions, EditorChoice, EditorError } from '../components/EditControls.tsx'
 import { useEditorGuard } from '../components/EditorGuard.tsx'
+import { EditorForm, EditorSection } from '../components/EditorForm.tsx'
 import styles from '../components/EditControls.module.css'
 import { flagInput, flagValue, optionalNumber, optionalText, textInput } from '../domain/edit.ts'
 import type { HierarchyPathSource } from '../domain/hierarchy.ts'
@@ -147,7 +148,7 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
     <EditorChoice label={t('weg.redpoint')} value={values.numbers[`GRDXRP_${book}`]} options={gradeOptions} onChange={(value) => number(`GRDXRP_${book}`, value)} />
     <EditorChoice label={t('weg.jumpGrade')} value={values.numbers[`GRDSP_${book}`]} options={jumpOptions} onChange={(value) => number(`GRDSP_${book}`, value)} />
   </fieldset>
-  return <form className={styles.form} onSubmit={(event) => { void submit(event) }}>
+  return <EditorForm onSubmit={(event) => { void submit(event) }}>
     <fieldset className={styles.form} disabled={save.isPending}>
       <label className={styles.field}>{t('edit.name')}<input required value={values.name} onChange={(e) => setValues((old) => ({ ...old, name: e.target.value }))} /></label>
       <EditorChoice label={t('gebiet.title')} value={area} options={(areas.data ?? []).map((row) => ({ id: row.ID, label: row.GEBIET }))} onChange={(value) => { setArea(value); setPage(1); setValues((old) => ({ ...old, parent: '' })) }} />
@@ -181,7 +182,7 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
         }
         onChange={(msl) => setValues((old) => ({ ...old, msl }))}
       />
-      <details><summary>{t('edit.advanced')}</summary><div className={styles.form}>
+      <EditorSection title={t('edit.advanced')}><div className={styles.form}>
         <EditorChoice label={t('weg.aspect')} value={values.numbers.AUSRICHTUNG} options={lookupOptions(aspect.data, 'HR')} onChange={(value) => number('AUSRICHTUNG', value)} />
         <EditorChoice label={t('detail.closure')} value={values.numbers.STATUS} options={lookupOptions(status.data, 'STATUS')} onChange={(value) => number('STATUS', value)} />
         <label><input type="checkbox" checked={values.flags.B} onChange={(e) => flag('B', e.target.checked)} /> {t('weg.flagNotable')}</label>
@@ -195,10 +196,10 @@ export function RouteEditor({ detail, onCancel, onSaved }: { detail: WegDetail; 
         <label className={styles.field}>{t('weg.crux')}<textarea value={values.texts.CRUX} onChange={(e) => text('CRUX', e.target.value)} /></label>
         <label className={styles.field}>{t('weg.tip')}<textarea value={values.texts.TIPP} onChange={(e) => text('TIPP', e.target.value)} /></label>
         {guidebook('HEINI')}{guidebook('KKF')}
-      </div></details>
+      </div></EditorSection>
       {(Object.keys(attributes) as Attribute[]).map((kind) => <AttributeChoices key={kind} kind={kind} original={detail[kind]} selected={values.attributes[kind]} onChange={(ids) => setValues((old) => ({ ...old, attributes: { ...old.attributes, [kind]: ids } }))} />)}
     </fieldset>
     <EditorError error={error} />
     <EditorActions isPending={save.isPending} onCancel={onCancel} />
-  </form>
+  </EditorForm>
 }
