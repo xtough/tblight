@@ -5,7 +5,6 @@ Requires Firebird 2.1 gbak on PATH (set TB_GBAK_PATH to override).
 """
 
 import argparse
-import getpass
 import os
 import shutil
 import subprocess
@@ -18,6 +17,7 @@ from pathlib import Path
 
 DB_NAME = "TB6DATENBANK.FDB"
 BACKUP_PATTERN = "TB*.fbk.zip"
+DEFAULT_SYSDBA_PASSWORD = "masterkey"
 
 
 def resolve_gbak() -> str:
@@ -39,7 +39,7 @@ def resolve_password() -> str:
         pw = os.environ.get(var)
         if pw:
             return pw
-    return getpass.getpass("SYSDBA password: ")
+    return DEFAULT_SYSDBA_PASSWORD
 
 
 # ── Backup file discovery ────────────────────────────────────────────────────

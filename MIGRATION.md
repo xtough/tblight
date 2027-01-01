@@ -42,7 +42,23 @@ py fdb_restore.py
 py fdb_restore.py "TB Sicherung 20260613_1207.fbk.zip"
 ```
 
-The `SYSDBA` password is read from `ISC_PASSWORD` or `ISQL_PASSWORD`, or prompted securely if neither is set.
+Restoration uses user `SYSDBA` and the first nonempty password from `ISC_PASSWORD`, then `ISQL_PASSWORD`, otherwise `masterkey` without prompting. Migration and validation separately default to `SYSDBA/masterkey` through `TB_FIREBIRD_USER`/`TB_FIREBIRD_PASS`. If an older release prompts for the SYSDBA password, enter `masterkey` for an unchanged installation, or your changed installation password. Do not reset a secured server to the default. Authentication errors are reported without retries or another password prompt.
+
+For nondefault credentials, configure **both stages** before running restoration and migration. Replace these placeholders with your password; password-bearing commands can remain in shell history:
+
+```powershell
+# PowerShell
+$env:ISC_PASSWORD = "YOUR_SYSDBA_PASSWORD"
+$env:TB_FIREBIRD_PASS = $env:ISC_PASSWORD
+```
+
+```sh
+# bash/zsh
+export ISC_PASSWORD='YOUR_SYSDBA_PASSWORD'
+export TB_FIREBIRD_PASS="$ISC_PASSWORD"
+```
+
+Unset these variables or close the terminal when finished. No supplied passwords are written to configuration files by the migration scripts.
 
 ### 2. Migrate and Promote to SQLite (`migrate_to_sqlite.py`)
 

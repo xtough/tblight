@@ -2,10 +2,10 @@
 
 ## 1. Default restoration credentials
 
-- [ ] 1.1 Replace the final password prompt in `fdb_restore.py` with the `masterkey` default and remove the unused `getpass` import, preserving nonempty `ISC_PASSWORD` then `ISQL_PASSWORD` precedence and all unrelated prompts; verify absent/empty overrides, each override, both overrides, and unchanged nonempty password values with `test_fdb_restore.py` unit tests that fail on unexpected input.
-- [ ] 1.2 Add mocked restore/backup subprocess tests proving the resolved default reaches gbak and authentication failures preserve error output/nonzero exit without retry or password prompting; verify the focused restore suite passes using temporary fixtures without real Firebird/database access.
-- [ ] 1.3 Update credential sections in `docs/en/migration.md`, `docs/de/migration.md`, and `MIGRATION.md` for `SYSDBA/masterkey`, older-release prompts, and custom-password configuration for both restore and migration/validation; verify examples match existing variable contracts and pass documentation Markdown linting.
-- [ ] 1.4 Add the user-facing credential-fix changelog entry and record the intentional no-prompt default, preserved override contracts, and compatibility limits in `.github/development-journal.md`; verify the entries describe observable behavior and no unrelated code, schema, or runtime coupling changed.
+- [x] 1.1 Replace the final password prompt in `fdb_restore.py` with the `masterkey` default and remove the unused `getpass` import, preserving nonempty `ISC_PASSWORD` then `ISQL_PASSWORD` precedence and all unrelated prompts; verify absent/empty overrides, each override, both overrides, and unchanged nonempty password values with `test_fdb_restore.py` unit tests that fail on unexpected input.
+- [x] 1.2 Add mocked restore/backup subprocess tests proving the resolved default reaches gbak and authentication failures preserve error output/nonzero exit without retry or password prompting; verify the focused restore suite passes using temporary fixtures without real Firebird/database access.
+- [x] 1.3 Update credential sections in `docs/en/migration.md`, `docs/de/migration.md`, and `MIGRATION.md` for `SYSDBA/masterkey`, older-release prompts, and custom-password configuration for both restore and migration/validation; verify examples match existing variable contracts and pass documentation Markdown linting.
+- [x] 1.4 Add the user-facing credential-fix changelog entry and record the intentional no-prompt default, preserved override contracts, and compatibility limits in `.github/development-journal.md`; verify the entries describe observable behavior and no unrelated code, schema, or runtime coupling changed.
 
 ## 2. Platform and compatibility migration guidance
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore Tourenbuch VI backups without a SYSDBA password prompt on unchanged Firebird installations by defaulting to `masterkey`, consistent with migration. Existing password environment overrides remain supported; the migration guides explain custom credentials and older-release prompts.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

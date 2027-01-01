@@ -11,6 +11,26 @@ Wenn du dein Klettertagebuch neu beginnst, kannst du diese Seite überspringen. 
 - Deine Tourenbuch-VI-Sicherung (üblicherweise `TB Sicherung JJJJMMTT_SSMM.fbk.zip` oder eine bereits wiederhergestellte Datei `TB6DATENBANK.FDB`).
 - Der entpackte Windows-11-Programmordner von Tourenbuch light mit `tblight.cmd`.
 
+## Firebird-Zugangsdaten
+
+Bei einer unveränderten Firebird-Installation verwenden Wiederherstellung und Migration standardmäßig **Benutzer `SYSDBA`, Passwort `masterkey`** ohne Passwortabfrage. Fragt eine ältere Version von Tourenbuch light nach dem SYSDBA-Passwort, gib `masterkey` ein, sofern du es bei der Firebird-Installation nicht geändert hast. Setze einen abgesicherten Server nicht auf dieses Standardpasswort zurück.
+
+Bei einem geänderten Passwort konfigurierst du vor den folgenden Befehlen **beide Schritte**. Die Wiederherstellung verwendet den ersten nicht leeren Wert aus `ISC_PASSWORD`, danach `ISQL_PASSWORD`; Migration und Prüfung verwenden `TB_FIREBIRD_PASS`. Ersetze den Platzhalter durch dein Installationspasswort (Befehle mit Passwörtern können im Shell-Verlauf verbleiben):
+
+```powershell
+# PowerShell
+$env:ISC_PASSWORD = "DEIN_SYSDBA_PASSWORT"
+$env:TB_FIREBIRD_PASS = $env:ISC_PASSWORD
+```
+
+```sh
+# macOS/Linux: bash oder zsh
+export ISC_PASSWORD='DEIN_SYSDBA_PASSWORT'
+export TB_FIREBIRD_PASS="$ISC_PASSWORD"
+```
+
+Entferne diese Variablen oder schließe das Terminal nach der Migration. Schlägt die Anmeldung fehl, zeigt der Befehl den Firebird-Fehler und bricht ab; er versucht es nicht erneut und fragt nicht nach einem anderen Passwort.
+
 ## Schritt-für-Schritt-Migration mit `tblight.cmd`
 
 Öffne PowerShell oder die Eingabeaufforderung im Ordner von Tourenbuch light und führe folgende Befehle aus:
