@@ -10,9 +10,9 @@
 
 ## 2. Route and summit editors
 
-- [ ] 2.1 Compact `RouteEditor` primary fields and group attribute collections, descriptions, guidebooks, and other secondary metadata into selective disclosures while preserving Alpine/Multi-pitch defaults and explicit removal; extend route/MSL tests for collapsed edits, all seven memberships, unresolved IDs, valid zero values, and unchanged payloads, then verify browser reachability with all sections expanded.
-- [ ] 2.2 Compact `SummitEditor` and group seasonal closure and secondary metadata while retaining inline group creation and coordinate picking; extend summit tests for hidden invalid recurring dates, group mismatch, collapsed draft retention, and picker interaction, then verify the compact layout in a browser.
-- [ ] 2.3 Update both user manuals with actual route/summit group labels and capture focused synthetic editor illustrations where needed under `docs/assets/en/` and `docs/assets/de/`; inspect existing `wege.png` images and refresh only if inaccurate, verify language/privacy/alt text and docs checks, then commit this logical editor step with its tests and docs.
+- [x] 2.1 Compact `RouteEditor` primary fields and group attribute collections, descriptions, guidebooks, and other secondary metadata into selective disclosures while preserving Alpine/Multi-pitch defaults and explicit removal; extend route/MSL tests for collapsed edits, all seven memberships, unresolved IDs, valid zero values, and unchanged payloads, then verify browser reachability with all sections expanded.
+- [x] 2.2 Compact `SummitEditor` and group seasonal closure and secondary metadata while retaining inline group creation and coordinate picking; extend summit tests for hidden invalid recurring dates, group mismatch, collapsed draft retention, and picker interaction, then verify the compact layout in a browser.
+- [x] 2.3 Update both user manuals with actual route/summit group labels and capture focused synthetic editor illustrations where needed under `docs/assets/en/` and `docs/assets/de/`; inspect existing `wege.png` images and refresh only if inaccurate, verify language/privacy/alt text and docs checks, then commit this logical editor step with its tests and docs.
 
 ## 3. Ascent and comparable editors
 

@@ -59,9 +59,28 @@ function setup(initial = detail, fail = false) {
 }
 
 describe('route editor', () => {
+  it('reveals a collapsed invalid numeric field and retains its draft without writing', async () => {
+    const user = userEvent.setup()
+    const { saved, fetchSpy } = setup()
+    const section = screen.getByRole('button', { name: 'Weitere Metadaten und Kletterführer' })
+    await user.click(section)
+    const number = screen.getByRole('spinbutton', { name: 'Führer-Nr.' })
+    await user.clear(number)
+    await user.type(number, '1.5')
+    await user.click(section)
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(number).toHaveFocus()
+    expect(number).toHaveValue(1.5)
+    expect(section).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('gültige Zahl')
+    expect(saved).not.toHaveBeenCalled()
+    expect(fetchSpy.mock.calls.filter(([input]) => (input as Request).method === 'PUT')).toHaveLength(0)
+  })
+
   it('prefills guidebooks, scalar flags, zero protection and memberships without resubmitting untouched data', async () => {
     const user = userEvent.setup()
     const { saved, fetchSpy } = setup()
+    await user.click(screen.getByRole('button', { name: 'Eigenschaften' }))
     expect(screen.getByRole('combobox', { name: 'Sicherung' })).toHaveValue('0')
     expect(screen.getByRole('combobox', { name: 'Qualität' })).toHaveValue('0')
     await user.click(screen.getByText('Weitere Metadaten und Kletterführer'))
@@ -82,6 +101,7 @@ describe('route editor', () => {
   it('writes all seven intended memberships and allows explicitly clearing a collection', async () => {
     const user = userEvent.setup()
     const { saved, fetchSpy } = setup()
+    await user.click(screen.getByRole('button', { name: 'Eigenschaften' }))
     for (const attribute of attributes) {
       const group = screen.getByRole('group', { name: attribute.label })
       await user.click(await within(group).findByRole('checkbox', { name: `${attribute.path}-new` }))
@@ -89,6 +109,7 @@ describe('route editor', () => {
     const character = screen.getByRole('group', { name: 'Charakter' })
     await user.click(within(character).getByRole('checkbox', { name: 'c-current' }))
     await user.click(within(character).getByRole('checkbox', { name: 'c-new' }))
+    await user.click(screen.getByRole('button', { name: 'Eigenschaften' }))
     await user.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(saved).toHaveBeenCalledOnce())
     const request = fetchSpy.mock.calls.find(([input]) => (input as Request).method === 'PUT')![0] as Request
@@ -116,6 +137,7 @@ describe('route editor', () => {
   it('keeps unresolved selected IDs visible and unchanged', async () => {
     const user = userEvent.setup()
     const { saved, fetchSpy } = setup({ ...detail, SI: 99, charakter: [{ ID: 77, POSNR: 1, CHARAKTER: 'Historical character' }] })
+    await user.click(screen.getByRole('button', { name: 'Eigenschaften' }))
     expect(screen.getByRole('combobox', { name: 'Sicherung' })).toHaveValue('99')
     expect(screen.getByRole('checkbox', { name: 'Historical character' })).toBeChecked()
     await user.clear(screen.getByRole('textbox', { name: 'Name' }))

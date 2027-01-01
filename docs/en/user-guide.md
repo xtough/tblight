@@ -21,6 +21,16 @@ The **Areas & routes** tab is the geographic explorer for your climbing catalog,
 - **Alpine and multi-pitch routes**: Routes with multi-pitch metadata or route type *Alpine climbing route* display a dedicated **Alpine / Multi-pitch** section showing pitch count, climbing length, decimal-hour approach/climbing/descent times, UIAA grades (including aid `A0`–`A5`), and approach/descent/protection notes, plus compact inline badges in route and ascent lists.
 - **In-place editing and ordering**: Create, edit, and safely delete items at every hierarchy level directly in the detail pane. Drag the reorder handle (`⠿`) — via mouse, touch, or keyboard — to reorder siblings within the same parent scope.
 
+### Editing routes and summits
+
+The route editor keeps location, grades, quality, protection, and your note visible. Open **Attributes** for the seven groups of route properties, **Description** for description/crux/tip, or **Further metadata and guidebooks** for flags, closure, and guidebook entries. **Alpine / Multi-pitch** retains its separate controls; collapsing it does not remove metadata.
+
+![Compact route editor with primary fields and expandable secondary sections](../assets/en/route-editor.png)
+
+The summit editor keeps area/group, ratings, height, coordinates, and your note available. Open **Further summit metadata** for alternate name and flags, or **Closure** for status and seasonal day/month bounds. Inline group creation and map coordinate selection remain available.
+
+![Compact summit editor with location fields and collapsed metadata and closure sections](../assets/en/summit-editor.png)
+
 ## Ascents
 
 The **Ascents** tab lets you browse your climbing history chronologically as a `Year -> Month -> Day` tree or a newest-first flat list.
