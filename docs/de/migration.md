@@ -26,6 +26,8 @@ Wenn du dein Klettertagebuch neu beginnst, kannst du diese Seite überspringen. 
 .\tblight.cmd clean --in-place
 ```
 
+Wenn du ein Diagramm der Datenbanktabellen und ihrer Beziehungen möchtest, ergänze den Befehl in Schritt 2 um `--er-diagram`. Dadurch wird `ER_diagram.md` neben `TB6.sqlite.candidate` gespeichert. Standardmäßig wird kein Diagramm erstellt.
+
 ### Ablauf im Detail
 
 1. `restore-fdb` entpackt die `.fbk`-Datei aus dem ZIP-Archiv und ruft Firebird 2.1 `gbak` mit den passenden Zeichensatz-Optionen auf, um `TB6DATENBANK.FDB` zu erzeugen.

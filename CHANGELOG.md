@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- [#94](https://github.com/xtough/tblight/issues/94) Migration no longer tries to write `ER_diagram.md` to a protected installation folder. Use `migrate --er-diagram` to save the diagram beside the candidate database.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

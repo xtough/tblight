@@ -72,6 +72,7 @@ Choose whichever path fits your workflow:
 
 3. **Optional — Migrate from a Tourenbuch VI Firebird 2.1 backup**:
    See [MIGRATION.md](MIGRATION.md) for Firebird 2.1 prerequisites, `fdb_restore.py`, `migrate_to_sqlite.py`, `validate_migration_fidelity.py`, and `clean_db.py`.
+   To export a schema diagram, pass `--er-diagram` to `migrate`. The diagram goes in the candidate database directory, so you do not need write access to the application folder for the export.
 
 ## Runtime Environment Variables
 

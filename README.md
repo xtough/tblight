@@ -45,7 +45,7 @@ See the full [Installation & Safe Upgrades guide](docs/en/installation.md) and [
 | End users (Deutsch) | [Benutzerhandbuch (DE)](docs/de/index.md) | Installation (Windows, macOS, Linux), Erste Schritte, Handbuch, Sicherung, Katalogpakete, TB6-Umstieg |
 | Contributors | [SETUP.md](SETUP.md) | Source-checkout setup (Python 3.11+, Node.js 24 LTS+), obtaining `TB6.sqlite`, running `app.py` |
 | Developers | [DEVELOPMENT.md](DEVELOPMENT.md) | `TB_DB_PATH` testing, `pytest`/`vitest`, OpenAPI codegen, docs linting, local release builds |
-| TB6 migration (technical) | [MIGRATION.md](MIGRATION.md) | Optional Firebird 2.1 source migration (`fdb_restore.py`, `migrate_to_sqlite.py`, `clean_db.py`) |
+| TB6 migration (technical) | [MIGRATION.md](MIGRATION.md) | Optional Firebird 2.1 source migration (`fdb_restore.py`, `migrate_to_sqlite.py`, `clean_db.py`) and schema diagram export (`--er-diagram`) |
 | TB6 internals & fidelity | [MIGRATION_FIDELITY.md](MIGRATION_FIDELITY.md), [FIREBIRD_INTERNALS.md](FIREBIRD_INTERNALS.md) | Fidelity gate check classification and reverse-engineered TB6 Firebird schema |
 | Project governance | [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md) | Contribution workflow, SemVer release notes, and security reporting |
 

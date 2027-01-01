@@ -1,9 +1,39 @@
 """Unit tests for SQLite schema integrity, full-table delta diffing, and conflict gating."""
 
 import sqlite3
+from unittest.mock import Mock
+
 import pytest
 
 import migrate_to_sqlite as m
+
+
+@pytest.mark.parametrize("with_diagram", [False, True])
+def test_migration_only_writes_er_diagram_on_request(tmp_path, monkeypatch, with_diagram):
+    candidate = tmp_path / "TB6.sqlite.candidate"
+    accepted = tmp_path / "TB6.sqlite"
+    args = ["--candidate-db", str(candidate), "--accepted-db", str(accepted)]
+    if with_diagram:
+        args.append("--er-diagram")
+
+    diagram = Mock(return_value="erDiagram")
+    validate = Mock(return_value=0)
+    promote = Mock()
+    monkeypatch.setattr(m, "apply_runtime", Mock())
+    monkeypatch.setattr(m, "preflight_diagnostics", Mock(return_value=True))
+    monkeypatch.setattr(m, "migrate", Mock(return_value=["GIPFEL"]))
+    monkeypatch.setattr(m, "generate_er_diagram", diagram)
+    monkeypatch.setattr(m, "run_validation", validate)
+    monkeypatch.setattr(m, "promote_candidate", promote)
+
+    m.main(args)
+
+    if with_diagram:
+        diagram.assert_called_once_with(["GIPFEL"], tmp_path / "ER_diagram.md")
+    else:
+        diagram.assert_not_called()
+    validate.assert_called_once_with(candidate, accepted)
+    promote.assert_called_once_with(candidate, accepted)
 
 
 # ── Task Group 2: SQLite DDL & Foreign Key Integrity ─────────────────────────

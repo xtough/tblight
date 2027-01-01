@@ -115,7 +115,7 @@ Targeted test suites:
 - `test_app_api.py` — FastAPI read/write API, backup/restore endpoints (`/api/backup/*`), owner scoping, hierarchy tree/details, SPA serving, missing-DB guard
 - `test_backup_db.py` — atomic online SQLite backup (`.sqlite` / `.sqlite.zip` with `manifest.json` & SHA-256), validated restore (`stage -> validate -> .previous -> promote`), ZIP hardening, and `backup_db.py` CLI confirmation/`--help`
 - `test_init_db.py` — canonical 47-table schema & 27-table reference seed, `init_db.py`, `clean_db.py`, secondary-index parity
-- `test_migration_delta.py` — Firebird migration delta gate, conflict detection, secondary-index builder
+- `test_migration_delta.py` — Firebird migration delta gate, conflict detection, secondary-index builder and opt-in ER diagram export
 - `test_fdb_restore.py` — Firebird backup archive restoration
 
 ### Frontend (Hot Reload & CI Checks)

@@ -54,6 +54,8 @@ py migrate_to_sqlite.py
 py migrate_to_sqlite.py --tbbackup ./TB6DATENBANK.FDB
 ```
 
+By default, migration skips the optional schema diagram. To generate it, add `--er-diagram` to the migration command. This prints the Mermaid diagram and writes `ER_diagram.md` in the directory containing the candidate database, including when you specify `--candidate-db`.
+
 `migrate_to_sqlite.py` writes a candidate database to `TB6.sqlite.candidate`, adds deterministic secondary indexes and `ANALYZE` statistics, and runs the migration fidelity and delta gates before promoting:
 
 - **On PASS**: `TB6.sqlite.candidate` is promoted to `TB6.sqlite`, and any previous `TB6.sqlite` is preserved as `TB6.sqlite.previous`.

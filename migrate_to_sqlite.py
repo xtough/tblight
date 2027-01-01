@@ -76,16 +76,18 @@ FIELD_SEPARATOR = chr(31)
 RECORD_SEPARATOR = chr(30)
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--accepted-db', default=str(SQLITE_DB), help='Accepted SQLite database path')
     parser.add_argument('--candidate-db', default=str(SQLITE_CANDIDATE_DB), help='Candidate SQLite database path written before validation')
+    parser.add_argument('--er-diagram', action='store_true',
+                        help='Write ER_diagram.md beside the candidate database and print the Mermaid diagram')
     parser.add_argument('--tbbackup', default=os.getenv('TBBACKUP', str(DEFAULT_TBBACKUP)), help='Firebird backup/database file path (TBBACKUP)')
     parser.add_argument('--fb-host', default=os.getenv('TB_FIREBIRD_HOST', DEFAULT_FB_HOST), help='Firebird host used to build DSN')
     parser.add_argument('--fb-user', default=os.getenv('TB_FIREBIRD_USER', DEFAULT_FB_USER), help='Firebird user name')
     parser.add_argument('--fb-pass', default=os.getenv('TB_FIREBIRD_PASS', DEFAULT_FB_PASS), help='Firebird password')
     parser.add_argument('--isql', default=os.getenv('TB_ISQL_PATH'), help='Path to Firebird isql executable')
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def configure_runtime(args):
@@ -977,8 +979,8 @@ def prompt_delta_acknowledgment(delta=None):
     return response in ('y', 'Y')
 
 
-if __name__ == '__main__':
-    args = parse_args()
+def main(argv=None):
+    args = parse_args(argv)
     runtime = configure_runtime(args)
     apply_runtime(runtime)
 
@@ -994,9 +996,10 @@ if __name__ == '__main__':
         print(f"\nMigration aborted: {exc}")
         raise SystemExit(1)
 
-    diagram = generate_er_diagram(tables)
-    print("\n--- ER Diagram (Mermaid) ---")
-    print(diagram)
+    if args.er_diagram:
+        diagram = generate_er_diagram(tables, candidate_db.with_name(ER_DIAGRAM_PATH.name))
+        print("\n--- ER Diagram (Mermaid) ---")
+        print(diagram)
 
     validation_code = run_validation(candidate_db, accepted_db)
     if validation_code != 0:
@@ -1013,3 +1016,7 @@ if __name__ == '__main__':
             raise SystemExit(1)
 
     promote_candidate(candidate_db, accepted_db)
+
+
+if __name__ == '__main__':
+    main()

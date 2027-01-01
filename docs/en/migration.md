@@ -26,6 +26,8 @@ Open PowerShell or Command Prompt inside your Tourenbuch light folder and run:
 .\tblight.cmd clean --in-place
 ```
 
+If you want a diagram of the database tables and their relationships, add `--er-diagram` to the command in step 2. It saves `ER_diagram.md` next to `TB6.sqlite.candidate`. Migration skips the diagram by default.
+
 ### What Happens During Migration
 
 1. `restore-fdb` extracts the `.fbk` file from your ZIP archive and invokes Firebird 2.1 `gbak` with the proper character-set flags to produce `TB6DATENBANK.FDB`.
